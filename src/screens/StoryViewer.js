@@ -1,6 +1,7 @@
 import { Video } from 'expo-video';
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Dimensions, Image, PanResponder, Platform, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Animated, Dimensions, Image, PanResponder, Platform, StatusBar, StyleSheet, View } from 'react-native';
+import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
 import { supabase } from '../lib/supabase';
 
 const { width } = Dimensions.get('window');

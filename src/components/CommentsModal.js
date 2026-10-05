@@ -1,9 +1,14 @@
 import { useEffect, useState } from 'react';
-import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Image, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useI18n } from '../i18n/I18nContext';
+import { useI18nAlert } from '../i18n/useI18nAlert';
+import { I18nText as Text, I18nTextInput as TextInput, I18nTouchableOpacity as TouchableOpacity } from "./I18nText";
 import { getAvatarUri } from '../constants/assets';
 import { supabase } from '../lib/supabase';
 
 export default function CommentsModal({ visible, post, onClose }) {
+  const localizedAlert = useI18nAlert();
+  const { tFormat } = useI18n();
   const [comments, setComments] = useState([]);
   const [body, setBody] = useState('');
   const [replyTo, setReplyTo] = useState(null);
@@ -35,7 +40,7 @@ export default function CommentsModal({ visible, post, onClose }) {
     if (!text || !post?.id) return;
     const { data: userData } = await supabase.auth.getUser();
     if (!userData.user) {
-      Alert.alert('Connexion requise', 'Connecte-toi pour commenter.');
+      localizedAlert('Connexion requise', 'Connecte-toi pour commenter.');
       return;
     }
     const authorName = replyTo?.authorName || 'utilisateur';
@@ -45,7 +50,7 @@ export default function CommentsModal({ visible, post, onClose }) {
       body: replyTo ? `@${authorName} ${text}` : text,
       reply_to_id: replyTo?.id || null,
     });
-    if (error) Alert.alert('Erreur', error.message);
+    if (error) localizedAlert('Erreur', error.message);
     else {
       setBody('');
       setReplyTo(null);
@@ -61,9 +66,9 @@ export default function CommentsModal({ visible, post, onClose }) {
           return <View key={comment.id} style={[styles.comment, isReply && styles.reply]}>
             <View style={styles.authorRow}>
               <Image source={{ uri: getAvatarUri(comment.authorAvatar, comment.authorName) }} style={styles.commentAvatar} />
-              <Text style={styles.author}>{comment.authorName}</Text>
+              <Text translate={false} style={styles.author}>{comment.authorName}</Text>
             </View>
-            <Text style={styles.body}>{comment.body}</Text>
+            <Text translate={false} style={styles.body}>{comment.body}</Text>
             <View style={styles.commentFooter}>
               <Text style={styles.date}>{new Date(comment.created_at).toLocaleString()}</Text>
               <TouchableOpacity onPress={() => setReplyTo({ id: comment.id, authorName: comment.authorName })}>
@@ -73,7 +78,7 @@ export default function CommentsModal({ visible, post, onClose }) {
           </View>;
         })}</ScrollView>
         {replyTo ? <View style={styles.replyBanner}><Text style={styles.replyBannerText}>Réponse à @{replyTo.authorName}</Text><TouchableOpacity onPress={() => setReplyTo(null)}><Text style={styles.cancelReply}>✕</Text></TouchableOpacity></View> : null}
-        <View style={styles.inputRow}><TextInput style={styles.input} value={body} onChangeText={setBody} placeholder={replyTo ? `Répondre à @${replyTo.authorName}` : 'Écrire un commentaire...'} placeholderTextColor="#888" /><TouchableOpacity style={styles.send} onPress={submit}><Text style={styles.sendText}>Envoyer</Text></TouchableOpacity></View>
+        <View style={styles.inputRow}><TextInput style={styles.input} value={body} onChangeText={setBody} placeholder={replyTo ? tFormat('Répondre à @{name}', { name: replyTo.authorName }) : 'Écrire un commentaire...'} placeholderTextColor="#888" /><TouchableOpacity style={styles.send} onPress={submit}><Text style={styles.sendText}>Envoyer</Text></TouchableOpacity></View>
       </Pressable>
     </Pressable>
   </Modal>;

@@ -1,16 +1,19 @@
 import React, { useState } from 'react';
-import { Alert, SafeAreaView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { SafeAreaView, StatusBar, StyleSheet, View } from 'react-native';
+import { useI18nAlert } from '../i18n/useI18nAlert';
+import { I18nText as Text, I18nTextInput as TextInput, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
 import { useThemeStyles } from '../constants/themeStyles';
 import { supabase } from '../lib/supabase';
 
 export default function HelpScreen({ navigation }) {
+  const localizedAlert = useI18nAlert();
   const themeStyles = useThemeStyles();
   const [message, setMessage] = useState('');
   const [sending, setSending] = useState(false);
 
   const handleSend = async () => {
     if (!message.trim()) {
-      Alert.alert('Message vide', 'Décrivez votre problème pour que l’équipe puisse vous aider.');
+      localizedAlert('Message vide', 'Décrivez votre problème pour que l’équipe puisse vous aider.');
       return;
     }
 
@@ -20,10 +23,10 @@ export default function HelpScreen({ navigation }) {
       if (!userData.user) throw new Error('unauthorized');
       const { error } = await supabase.from('support_messages').insert({ user_id: userData.user.id, message: message.trim() });
       if (error) throw error;
-      Alert.alert('Message envoyé', 'Votre demande a bien été transmise à l’équipe Meetly.');
+      localizedAlert('Message envoyé', 'Votre demande a bien été transmise à l’équipe Meetly.');
       setMessage('');
     } catch {
-      Alert.alert('Erreur', 'Le message n’a pas pu être envoyé.');
+      localizedAlert('Erreur', 'Le message n’a pas pu être envoyé.');
     } finally {
       setSending(false);
     }

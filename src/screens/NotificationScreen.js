@@ -1,16 +1,9 @@
 import { useNavigation } from '@react-navigation/native';
 import { useEffect, useRef, useState } from 'react';
-import {
-  Alert,
-  Animated,
-  FlatList,
-  Image,
-  StatusBar,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { Animated, FlatList, Image, StatusBar, StyleSheet, View } from 'react-native';
+import { useI18n } from '../i18n/I18nContext';
+import { useI18nAlert } from '../i18n/useI18nAlert';
+import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import SkeletonLoader from '../components/SkeletonLoader';
 import { getAvatarUri } from '../constants/assets';
@@ -31,30 +24,31 @@ const TYPE_META = {
 
 const getTypeMeta = (type) => TYPE_META[type] || { emoji: '🔔', label: 'nouvelle activité', color: '#a613c4', screen: null };
 
-const formatTime = (dateStr) => {
-  if (!dateStr) return 'À l\'instant';
+const formatTime = (dateStr, tText, tFormat, language) => {
+  if (!dateStr) return tText('À l\'instant');
   const d = new Date(dateStr);
-  if (isNaN(d.getTime())) return 'À l\'instant';
+  if (isNaN(d.getTime())) return tText('À l\'instant');
   const diffMs = Date.now() - d.getTime();
   const diffMins = Math.floor(diffMs / 60000);
-  if (diffMins < 1) return 'À l\'instant';
-  if (diffMins < 60) return `Il y a ${diffMins} min`;
+  if (diffMins < 1) return tText('À l\'instant');
+  if (diffMins < 60) return tFormat('Il y a {count} min', { count: diffMins });
   const diffHours = Math.floor(diffMins / 60);
-  if (diffHours < 24) return `Il y a ${diffHours} h`;
+  if (diffHours < 24) return tFormat('Il y a {count} h', { count: diffHours });
   const diffDays = Math.floor(diffHours / 24);
-  if (diffDays < 7) return `Il y a ${diffDays} j`;
-  return d.toLocaleDateString([], { day: '2-digit', month: '2-digit' });
+  if (diffDays < 7) return tFormat('Il y a {count} j', { count: diffDays });
+  return d.toLocaleDateString(language, { day: '2-digit', month: '2-digit' });
 };
 
 // ──────────────────────────────────────────────────────────────
 // Swipeable notification row
 // ──────────────────────────────────────────────────────────────
 function NotificationRow({ item, onPress, onDelete }) {
+  const { tText, tFormat, language } = useI18n();
   const translateX = useRef(new Animated.Value(0)).current;
   const [revealed, setRevealed] = useState(false);
   const meta = getTypeMeta(item.type);
 
-  const senderName = item.sender?.name || item.sender?.username || 'Quelqu\'un';
+  const senderName = item.sender?.name || item.sender?.username || tText('Quelqu\'un');
   const senderAvatar = getAvatarUri(item.sender?.avatar_url, senderName);
   const isUnread = !item.read_at;
 
@@ -104,7 +98,7 @@ function NotificationRow({ item, onPress, onDelete }) {
                 <Text style={{ fontWeight: '800', color: '#f0f0f2' }}>{senderName} </Text>
                 <Text style={{ color: '#b0b0bb', fontWeight: '400' }}>{meta.label}</Text>
               </Text>
-              <Text style={styles.timeText}>{formatTime(item.created_at)}</Text>
+              <Text style={styles.timeText}>{formatTime(item.created_at, tText, tFormat, language)}</Text>
             </View>
             {item.message ? (
               <Text style={styles.messageText} numberOfLines={2}>{item.message}</Text>
@@ -123,6 +117,7 @@ function NotificationRow({ item, onPress, onDelete }) {
 // Main screen
 // ──────────────────────────────────────────────────────────────
 export default function NotificationScreen() {
+  const localizedAlert = useI18nAlert();
   const themeStyles = useThemeStyles();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
@@ -257,7 +252,7 @@ export default function NotificationScreen() {
   };
 
   const deleteNotification = async (item) => {
-    Alert.alert('Supprimer', 'Supprimer cette notification ?', [
+    localizedAlert('Supprimer', 'Supprimer cette notification ?', [
       { text: 'Annuler', style: 'cancel' },
       {
         text: 'Supprimer',

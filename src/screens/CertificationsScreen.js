@@ -1,16 +1,19 @@
 import React, { useState } from 'react';
-import { Alert, SafeAreaView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { SafeAreaView, StatusBar, StyleSheet, View } from 'react-native';
+import { useI18nAlert } from '../i18n/useI18nAlert';
+import { I18nText as Text, I18nTextInput as TextInput, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
 import { useThemeStyles } from '../constants/themeStyles';
 import { supabase } from '../lib/supabase';
 
 export default function CertificationsScreen({ navigation }) {
+  const localizedAlert = useI18nAlert();
   const themeStyles = useThemeStyles();
   const [reason, setReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async () => {
     if (!reason.trim()) {
-      Alert.alert('Informations manquantes', 'Expliquez pourquoi vous souhaitez une vérification.');
+      localizedAlert('Informations manquantes', 'Expliquez pourquoi vous souhaitez une vérification.');
       return;
     }
 
@@ -20,10 +23,10 @@ export default function CertificationsScreen({ navigation }) {
       if (!userData.user) throw new Error('unauthorized');
       const { error } = await supabase.from('verification_requests').insert({ user_id: userData.user.id, reason: reason.trim() });
       if (error) throw error;
-      Alert.alert('Demande envoyée', 'Votre demande de vérification a bien été enregistrée.');
+      localizedAlert('Demande envoyée', 'Votre demande de vérification a bien été enregistrée.');
       setReason('');
     } catch {
-      Alert.alert('Erreur', 'La demande n’a pas pu être envoyée.');
+      localizedAlert('Erreur', 'La demande n’a pas pu être envoyée.');
     } finally {
       setSubmitting(false);
     }

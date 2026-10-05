@@ -1,59 +1,74 @@
-# Politique de confidentialité – Meetly
+# Politique de confidentialité
 
-Dernière mise à jour : 03 septembre 2026
+**Dernière mise à jour : 27 septembre 2026**
 
-Meetly accède à certaines informations afin de fournir ses services, notamment l’authentification, les messages, les publications et les services live.
+La présente Politique de confidentialité décrit la manière dont **Meetly** (« nous », « notre » ou « nos ») collecte, utilise, stocke et protège vos informations personnelles lorsque vous utilisez notre application mobile et notre site web (le « Service »).
 
-## 1. Informations collectées
+En utilisant notre Service, vous acceptez la collecte et l’utilisation d’informations conformément à la présente politique.
 
-Nous pouvons collecter :
+## 1. Informations que nous collectons
 
-- Adresse e-mail
-- Nom d’utilisateur et données de profil
-- Photos de profil et couvertures
-- Contenus publiés (textes, images, vidéos, stories)
-- Messages privés et données de conversation
-- Données de connexion et de session
-- Données techniques utiles au diagnostic de l’application
+Nous collectons plusieurs types d’informations pour fournir et améliorer notre Service.
 
-## 2. Utilisation des données
+### A. Données fournies directement par l’utilisateur
 
-Les données sont utilisées pour :
+- **Données de compte :** nom d’utilisateur, adresse e-mail, photo de profil et mot de passe lors de la création de votre compte.
+- **Contenu généré par l’utilisateur :** messages, textes, médias (photos, vidéos et audios) et contenus éphémères que vous publiez ou envoyez via nos fonctionnalités de discussion et d’appel.
 
-- créer et gérer le compte utilisateur
-- permettre la messagerie et les interactions sociales
-- diffuser des contenus et gérer les communautés
-- fournir les services live / appels vidéo
-- améliorer la sécurité et la stabilité de l’application
-- répondre aux demandes d’assistance
+### B. Données collectées automatiquement
 
-## 3. Partage des données
+- **Données d’utilisation :** adresse IP, type d’appareil, système d’exploitation, identifiants uniques d’appareil, temps de connexion et pages ou écrans consultés.
+- **Fichiers journaux et témoins de connexion (cookies) :** données techniques nécessaires à l’authentification et au maintien de votre session active.
 
-Les données sont traitées via les services de Supabase, Cloudinary et LiveKit, conformément à leurs propres politiques de confidentialité. Elles ne sont pas vendues à des tiers à des fins commerciales.
+## 2. Utilisation de vos données
 
-## 4. Sécurité
+Nous utilisons les données collectées pour :
 
-Nous mettons en œuvre des mesures raisonnables pour protéger les données contre la perte, l’accès non autorisé et l’utilisation abusive.
+1. **Fournir et maintenir le Service :** permettre l’authentification, la messagerie instantanée, les appels vidéo et audio et la gestion du profil.
+2. **Améliorer l’expérience utilisateur :** optimiser les performances de l’application et corriger les bugs.
+3. **Sécurité et protection :** détecter et prévenir les fraudes, abus ou incidents de sécurité.
+4. **Communications :** vous envoyer des notifications relatives au Service, des mises à jour de sécurité ou des messages d’assistance.
 
-## 5. Droits utilisateur
+## 3. Partage des données et sous-traitants
 
-Vous pouvez demander à :
+Nous ne vendons **jamais** vos données personnelles à des tiers.
 
-- accéder à vos données
-- corriger vos informations
-- supprimer votre compte ou certaines données
-- limiter l’utilisation de certaines informations
+Nous pouvons partager des données avec des prestataires de services tiers de confiance uniquement pour faire fonctionner l’infrastructure du Service :
 
-## 6. Cookies et stockage local
+- **Services d’authentification et de base de données :** gestion sécurisée des utilisateurs et stockage des données.
+- **Infrastructure média et temps réel :** traitement des flux audio et vidéo et stockage des fichiers médias.
+- **Hébergement et déploiement :** mise à disposition de l’application et des API.
 
-L’application peut utiliser le stockage local du dispositif pour maintenir la session utilisateur et améliorer l’expérience d’utilisation.
+Chaque prestataire est tenu par contrat de maintenir la confidentialité et la sécurité de vos informations.
 
-## 7. Modifications
+## 4. Conservation des données
 
-Cette politique peut être mise à jour à tout moment. Les changements importants seront communiqués dans l’application ou via les canaux officiels du produit.
+- Nous conservons vos informations personnelles aussi longtemps que votre compte reste actif.
+- Les contenus éphémères sont supprimés de nos serveurs selon la durée de vie programmée dans l’application.
+- Si vous supprimez votre compte, vos données personnelles associées seront supprimées ou anonymisées dans un délai raisonnable, sauf obligation légale contraire.
 
-## 8. Contact
+## 5. Sécurité des données
 
-Pour toute question relative à cette politique, contactez l’équipe Meetly à l’adresse e-mail fournie dans les paramètres de l’application ou via le support produit.
+La sécurité de vos données est une priorité. Nous appliquons des mesures de sécurité techniques et organisationnelles appropriées, notamment le chiffrement des données en transit et au repos et des contrôles d’accès stricts, pour empêcher tout accès non autorisé, modification, divulgation ou destruction de vos informations.
 
-> Cette politique est une base de confidentialité à adapter selon la réalité juridique de votre entreprise et la conformité locale.
+## 6. Vos droits
+
+Selon votre juridiction, notamment le RGPD en Europe ou les lois équivalentes, vous disposez des droits suivants concernant vos données :
+
+- **Droit d’accès :** obtenir une copie de vos données personnelles.
+- **Droit de rectification :** corriger des informations inexactes ou incomplètes.
+- **Droit à l’effacement (« droit à l’oubli ») :** demander la suppression de votre compte et de vos données.
+- **Droit à la portabilité :** recevoir vos données dans un format structuré et lisible.
+
+Pour exercer l’un de ces droits, contactez-nous à l’adresse e-mail indiquée ci-dessous.
+
+## 7. Modifications de la politique de confidentialité
+
+Nous pouvons mettre à jour cette Politique de confidentialité de temps à autre. Nous vous informerons de toute modification en publiant la nouvelle version sur cette page et en ajustant la date de « Dernière mise à jour ».
+
+## 8. Nous contacter
+
+Si vous avez des questions ou des préoccupations concernant cette Politique de confidentialité, contactez-nous :
+
+- **Par e-mail :** [support@meetly01.com](mailto:support@meetly01.com)
+- **Site web :** [portfolio-merdi.vercel.app](https://portfolio-merdi.vercel.app)

@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Alert, SafeAreaView, StatusBar, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
+import { SafeAreaView, StatusBar, StyleSheet, Switch, View } from 'react-native';
+import { useI18nAlert } from '../i18n/useI18nAlert';
+import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
 import { useThemeStyles } from '../constants/themeStyles';
 import { supabase } from '../lib/supabase';
 
 export default function ProfileVisibilityScreen({ navigation }) {
+  const localizedAlert = useI18nAlert();
   const themeStyles = useThemeStyles();
   const [isPublic, setIsPublic] = useState(true);
   const [loading, setLoading] = useState(true);
@@ -31,7 +34,7 @@ export default function ProfileVisibilityScreen({ navigation }) {
       if (error) throw error;
       setIsPublic(value);
     } catch {
-      Alert.alert('Erreur', 'Impossible de modifier la visibilité du profil.');
+      localizedAlert('Erreur', 'Impossible de modifier la visibilité du profil.');
     }
   };
 

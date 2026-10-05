@@ -1,79 +1,36 @@
-# Meetly
+# i18n — comment ça marche, comment l'étendre
 
-Meetly est une application mobile sociale pensée pour connecter des utilisateurs autour de contenus visuels, de discussions, de stories et de live vidéo. Le produit combine une expérience de feed social, des notifications, des messages privés, des groupes, des profils personnalisables et des sessions live en temps réel.
+## Ce qui est fait
+- Une vraie infrastructure de traduction (`I18nContext.js`) : choisir une langue dans
+  Paramètres → Langue change immédiatement les textes de l'app (pas seulement une
+  préférence enregistrée en base).
+- 7 langues entièrement traduites : `fr` (source), `en`, `es`, `pt`, `de`, `it`, `ar`.
+- Écrans traduits à ce jour : barre d'onglets du bas, LoginScreen, RegisterScreen,
+  et l'écran Paramètres (onglets + section Langue).
 
-## Ce que l’application propose
+## Ce qui NE l'est PAS (honnêteté avant tout)
+Le reste de l'app (ChatScreen, ProfileScreen, TikTokScreen, HomeScreen, etc.) contient
+encore du texte français écrit en dur. Le sélecteur de langue (44 langues, voir
+`src/constants/languages.js`) reste utilisable pour TOUTES les langues — le choix est
+toujours enregistré — mais tant qu'une langue n'a pas de fichier ici, l'app continue de
+s'afficher en français pour les écrans non encore convertis.
 
-- Feed social avec publications, réactions et commentaires
-- Stories à durée limitée
-- Messagerie directe et groupes
-- Profil utilisateur et gestion de visibilité
-- Live vidéo et salle de diffusion
-- Authentification bancaire / moderne via Supabase
-- Intégration Cloudinary pour le stockage des médias
+Traduire l'app entière dans 44 langues est un chantier de localisation à part entière
+(des dizaines d'écrans, des milliers de chaînes) — au-delà de ce qui peut être fait
+correctement en une fois. Ce dossier pose les fondations pour l'étendre écran par écran.
 
-## Stack technique
+## Étendre à un nouvel écran
+1. Ajouter les clés nécessaires dans `fr.js` (et dans chaque langue déjà traduite —
+   `en.js`, `es.js`, `pt.js`, `de.js`, `it.js`, `ar.js`).
+2. Dans l'écran : `import { useI18n } from '../i18n/I18nContext';` puis `const { t } = useI18n();`
+   et remplacer le texte en dur par `t('namespace.cle')`.
 
-- React Native + Expo
-- Supabase pour l’authentification, la base de données et les edge functions
-- LiveKit pour les appels et le streaming en direct
-- Cloudinary pour le stockage des médias
-- Expo AV, Image Picker et Web Browser pour l’expérience mobile
-
-## Prérequis
-
-- Node.js 18 ou supérieur
-- npm ou yarn
-- Expo CLI
-- Un projet Supabase configuré
-- Une configuration LiveKit active
-- Un compte Cloudinary pour les médias
-
-## Installation
-
-```bash
-npm install
-```
-
-## Démarrage local
-
-```bash
-npx expo start
-```
-
-Pour Android :
-
-```bash
-npx expo run:android
-```
-
-## Vérifications avant publication
-
-```bash
-npm run lint
-```
-
-Pour la publication via EAS :
-
-```bash
-npx eas build --platform android --profile preview
-```
-
-## Checklist de publication
-
-- Vérifier les permissions demandées
-- Valider le design sur plusieurs tailles d’écran
-- Tester le parcours d’inscription et de connexion
-- Vérifier les flux de messagerie et de live
-- Ajouter une politique de confidentialité accessible
-- Préparer les screenshots, icône et description
-- Vérifier la stabilité de l’application sur les tests manuels
-
-## Documentation associée
-
-- [docs/google-play-prep.md](docs/google-play-prep.md)
-- [PRIVACY_POLICY.md](PRIVACY_POLICY.md)
-
-## À savoir
-
-Ce dépôt est prêt pour un environnement de développement et de build mobile, avec une base solide pour une mise en production plus méthodique et un passage vers la publication app store.
+## Étendre à une nouvelle langue
+1. Copier `en.js` vers `<code>.js` (le code doit correspondre à un `code` de
+   `src/constants/languages.js`) et traduire chaque valeur.
+2. L'ajouter dans `TRANSLATIONS` (`index.js`).
+3. Pour une langue RTL (arabe, hébreu, etc. déjà listées dans `RTL_LANGUAGE_CODES`),
+   noter que ce projet n'active PAS le retournement RTL natif de React Native
+   (`I18nManager.forceRTL`) : ça demande un redémarrage de l'app et un vrai test de
+   chaque écran. Le texte arabe s'affiche correctement, mais la mise en page reste de
+   gauche à droite.

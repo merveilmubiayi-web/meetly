@@ -1,223 +1,329 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  Alert,
-  ActivityIndicator,
-  FlatList,
-  Image,
-  StatusBar,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { ActivityIndicator, FlatList, Image, StatusBar, StyleSheet, View } from 'react-native';
+import { useI18nAlert } from '../i18n/useI18nAlert';
+import { useI18n } from '../i18n/I18nContext';
+import { I18nText as Text, I18nTextInput as TextInput, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
 import { SafeAreaView } from 'react-native-safe-area-context';
 import SkeletonLoader from '../components/SkeletonLoader';
 import { getAvatarUri } from '../constants/assets';
 import { supabase } from '../lib/supabase';
 import { useSafeBottomPadding } from '../utils/safeAreaHelpers';
-import { usePresence } from '../utils/presenceManager';
-import {
-  BackIcon,
-  SearchIcon,
-  UserPlusIcon,
-  UserCheckIcon,
-  MessagesIcon,
-  VerifiedIcon,
-} from '../components/icons';
+import { BackIcon } from '../components/icons';
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 20;
+
+const TABS = [
+  { key: 'friends', label: 'Amis' },
+  { key: 'followers', label: 'Abonnés' },
+  { key: 'following', label: 'Abonnements' },
+  { key: 'suggestions', label: 'Suggestions' },
+];
+
+const EMPTY_TEXT = {
+  friends: "Pas encore d'amis. Suivez des membres : quand ils vous suivent en retour, vous devenez amis.",
+  followers: "Personne ne vous suit pour l'instant.",
+  following: "Vous ne suivez encore personne.",
+  suggestions: 'Aucun membre à suggérer pour le moment.',
+};
+
+const withFriendFlag = (item) => ({ ...item, is_friend: Boolean(item.i_follow && item.follows_me) });
 
 export default function FriendsScreen({ navigation }) {
+  const localizedAlert = useI18nAlert();
+  const { tText, tFormat } = useI18n();
+  const [tab, setTab] = useState('friends');
   const [searchQuery, setSearchQuery] = useState('');
-  const [users, setUsers] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [hasMore, setHasMore] = useState(true);
-  const [pageCursor, setPageCursor] = useState(null);
-  const [currentUser, setCurrentUser] = useState(null);
-  const pageCursorRef = useRef(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [counts, setCounts] = useState({ friends: 0, followers: 0, following: 0 });
+  const [currentUserId, setCurrentUserId] = useState(null);
+  const [busyIds, setBusyIds] = useState({});
+  const [chatBusyId, setChatBusyId] = useState(null);
 
-  const updateUserLocalState = (userId, updates) => {
-    setUsers((prev) => prev.map((user) => (user.id === userId ? { ...user, ...updates } : user)));
-  };
+  const requestIdRef = useRef(0);
+  const itemsRef = useRef([]);
+  const tabRef = useRef('friends');
+  const searchRef = useRef('');
+  const lastLocalActionRef = useRef(0);
 
-  const mapProfile = useCallback((profile, followingIds = [], viewerId = currentUser?.id) => ({
-    ...profile,
-    id: profile.id,
-    displayName: profile.name,
-    photoURL: profile.avatar_url,
-    isVerified: profile.is_verified,
-    followers: followingIds.includes(profile.id) ? [viewerId] : [],
-  }), [currentUser?.id]);
+  useEffect(() => { itemsRef.current = items; }, [items]);
 
-  const fetchUsers = useCallback(async ({ userId = currentUser?.id, query = '', reset = true } = {}) => {
-    if (reset) setLoading(true);
-    else setLoadingMore(true);
+  const setBusy = (id, value) => setBusyIds((prev) => {
+    const next = { ...prev };
+    if (value) next[id] = true; else delete next[id];
+    return next;
+  });
+
+  const patchItem = (id, patch) => setItems((prev) => prev.map((item) => (item.id === id ? withFriendFlag({ ...item, ...patch }) : item)));
+  const removeItem = (id) => setItems((prev) => prev.filter((item) => item.id !== id));
+
+  const loadCounts = useCallback(async () => {
+    const { data, error } = await supabase.rpc('get_my_social_counts');
+    if (!error && data?.[0]) {
+      setCounts({
+        friends: data[0].friends || 0,
+        followers: data[0].followers || 0,
+        following: data[0].following || 0,
+      });
+    }
+  }, []);
+
+  const load = useCallback(async ({ reset = true, silent = false } = {}) => {
+    const requestId = ++requestIdRef.current;
+    if (reset && !silent) setLoading(true);
+    if (!reset) setLoadingMore(true);
 
     try {
-      let profilesQuery = supabase
-        .from('profiles')
-        .select('*')
-        .neq('id', userId || '')
-        .order('created_at', { ascending: false })
-        .order('id', { ascending: false })
-        .limit(PAGE_SIZE + 1);
-
-      if (query.trim()) {
-        const escapedQuery = query.trim().replace(/[%_,]/g, '');
-        profilesQuery = profilesQuery.or(`username.ilike.%${escapedQuery}%,name.ilike.%${escapedQuery}%`);
-      }
-
-      const cursor = reset ? null : pageCursorRef.current;
-      if (cursor) {
-        profilesQuery = profilesQuery.or(`created_at.lt.${cursor.created_at},and(created_at.eq.${cursor.created_at},id.lt.${cursor.id})`);
-      }
-
-      const [{ data: profiles, error: profileError }, { data: follows, error: followError }] = await Promise.all([
-        profilesQuery,
-        userId ? supabase.from('follows').select('following_id').eq('follower_id', userId) : Promise.resolve({ data: [], error: null }),
-      ]);
-      if (profileError || followError) throw profileError || followError;
-      const followingIds = (follows || []).map((follow) => follow.following_id);
-      const page = profiles || [];
-      const nextUsers = page.slice(0, PAGE_SIZE).map((profile) => mapProfile(profile, followingIds, userId));
-      setUsers((previous) => reset ? nextUsers : [...previous, ...nextUsers]);
-      setHasMore(page.length > PAGE_SIZE);
-      const nextCursor = page.length > PAGE_SIZE ? page[PAGE_SIZE - 1] : page[page.length - 1] || null;
-      pageCursorRef.current = nextCursor;
-      setPageCursor(nextCursor);
+      const { data, error } = await supabase.rpc('get_social_list', {
+        p_tab: tabRef.current,
+        p_search: searchRef.current.trim() || null,
+        p_limit: PAGE_SIZE,
+        p_offset: reset ? 0 : itemsRef.current.length,
+      });
+      if (requestId !== requestIdRef.current) return;
+      if (error) throw error;
+      const page = data || [];
+      setItems((prev) => (reset
+        ? page
+        : [...prev, ...page.filter((entry) => !prev.some((existing) => existing.id === entry.id))]));
+      setHasMore(page.length === PAGE_SIZE);
     } catch (error) {
-      console.error("Erreur utilisateurs par défaut :", error);
+      if (requestId === requestIdRef.current) console.error('Erreur liste sociale :', error);
     } finally {
-      if (reset) setLoading(false);
-      else setLoadingMore(false);
+      if (requestId === requestIdRef.current) {
+        setLoading(false);
+        setLoadingMore(false);
+      }
     }
-  }, [currentUser?.id, mapProfile]);
+  }, []);
 
-  const fetchDefaultUsers = useCallback((userId = currentUser?.id) => {
-    pageCursorRef.current = null;
-    setPageCursor(null);
-    setHasMore(true);
-    return fetchUsers({ userId, reset: true });
-  }, [currentUser?.id, fetchUsers]);
-
-  // Charge quelques membres par défaut à l'ouverture de la page
+  // Changement d'onglet ou de recherche (recherche avec un léger délai)
   useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => {
-      setCurrentUser(data.user || null);
-      fetchDefaultUsers(data.user?.id);
-    });
-    const unsubscribeFocus = navigation.addListener('focus', () => fetchDefaultUsers());
-    return unsubscribeFocus;
-  }, [fetchDefaultUsers, navigation]);
+    tabRef.current = tab;
+    searchRef.current = searchQuery;
+    const timer = setTimeout(() => load({ reset: true }), searchQuery ? 300 : 0);
+    return () => clearTimeout(timer);
+  }, [tab, searchQuery, load]);
 
-  // Logique de recherche dynamique par nom ou username
-  const handleSearch = async (text) => {
-    setSearchQuery(text);
-    setPageCursor(null);
-    setHasMore(true);
-    fetchUsers({ query: text, reset: true });
-  };
+  // Utilisateur courant, compteurs et temps réel sur MES abonnements / abonnés uniquement
+  useEffect(() => {
+    let channel = null;
+    let timer = null;
+    let active = true;
+
+    supabase.auth.getUser().then(({ data }) => {
+      const uid = data?.user?.id;
+      if (!uid || !active) return;
+      setCurrentUserId(uid);
+      loadCounts();
+
+      const refresh = () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          loadCounts();
+          // Évite de recharger la liste juste après une action locale (déjà à jour)
+          if (Date.now() - lastLocalActionRef.current > 1500) load({ reset: true, silent: true });
+        }, 400);
+      };
+
+      channel = supabase
+        .channel(`friends-graph-${uid}`)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'follows', filter: `following_id=eq.${uid}` }, refresh)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'follows', filter: `follower_id=eq.${uid}` }, refresh)
+        .subscribe();
+    });
+
+    const unsubscribeFocus = navigation.addListener('focus', () => {
+      loadCounts();
+      load({ reset: true, silent: true });
+    });
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      unsubscribeFocus();
+      if (channel) supabase.removeChannel(channel);
+    };
+  }, [loadCounts, load, navigation]);
 
   const handleLoadMore = () => {
-    if (!loading && !loadingMore && hasMore && pageCursor) {
-      fetchUsers({ query: searchQuery, reset: false });
+    if (!loading && !loadingMore && hasMore) load({ reset: false });
+  };
+
+  const applyFollow = async (item, shouldFollow) => {
+    if (!currentUserId || busyIds[item.id]) return;
+    lastLocalActionRef.current = Date.now();
+    setBusy(item.id, true);
+    patchItem(item.id, { i_follow: shouldFollow });
+
+    try {
+      const { error } = shouldFollow
+        ? await supabase.from('follows').insert({ follower_id: currentUserId, following_id: item.id })
+        : await supabase.from('follows').delete().eq('follower_id', currentUserId).eq('following_id', item.id);
+      // 23505 = déjà suivi : l'état voulu est atteint
+      if (error && !(shouldFollow && error.code === '23505')) throw error;
+
+      if (!shouldFollow && (tabRef.current === 'following' || tabRef.current === 'friends')) removeItem(item.id);
+      loadCounts();
+    } catch (error) {
+      console.error('Erreur follow :', error);
+      patchItem(item.id, { i_follow: !shouldFollow });
+      localizedAlert('Erreur', 'Impossible de mettre à jour le suivi.');
+    } finally {
+      setBusy(item.id, false);
     }
   };
 
-  // Algorithme d'initiation de conversation (Vérifie ou Crée un Chat unique)
-  const handleStartChat = async (targetUser) => {
-    if (!currentUser?.id || !targetUser?.id) return;
+  const askUnfollow = (item) => {
+    localizedAlert(
+      'Ne plus suivre ?',
+      tFormat('Voulez-vous ne plus suivre {name} ?', { name: item.name || item.username }),
+      [
+        { text: 'Annuler', style: 'cancel' },
+        { text: 'Ne plus suivre', style: 'destructive', onPress: () => applyFollow(item, false) },
+      ],
+    );
+  };
 
-    setLoading(true);
+  const handleFollowPress = (item) => {
+    if (item.i_follow) askUnfollow(item);
+    else applyFollow(item, true);
+  };
+
+  const removeFollower = async (item) => {
+    lastLocalActionRef.current = Date.now();
     try {
-      const { data: existingMembers } = await supabase.from('conversation_members').select('conversation_id').eq('user_id', currentUser.id);
-      const candidateIds = (existingMembers || []).map((item) => item.conversation_id);
-      let conversationId = null;
-      if (candidateIds.length) {
-        const { data: shared } = await supabase.from('conversation_members').select('conversation_id').in('conversation_id', candidateIds).eq('user_id', targetUser.id).limit(1).maybeSingle();
-        conversationId = shared?.conversation_id || null;
-      }
-      if (!conversationId) {
-        const { data: conversation, error: conversationError } = await supabase
-          .from('conversations')
-          .insert({ created_by: currentUser.id, is_group: false })
-          .select('id')
-          .single();
-        if (conversationError) throw conversationError;
-        conversationId = conversation?.id;
-        if (!conversationId) throw new Error('Identifiant de conversation manquant');
+      const { error } = await supabase.rpc('remove_follower', { p_user: item.id });
+      if (error) throw error;
+      if (tabRef.current === 'followers' || tabRef.current === 'friends') removeItem(item.id);
+      else patchItem(item.id, { follows_me: false });
+      loadCounts();
+    } catch (error) {
+      console.error('Erreur retrait abonné :', error);
+      localizedAlert('Erreur', "Impossible de retirer cet abonné.");
+    }
+  };
 
-        const { error: memberError } = await supabase.from('conversation_members').insert([
-          { conversation_id: conversationId, user_id: currentUser.id, role: 'admin' },
-          { conversation_id: conversationId, user_id: targetUser.id, role: 'member' },
-        ]);
-        if (memberError) throw memberError;
-      }
-      navigation.push('ChatRoom', { chatId: conversationId, recipientId: targetUser.id });
+  const blockUser = async (item) => {
+    if (!currentUserId) return;
+    lastLocalActionRef.current = Date.now();
+    try {
+      const { error } = await supabase.from('blocked_users').insert({ blocker_id: currentUserId, blocked_id: item.id });
+      if (error && error.code !== '23505') throw error;
+      removeItem(item.id);
+      loadCounts();
+    } catch (error) {
+      console.error('Erreur blocage :', error);
+      localizedAlert('Erreur', 'Impossible de bloquer cet utilisateur.');
+    }
+  };
+
+  const openMenu = (item) => {
+    const buttons = [];
+    if (item.follows_me) {
+      buttons.push({ text: 'Retirer des abonnés', style: 'destructive', onPress: () => removeFollower(item) });
+    }
+    buttons.push({
+      text: 'Bloquer',
+      style: 'destructive',
+      onPress: () => localizedAlert(
+        'Bloquer cet utilisateur ?',
+        tFormat('{name} ne pourra plus voir votre contenu ni vous écrire. Vos abonnements respectifs seront supprimés.', { name: item.name || item.username }),
+        [
+          { text: 'Annuler', style: 'cancel' },
+          { text: 'Bloquer', style: 'destructive', onPress: () => blockUser(item) },
+        ],
+      ),
+    });
+    buttons.push({ text: 'Annuler', style: 'cancel' });
+    localizedAlert(item.name || item.username || tText('Membre'), 'Que souhaitez-vous faire ?', buttons);
+  };
+
+  const handleStartChat = async (item) => {
+    if (!currentUserId || chatBusyId) return;
+    setChatBusyId(item.id);
+    try {
+      const { data, error } = await supabase.rpc('get_or_create_direct_conversation', { p_other: item.id });
+      if (error) throw error;
+      if (!data) throw new Error('Identifiant de conversation manquant');
+      navigation.push('ChatRoom', { chatId: data, recipientId: item.id });
     } catch (error) {
       console.error('Erreur initiation chat :', error);
-      Alert.alert('Erreur', error.message || 'Impossible de démarrer la discussion.');
+      localizedAlert('Erreur', error.message || 'Impossible de démarrer la discussion.');
     } finally {
-      setLoading(false);
+      setChatBusyId(null);
     }
   };
 
-  const handleFollowToggle = async (targetUser) => {
-    if (!currentUser?.id) return;
+  const openProfile = (item) => navigation.navigate('ProfileScreen', { userId: item.id });
 
-    try {
-      const { data: existing, error: existingError } = await supabase.from('follows').select('follower_id').eq('follower_id', currentUser.id).eq('following_id', targetUser.id).maybeSingle();
-      if (existingError) throw existingError;
-      if (existing) {
-        const { error } = await supabase.from('follows').delete().eq('follower_id', currentUser.id).eq('following_id', targetUser.id);
-        if (error) throw error;
-      } else {
-        const { error } = await supabase.from('follows').insert({ follower_id: currentUser.id, following_id: targetUser.id });
-        if (error) throw error;
-      }
-      updateUserLocalState(targetUser.id, { followers: existing ? [] : [currentUser.id] });
-    } catch (error) {
-      console.error('Erreur follow:', error);
-      Alert.alert('Erreur', 'Impossible de mettre à jour le suivi.');
+  const followLabel = (item) => {
+    if (item.is_friend) return 'Amis';
+    if (item.i_follow) return 'Abonné';
+    if (item.follows_me) return 'Suivre en retour';
+    return 'Suivre';
+  };
+
+  const subtitle = (item) => {
+    if (item.mutual_count > 0) {
+      return {
+        text: tFormat(item.mutual_count > 1 ? '{count} amis en commun' : '{count} ami en commun', { count: item.mutual_count }),
+        highlight: true,
+      };
     }
+    if (item.follows_me && !item.i_follow) return { text: tText('Vous suit'), highlight: true };
+    return { text: item.bio || tText('Pas de bio disponible'), highlight: false };
   };
 
   const renderUserItem = ({ item }) => {
-    const isFollowing = (item.followers || []).includes(currentUser?.id);
-    const buttonLabel = isFollowing ? 'Abonné' : 'Suivre';
+    const sub = subtitle(item);
+    const busy = Boolean(busyIds[item.id]);
+    const canMessage = item.i_follow || item.follows_me;
 
     return (
       <View style={styles.userCard}>
-        <Image
-          source={{ uri: getAvatarUri(item.photoURL, item.displayName) }}
-          style={styles.avatar} 
-        />
-        <View style={styles.userInfo}>
+        <TouchableOpacity onPress={() => openProfile(item)}>
+          <Image source={{ uri: getAvatarUri(item.avatar_url, item.name) }} style={styles.avatar} />
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.userInfo} onPress={() => openProfile(item)}>
           <View style={styles.nameRow}>
-            <Text style={styles.displayName}>{item.displayName}</Text>
-            {item.isVerified && <Text style={styles.verifiedBadge}>⚡</Text>}
+            <Text style={styles.displayName} numberOfLines={1} translate={false}>{item.name}</Text>
+            {item.is_verified ? <Text style={styles.verifiedBadge}>⚡</Text> : null}
+            {item.is_friend ? <Text style={styles.friendBadge}>Ami</Text> : null}
           </View>
-          <Text style={styles.username}>{item.username}</Text>
-          <Text style={styles.bio} numberOfLines={1}>{item.bio || "Pas de bio disponible"}</Text>
-        </View>
-        
+          <Text style={styles.username} numberOfLines={1} translate={false}>{item.username}</Text>
+          <Text style={[styles.bio, sub.highlight && styles.relationText]} numberOfLines={1} translate={false}>{sub.text}</Text>
+        </TouchableOpacity>
+
         <View style={styles.actionsGroup}>
-          <TouchableOpacity style={[styles.followButton, isFollowing && styles.followButtonActive]} onPress={() => handleFollowToggle(item)}>
-            <Text style={styles.followButtonText}>{buttonLabel}</Text>
+          <TouchableOpacity
+            style={[styles.followButton, (item.i_follow) && styles.followButtonActive, busy && styles.buttonBusy]}
+            onPress={() => handleFollowPress(item)}
+            disabled={busy}
+          >
+            <Text style={styles.followButtonText}>{followLabel(item)}</Text>
           </TouchableOpacity>
-          {isFollowing && (
-            <TouchableOpacity style={styles.messageButton} onPress={() => handleStartChat(item)}>
-              <Text style={styles.messageButtonText}>Msg</Text>
+          <View style={styles.secondaryRow}>
+            {canMessage ? (
+              <TouchableOpacity style={styles.messageButton} onPress={() => handleStartChat(item)} disabled={chatBusyId === item.id}>
+                {chatBusyId === item.id
+                  ? <ActivityIndicator size="small" color="#fff" />
+                  : <Text style={styles.messageButtonText}>Msg</Text>}
+              </TouchableOpacity>
+            ) : null}
+            <TouchableOpacity style={styles.menuButton} onPress={() => openMenu(item)}>
+              <Text style={styles.menuButtonText}>⋯</Text>
             </TouchableOpacity>
-          )}
+          </View>
         </View>
       </View>
     );
   };
 
   const bottomPadding = useSafeBottomPadding(20);
+  const searching = searchQuery.trim().length > 0;
 
   return (
     <SafeAreaView style={styles.container}>
@@ -231,20 +337,38 @@ export default function FriendsScreen({ navigation }) {
         <View style={{ width: 24 }} />
       </View>
 
-      {/* Barre de recherche supérieure */}
+      <View style={styles.tabsRow}>
+        {TABS.map((entry) => {
+          const active = tab === entry.key;
+          const count = counts[entry.key];
+          return (
+            <TouchableOpacity
+              key={entry.key}
+              style={[styles.tab, active && styles.tabActive]}
+              onPress={() => setTab(entry.key)}
+            >
+              <Text style={[styles.tabCount, active && styles.tabTextActive]}>
+                {entry.key === 'suggestions' ? '✨' : count}
+              </Text>
+              <Text style={[styles.tabLabel, active && styles.tabTextActive]} numberOfLines={1}>{entry.label}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+
       <View style={styles.searchHeader}>
-        <TextInput 
+        <TextInput
           style={styles.searchInput}
-          placeholder="Rechercher un membre par @username..."
+          placeholder="Rechercher un membre par nom ou @username..."
           placeholderTextColor="#8a8a9a"
           value={searchQuery}
-          onChangeText={handleSearch}
+          onChangeText={setSearchQuery}
           autoCapitalize="none"
           autoCorrect={false}
         />
       </View>
 
-      {loading && users.length === 0 ? (
+      {loading && items.length === 0 ? (
         <View style={styles.centerLoading}>
           {[...Array(4)].map((_, index) => (
             <SkeletonLoader key={index} style={[styles.skeletonFriendRow, index > 0 && styles.skeletonRowMargin]} />
@@ -252,7 +376,7 @@ export default function FriendsScreen({ navigation }) {
         </View>
       ) : (
         <FlatList
-          data={users}
+          data={items}
           keyExtractor={(item) => item.id}
           renderItem={renderUserItem}
           initialNumToRender={8}
@@ -262,12 +386,20 @@ export default function FriendsScreen({ navigation }) {
           style={styles.list}
           contentContainerStyle={[styles.listContainer, bottomPadding]}
           showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
           onEndReached={handleLoadMore}
           onEndReachedThreshold={0.4}
           ListFooterComponent={loadingMore ? <ActivityIndicator color="#a613c4" style={styles.listFooter} /> : null}
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
-              <Text style={styles.emptyText}>Aucun membre trouvé sous ce nom. 🔍</Text>
+              <Text style={styles.emptyText}>
+                {searching ? 'Aucun membre trouvé sous ce nom. 🔍' : EMPTY_TEXT[tab]}
+              </Text>
+              {!searching && (tab === 'friends' || tab === 'following') ? (
+                <TouchableOpacity style={styles.emptyButton} onPress={() => setTab('suggestions')}>
+                  <Text style={styles.emptyButtonText}>Découvrir des membres</Text>
+                </TouchableOpacity>
+              ) : null}
             </View>
           }
         />
@@ -277,10 +409,7 @@ export default function FriendsScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#0a0a0c',
-  },
+  container: { flex: 1, backgroundColor: '#0a0a0c' },
   headerRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -289,21 +418,30 @@ const styles = StyleSheet.create({
     paddingTop: 14,
     paddingBottom: 10,
   },
-  backButton: {
-    padding: 4,
+  backButton: { padding: 4 },
+  headerTitle: { color: '#fff', fontWeight: '700', fontSize: 16 },
+  tabsRow: {
+    flexDirection: 'row',
+    paddingHorizontal: 12,
+    gap: 6,
+    paddingBottom: 6,
   },
-  backIcon: {
-    color: '#fff',
-    fontSize: 20,
+  tab: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: '#141418',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.04)',
   },
-  headerTitle: {
-    color: '#fff',
-    fontWeight: '700',
-    fontSize: 16,
-  },
+  tabActive: { backgroundColor: '#a613c4', borderColor: '#a613c4' },
+  tabCount: { color: '#f0f0f2', fontWeight: '800', fontSize: 15 },
+  tabLabel: { color: '#8a8a9a', fontSize: 10, marginTop: 2, fontWeight: '600' },
+  tabTextActive: { color: '#fff' },
   searchHeader: {
     paddingHorizontal: 16,
-    paddingVertical: 14,
+    paddingVertical: 12,
     borderBottomWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.05)',
   },
@@ -317,21 +455,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.04)',
   },
-  centerLoading: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  list: {
-    flex: 1,
-  },
-  listContainer: {
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
-  listFooter: {
-    paddingVertical: 12,
-  },
+  centerLoading: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  list: { flex: 1 },
+  listContainer: { paddingHorizontal: 16, paddingVertical: 10 },
+  listFooter: { paddingVertical: 12 },
   skeletonFriendRow: { width: '94%', height: 90, borderRadius: 18, backgroundColor: '#141418', marginBottom: 14 },
   skeletonRowMargin: { marginTop: 12 },
   userCard: {
@@ -344,45 +471,26 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.02)',
   },
-  avatar: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: '#0a0a0c',
-  },
-  userInfo: {
-    flex: 1,
-    marginLeft: 14,
-    marginRight: 8,
-  },
-  nameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  displayName: {
-    color: '#f0f0f2',
+  avatar: { width: 52, height: 52, borderRadius: 26, backgroundColor: '#0a0a0c' },
+  userInfo: { flex: 1, marginLeft: 14, marginRight: 8 },
+  nameRow: { flexDirection: 'row', alignItems: 'center' },
+  displayName: { color: '#f0f0f2', fontWeight: '700', fontSize: 15, flexShrink: 1 },
+  verifiedBadge: { color: '#a613c4', fontSize: 12, marginLeft: 4 },
+  friendBadge: {
+    color: '#fff',
+    backgroundColor: 'rgba(166, 19, 196, 0.35)',
+    fontSize: 10,
     fontWeight: '700',
-    fontSize: 15,
+    marginLeft: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 8,
+    overflow: 'hidden',
   },
-  verifiedBadge: {
-    color: '#a613c4',
-    fontSize: 12,
-    marginLeft: 4,
-  },
-  username: {
-    color: '#8a8a9a',
-    fontSize: 12,
-    marginTop: 2,
-  },
-  bio: {
-    color: '#4a4a5a',
-    fontSize: 12,
-    marginTop: 4,
-  },
-  actionsGroup: {
-    alignItems: 'flex-end',
-    gap: 6,
-  },
+  username: { color: '#8a8a9a', fontSize: 12, marginTop: 2 },
+  bio: { color: '#4a4a5a', fontSize: 12, marginTop: 4 },
+  relationText: { color: '#c77be0', fontWeight: '600' },
+  actionsGroup: { alignItems: 'flex-end', gap: 6 },
   followButton: {
     backgroundColor: '#141418',
     borderWidth: 1,
@@ -391,31 +499,34 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 10,
   },
-  followButtonActive: {
-    backgroundColor: '#a613c4',
-  },
-  followButtonText: {
-    color: '#fff',
-    fontWeight: '700',
-    fontSize: 12,
-  },
+  followButtonActive: { backgroundColor: '#a613c4' },
+  buttonBusy: { opacity: 0.5 },
+  followButtonText: { color: '#fff', fontWeight: '700', fontSize: 12 },
+  secondaryRow: { flexDirection: 'row', gap: 6, alignItems: 'center' },
   messageButton: {
     backgroundColor: '#a613c4',
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 10,
-  },
-  messageButtonText: {
-    color: '#fff',
-    fontWeight: '700',
-    fontSize: 13,
-  },
-  emptyContainer: {
+    minWidth: 52,
     alignItems: 'center',
-    marginTop: 60,
   },
-  emptyText: {
-    color: '#6a6a7a',
-    fontSize: 14,
+  messageButtonText: { color: '#fff', fontWeight: '700', fontSize: 13 },
+  menuButton: {
+    backgroundColor: '#1d1d23',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
   },
+  menuButtonText: { color: '#c0c0cc', fontWeight: '800', fontSize: 16 },
+  emptyContainer: { alignItems: 'center', marginTop: 60, paddingHorizontal: 24 },
+  emptyText: { color: '#6a6a7a', fontSize: 14, textAlign: 'center' },
+  emptyButton: {
+    marginTop: 16,
+    backgroundColor: '#a613c4',
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 12,
+  },
+  emptyButtonText: { color: '#fff', fontWeight: '700', fontSize: 13 },
 });

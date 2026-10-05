@@ -1,19 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  Alert,
-  FlatList,
-  Image,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  SafeAreaView,
-  StatusBar,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import * as Crypto from 'expo-crypto';
+import { FlatList, Image, KeyboardAvoidingView, Modal, Platform, SafeAreaView, StatusBar, StyleSheet, View } from 'react-native';
+import { useI18n } from '../i18n/I18nContext';
+import { useI18nAlert } from '../i18n/useI18nAlert';
+import { I18nText as Text, I18nTextInput as TextInput, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
 import * as ImagePicker from 'expo-image-picker';
 import * as Clipboard from 'expo-clipboard';
 import { Video } from 'expo-video';
@@ -37,7 +27,6 @@ import {
   PollIcon,
   LocationIcon,
   ZapIcon,
-  CloseIcon,
 } from '../components/icons';
 import { requestLiveKitToken } from '../config/api';
 import { getAvatarUri } from '../constants/assets';
@@ -46,14 +35,14 @@ import { createAudioRecorder } from '../utils/audioRecorder';
 import { usePresence } from '../utils/presenceManager';
 import { uploadToCloudinary } from '../utils/cloudinaryUpload';
 
-const formatMessageTime = (dateStr) => {
+const formatMessageTime = (dateStr, language) => {
   if (!dateStr) return '';
   const d = new Date(dateStr);
   if (isNaN(d.getTime())) return '';
-  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleTimeString(language, { hour: '2-digit', minute: '2-digit' });
 };
 
-const formatMessageDateSeparator = (dateStr) => {
+const formatMessageDateSeparator = (dateStr, language) => {
   if (!dateStr) return '';
   const d = new Date(dateStr);
   if (isNaN(d.getTime())) return '';
@@ -72,7 +61,7 @@ const formatMessageDateSeparator = (dateStr) => {
 
   if (isToday) return 'Aujourd’hui';
   if (isYesterday) return 'Hier';
-  return d.toLocaleDateString([], { day: 'numeric', month: 'long', year: d.getFullYear() !== now.getFullYear() ? 'numeric' : undefined });
+  return d.toLocaleDateString(language, { day: 'numeric', month: 'long', year: d.getFullYear() !== now.getFullYear() ? 'numeric' : undefined });
 };
 
 const QUICK_REPLIES = [
@@ -84,7 +73,12 @@ const QUICK_REPLIES = [
   'Je suis occupé pour le moment ⏳',
 ];
 
+const makeTempId = (prefix = 'temp') => `${prefix}_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+const getIsoNow = () => new Date().toISOString();
+
 export default function ChatScreen({ navigation, route }) {
+  const localizedAlert = useI18nAlert();
+  const { tText, tFormat, language } = useI18n();
   const { chatId, recipientId } = route.params || {};
 
   const [messages, setMessages] = useState([]);
@@ -96,7 +90,6 @@ export default function ChatScreen({ navigation, route }) {
   const [currentUser, setCurrentUser] = useState(null);
   const [recipientProfile, setRecipientProfile] = useState(null);
   const [isRecipientTyping, setIsRecipientTyping] = useState(false);
-  const [isRecipientOnline, setIsRecipientOnline] = useState(false);
   const [attachModalVisible, setAttachModalVisible] = useState(false);
   const [quickRepliesVisible, setQuickRepliesVisible] = useState(false);
   const [pollModalVisible, setPollModalVisible] = useState(false);
@@ -110,6 +103,8 @@ export default function ChatScreen({ navigation, route }) {
   const recordTimerRef = useRef(null);
   const typingTimeoutRef = useRef(null);
   const broadcastChannelRef = useRef(null);
+  const uploadCounterRef = useRef(0);
+  const lastMarkedReadRef = useRef(null);
 
   // 1. Charger utilisateur
   useEffect(() => {
@@ -156,65 +151,7 @@ export default function ChatScreen({ navigation, route }) {
     };
   }, [chatId, currentUser, recipientId]);
 
-  useEffect(() => {
-    setIsRecipientOnline(recipientIsOnline);
-  }, [recipientIsOnline]);
-
-  // 4. Détection des appels entrants
-  useEffect(() => {
-    if (!chatId || !currentUser) return;
-
-    const handleIncomingCall = async (payload) => {
-      const call = payload?.new;
-      if (!call || call.initiated_by === currentUser.id || call.status !== 'started') return;
-
-      Alert.alert(
-        'Appel entrant',
-        `${recipientProfile?.name || 'Votre contact'} vous appelle (${call.call_type === 'video' ? 'Vidéo' : 'Audio'}).`,
-        [
-          {
-            text: 'Refuser',
-            style: 'cancel',
-            onPress: async () => {
-              await supabase
-                .from('call_sessions')
-                .update({ status: 'rejected', ended_at: new Date().toISOString() })
-                .eq('id', call.id);
-            },
-          },
-          {
-            text: 'Répondre',
-            onPress: async () => {
-              try {
-                const tokenResp = await requestLiveKitToken(call.room_name, currentUser.id);
-                navigation.navigate('LiveCallScreen', {
-                  room: call.room_name,
-                  conversationId: chatId,
-                  mode: call.call_type,
-                  token: tokenResp?.token,
-                  callSessionId: call.id,
-                  autoJoin: true,
-                });
-              } catch (error) {
-                Alert.alert('Appel indisponible', error.message || 'Impossible de rejoindre cet appel.');
-              }
-            },
-          },
-        ]
-      );
-    };
-
-    const channel = supabase
-      .channel(`call-sessions-${chatId}`)
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'call_sessions', filter: `conversation_id=eq.${chatId}` },
-        handleIncomingCall
-      )
-      .subscribe();
-
-    return () => supabase.removeChannel(channel);
-  }, [chatId, currentUser, navigation, recipientProfile]);
+  // 4. Appels entrants : gérés globalement par CallAndPushHost (AppNavigator)
 
   // 5. Charger messages & écouter modifications avec Optimistic UI
   useEffect(() => {
@@ -244,8 +181,8 @@ export default function ChatScreen({ navigation, route }) {
         mediaUrl: msg.media_url,
         timestamp: msg.created_at,
         text: msg.body,
-        readAt: msg.read_at,
-        status: msg.read_at ? 'read' : 'sent',
+        readAt: null,
+        status: 'sent',
         pollData: msg.media_type === 'poll' && msg.body?.startsWith('{') ? JSON.parse(msg.body) : null,
       }));
 
@@ -258,22 +195,21 @@ export default function ChatScreen({ navigation, route }) {
 
       setLoading(false);
 
+      // Marque la conversation comme lue dès qu'un nouveau message reçu est affiché
+      const lastIncoming = [...serverMessages].reverse().find((m) => m.senderId !== currentUser?.id);
+      if (currentUser?.id && lastIncoming && lastIncoming.id !== lastMarkedReadRef.current) {
+        lastMarkedReadRef.current = lastIncoming.id;
+        supabase.rpc('mark_conversation_read', { p_conversation_id: chatId }).then(() => {}, () => {});
+      }
+
       setTimeout(() => {
         if (flatListRef.current) {
           flatListRef.current.scrollToEnd({ animated: true });
         }
       }, 100);
 
-      const currentId = currentUser?.id;
-      if (currentId) {
-        supabase
-          .from('messages')
-          .update({ read_at: new Date().toISOString() })
-          .eq('conversation_id', chatId)
-          .neq('sender_id', currentId)
-          .is('read_at', null)
-          .then(() => {});
-      }
+      // Aucune colonne de lecture fiable n'est définie dans le schéma actuel des messages.
+      // Les confirmations de lecture seront réintroduites uniquement lorsque le backend les exposera.
     };
 
     loadMessages();
@@ -318,8 +254,8 @@ export default function ChatScreen({ navigation, route }) {
   const sendOptimisticPayload = async ({ text, mediaType = 'text', mediaUrl = null, pollData = null }) => {
     if (!currentUser || !chatId) return;
 
-    const tempId = `temp_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-    const nowIso = new Date().toISOString();
+    const tempId = makeTempId('temp');
+    const nowIso = getIsoNow();
 
     const optimisticMessage = {
       id: tempId,
@@ -383,9 +319,10 @@ export default function ChatScreen({ navigation, route }) {
     try {
       let mediaUrl = failedMsg.mediaUrl;
       if (failedMsg.mediaUrl && (failedMsg.mediaUrl.startsWith('file://') || failedMsg.mediaUrl.startsWith('blob:'))) {
+        uploadCounterRef.current += 1;
         mediaUrl = await uploadToCloudinary(failedMsg.mediaUrl, {
           resourceType: failedMsg.mediaType === 'audio' ? 'audio' : failedMsg.mediaType === 'video' ? 'video' : 'image',
-          fileName: `retry_${Date.now()}`,
+          fileName: `retry_${uploadCounterRef.current}`,
         });
       }
 
@@ -436,7 +373,7 @@ export default function ChatScreen({ navigation, route }) {
       }, 1000);
     } catch (error) {
       console.error('Démarrage audio échoué :', error);
-      Alert.alert('Microphone', error.message || 'Impossible d’accéder au microphone.');
+      localizedAlert('Microphone', error.message || 'Impossible d’accéder au microphone.');
     }
   };
 
@@ -463,8 +400,8 @@ export default function ChatScreen({ navigation, route }) {
         return;
       }
 
-      const tempId = `temp_voice_${Date.now()}`;
-      const nowIso = new Date().toISOString();
+      const tempId = makeTempId('temp_voice');
+      const nowIso = getIsoNow();
 
       const optimisticVoice = {
         id: tempId,
@@ -524,7 +461,7 @@ export default function ChatScreen({ navigation, route }) {
       if (type === 'camera') {
         const perm = await ImagePicker.requestCameraPermissionsAsync();
         if (!perm.granted) {
-          Alert.alert('Permission requise', 'L’accès à la caméra est nécessaire.');
+          localizedAlert('Permission requise', 'L’accès à la caméra est nécessaire.');
           return;
         }
         result = await ImagePicker.launchCameraAsync({
@@ -535,7 +472,7 @@ export default function ChatScreen({ navigation, route }) {
       } else {
         const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
         if (!perm.granted) {
-          Alert.alert('Permission requise', 'L’accès à la galerie est nécessaire.');
+          localizedAlert('Permission requise', 'L’accès à la galerie est nécessaire.');
           return;
         }
         result = await ImagePicker.launchImageLibraryAsync({
@@ -629,7 +566,7 @@ export default function ChatScreen({ navigation, route }) {
   // 📊 Création de sondage
   const handleCreatePoll = async () => {
     if (!pollQuestion.trim() || pollOptions.filter((o) => o.trim()).length < 2) {
-      Alert.alert('Sondage incomplet', 'Renseigne une question et au moins 2 options.');
+      localizedAlert('Sondage incomplet', 'Renseigne une question et au moins 2 options.');
       return;
     }
     const cleanOptions = pollOptions.filter((o) => o.trim()).map((text, index) => ({
@@ -690,16 +627,16 @@ export default function ChatScreen({ navigation, route }) {
   // ─── 📞 APPELS LIVEKIT — NIVEAU PRODUCTION ───────────────────
   const initiateCall = async (mode /* 'audio' | 'video' */) => {
     if (!chatId || !currentUser?.id) {
-      Alert.alert('Appel indisponible', 'La conversation n\'est pas prête.');
+      localizedAlert('Appel indisponible', 'La conversation n\'est pas prête.');
       return;
     }
 
     try {
-      const roomName = `meetly_chat_${chatId}`;
+      const roomName = `meetly_call_${Crypto.randomUUID()}`;
       const tokenResult = await requestLiveKitToken(roomName, currentUser.id);
 
       // Créer la session d'appel avec statut 'ringing'
-      const { data: callSession } = await supabase
+      const { data: callSession, error: callSessionError } = await supabase
         .from('call_sessions')
         .insert({
           conversation_id: chatId,
@@ -710,18 +647,9 @@ export default function ChatScreen({ navigation, route }) {
         })
         .select('id')
         .maybeSingle();
+      if (callSessionError || !callSession?.id) throw callSessionError || new Error('Impossible de créer la session d’appel.');
 
-      // Envoyer une notification push au destinataire
-      if (recipientId) {
-        await supabase.from('notifications').insert({
-          recipient_id: recipientId,
-          sender_id: currentUser.id,
-          type: 'call',
-          message: mode === 'video' ? 'Appel vidéo entrant' : 'Appel vocal entrant',
-          call_session_id: callSession?.id,
-          conversation_id: chatId,
-        }).catch(() => {});
-      }
+      // La notification push d'appel est envoyée par le serveur (webhook call_sessions -> send-push)
 
       navigation.navigate('LiveCallScreen', {
         room: roomName,
@@ -735,18 +663,8 @@ export default function ChatScreen({ navigation, route }) {
         recipientAvatar: recipientProfile?.photoURL || recipientProfile?.avatar_url,
       });
     } catch (err) {
-      console.warn('Fallback call startup:', err);
-      __DEV__ && console.warn('Fallback call startup:', err);
-      // Fallback : rejoindre directement sans token
-      navigation.navigate('LiveCallScreen', {
-        room: `meetly_chat_${chatId}`,
-        conversationId: chatId,
-        mode,
-        autoJoin: false,
-        recipientId,
-        recipientName: recipientProfile?.displayName || recipientProfile?.name,
-        recipientAvatar: recipientProfile?.photoURL || recipientProfile?.avatar_url,
-      });
+      console.warn('Call startup failed:', err);
+      localizedAlert('Appel indisponible', err.message || 'Impossible de démarrer cet appel.');
     }
   };
 
@@ -785,7 +703,7 @@ export default function ChatScreen({ navigation, route }) {
 
     const showDateSeparator =
       !prevMsg ||
-      formatMessageDateSeparator(item.timestamp) !== formatMessageDateSeparator(prevMsg.timestamp);
+      formatMessageDateSeparator(item.timestamp, language) !== formatMessageDateSeparator(prevMsg.timestamp, language);
 
     return (
       <View>
@@ -793,7 +711,7 @@ export default function ChatScreen({ navigation, route }) {
           <View style={styles.dateSeparatorWrapper}>
             <View style={styles.dateSeparatorBadge}>
               <Text style={styles.dateSeparatorText}>
-                {formatMessageDateSeparator(item.timestamp)}
+                {formatMessageDateSeparator(item.timestamp, language)}
               </Text>
             </View>
           </View>
@@ -828,7 +746,7 @@ export default function ChatScreen({ navigation, route }) {
               </View>
             ) : mediaType === 'poll' && item.pollData ? (
               <View style={styles.pollContainer}>
-                <Text style={styles.pollQuestion}>{item.pollData.question}</Text>
+                <Text translate={false} style={styles.pollQuestion}>{item.pollData.question}</Text>
                 {item.pollData.options.map((opt) => {
                   const hasVoted = opt.votes?.includes(currentUser?.id);
                   const totalVotes = item.pollData.options.reduce((acc, o) => acc + (o.votes?.length || 0), 0);
@@ -840,21 +758,21 @@ export default function ChatScreen({ navigation, route }) {
                       onPress={() => handleVotePoll(item, opt.id)}
                     >
                       <View style={[styles.pollProgressBar, { width: `${percent}%` }]} />
-                      <Text style={styles.pollOptionText}>{opt.text}</Text>
+                      <Text translate={false} style={styles.pollOptionText}>{opt.text}</Text>
                       <Text style={styles.pollOptionCount}>{opt.votes?.length || 0} ({percent}%)</Text>
                     </TouchableOpacity>
                   );
                 })}
               </View>
             ) : (
-              <Text style={[styles.messageText, isMe ? styles.myMessageText : styles.theirMessageText]}>
+              <Text translate={false} style={[styles.messageText, isMe ? styles.myMessageText : styles.theirMessageText]}>
                 {item.text || ''}
               </Text>
             )}
 
             <View style={[styles.metaRow, isMe ? styles.myMetaRow : styles.theirMetaRow]}>
               <Text style={[styles.timeText, isMe ? styles.myTimeText : styles.theirTimeText]}>
-                {formatMessageTime(item.timestamp)}
+                {formatMessageTime(item.timestamp, language)}
               </Text>
               {isMe && renderMessageStatus(item)}
             </View>
@@ -885,22 +803,22 @@ export default function ChatScreen({ navigation, route }) {
           />
 
           <View style={styles.headerInfo}>
-            <Text style={styles.recipientName} numberOfLines={1}>
+            <Text translate={false} style={styles.recipientName} numberOfLines={1}>
               {recipientProfile?.name ||
                 (recipientProfile?.username
                   ? `@${recipientProfile.username}`
-                  : `Membre #${recipientId?.substring(0, 5) || 'user'}`)}
+                  : tFormat('Membre #{id}', { id: recipientId?.substring(0, 5) || 'user' }))}
             </Text>
             <Text
               style={[
                 styles.statusText,
-                (isRecipientOnline || isRecipientTyping) && styles.statusOnline,
+                (recipientIsOnline || isRecipientTyping) && styles.statusOnline,
               ]}
               numberOfLines={1}
             >
               {isRecipientTyping
                 ? 'En train d’écrire...'
-                : isRecipientOnline
+                : recipientIsOnline
                 ? 'En ligne'
                 : 'Vu récemment'}
             </Text>
@@ -950,7 +868,8 @@ export default function ChatScreen({ navigation, route }) {
 
       {/* ─── BARRE DE SAISIE WHATSAPP ─── */}
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={styles.inputKeyboardWrapper}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         keyboardVerticalOffset={Platform.OS === 'ios' ? 10 : 0}
       >
         <View style={styles.inputContainer}>
@@ -1089,7 +1008,7 @@ export default function ChatScreen({ navigation, route }) {
             <View style={styles.attachSheetHandle} />
             <Text style={styles.attachSheetTitle}>⚡ Réponses rapides</Text>
             {QUICK_REPLIES.map((reply, idx) => (
-              <TouchableOpacity key={idx} style={styles.quickReplyRow} onPress={() => handleSendQuickReply(reply)}>
+              <TouchableOpacity key={idx} style={styles.quickReplyRow} onPress={() => handleSendQuickReply(tText(reply))}>
                 <Text style={styles.quickReplyText}>{reply}</Text>
               </TouchableOpacity>
             ))}
@@ -1117,7 +1036,7 @@ export default function ChatScreen({ navigation, route }) {
               <TextInput
                 key={i}
                 style={styles.pollInput}
-                placeholder={`Option ${i + 1}`}
+                placeholder={tFormat('Option {n}', { n: i + 1 })}
                 placeholderTextColor="#8a8a9a"
                 value={opt}
                 onChangeText={(text) => {
@@ -1163,7 +1082,7 @@ export default function ChatScreen({ navigation, route }) {
                 onPress={async () => {
                   await Clipboard.setStringAsync(selectedMessageAction.text);
                   setSelectedMessageAction(null);
-                  Alert.alert('Copié', 'Texte copié dans le presse-papier.');
+                  localizedAlert('Copié', 'Texte copié dans le presse-papier.');
                 }}
               >
                 <Text style={styles.messageActionEmoji}>📋</Text>
@@ -1274,6 +1193,7 @@ const styles = StyleSheet.create({
   pollProgressBar: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: 'rgba(52, 211, 153, 0.25)' },
   pollOptionText: { color: '#fff', fontSize: 13, fontWeight: '600', zIndex: 1 },
   pollOptionCount: { color: 'rgba(255,255,255,0.7)', fontSize: 11, zIndex: 1 },
+  inputKeyboardWrapper: { width: '100%' },
   inputContainer: {
     flexDirection: 'row',
     alignItems: 'center',

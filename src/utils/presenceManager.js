@@ -5,12 +5,24 @@
  */
 
 import { supabase } from '../lib/supabase';
+import { useCallback, useSyncExternalStore } from 'react';
+
+const PRESENCE_SHARD_COUNT = 64;
+const OFFLINE_PRESENCE = Object.freeze({ online: false, lastSeen: null });
+
+function getPresenceShard(userId) {
+  let hash = 2166136261;
+  for (let index = 0; index < userId.length; index += 1) {
+    hash = Math.imul(hash ^ userId.charCodeAt(index), 16777619);
+  }
+  return (hash >>> 0) % PRESENCE_SHARD_COUNT;
+}
 
 class PresenceManager {
   constructor() {
-    this._channel = null;
+    this._channels = new Map();
     this._presenceMap = new Map(); // userId → { online, lastSeen }
-    this._listeners = new Set(); // callbacks pour mises à jour UI
+    this._watchers = new Map();
     this._currentUserId = null;
     this._heartbeatInterval = null;
     this._initialized = false;
@@ -20,70 +32,119 @@ class PresenceManager {
    * Initialise la présence globale — à appeler une seule fois au login
    */
   async initialize(userId) {
+    if (!userId || typeof userId !== 'string' || !userId.trim()) {
+      this._initialized = false;
+      this._currentUserId = null;
+      return;
+    }
+
     if (this._initialized && this._currentUserId === userId) return;
-    this.destroy(); // Nettoyer l'état précédent
+    await this._stopChannels();
 
     this._currentUserId = userId;
     this._initialized = true;
 
-    this._channel = supabase.channel('global-presence', {
-      config: { presence: { key: userId } },
-    });
+    const watchedShards = new Set([...this._watchers.keys()].map(getPresenceShard));
+    watchedShards.add(getPresenceShard(userId));
+    watchedShards.forEach((shard) => this._ensureChannel(shard));
 
-    this._channel
-      .on('presence', { event: 'sync' }, () => {
-        const state = this._channel.presenceState();
-        this._presenceMap.clear();
-        for (const [key, presences] of Object.entries(state)) {
-          const latest = presences[presences.length - 1];
-          this._presenceMap.set(key, {
-            online: true,
-            lastSeen: latest?.last_seen || new Date().toISOString(),
-          });
-        }
-        this._notify();
-      })
+    this._heartbeatInterval = setInterval(() => {
+      this._trackCurrentUser();
+    }, 30_000);
+  }
+
+  _ensureChannel(shard) {
+    if (!this._initialized || this._channels.has(shard)) return;
+    const channel = supabase.channel(`presence-v1-${shard}`, {
+      config: { presence: { key: this._currentUserId } },
+    });
+    this._channels.set(shard, channel);
+
+    channel
+      .on('presence', { event: 'sync' }, () => this._syncShard(shard, channel))
       .on('presence', { event: 'join' }, ({ key, newPresences }) => {
         const latest = newPresences[newPresences.length - 1];
-        this._presenceMap.set(key, {
-          online: true,
-          lastSeen: latest?.last_seen || new Date().toISOString(),
-        });
-        this._notify();
+        this._setPresence(key, { online: true, lastSeen: latest?.last_seen || new Date().toISOString() });
       })
       .on('presence', { event: 'leave' }, ({ key }) => {
-        this._presenceMap.set(key, {
-          online: false,
-          lastSeen: new Date().toISOString(),
-        });
-        this._notify();
+        const remaining = channel.presenceState()[key];
+        const latest = remaining?.[remaining.length - 1];
+        this._setPresence(key, latest
+          ? { online: true, lastSeen: latest.last_seen || new Date().toISOString() }
+          : { online: false, lastSeen: new Date().toISOString() });
       })
-      .subscribe(async (status) => {
-        if (status === 'SUBSCRIBED') {
-          await this._channel.track({
-            user_id: userId,
-            last_seen: new Date().toISOString(),
-            online: true,
-          });
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED' && shard === getPresenceShard(this._currentUserId)) {
+          this._trackCurrentUser();
         }
       });
+  }
 
-    // Heartbeat toutes les 30 secondes pour maintenir la présence
-    this._heartbeatInterval = setInterval(() => {
-      if (this._channel && this._currentUserId) {
-        this._channel.track({
-          user_id: this._currentUserId,
-          last_seen: new Date().toISOString(),
-          online: true,
-        }).catch(() => {});
-      }
-    }, 30_000);
+  _syncShard(shard, channel) {
+    for (const userId of this._presenceMap.keys()) {
+      if (getPresenceShard(userId) === shard) this._presenceMap.delete(userId);
+    }
+    const state = channel.presenceState();
+    for (const [userId, presences] of Object.entries(state)) {
+      const latest = presences[presences.length - 1];
+      this._setPresence(userId, { online: true, lastSeen: latest?.last_seen || new Date().toISOString() });
+    }
+    this._notifyShardWatchers(shard);
+  }
+
+  _setPresence(userId, presence) {
+    this._presenceMap.set(userId, presence);
+    this._notifyUser(userId);
+  }
+
+  _trackCurrentUser() {
+    if (!this._currentUserId) return;
+    const channel = this._channels.get(getPresenceShard(this._currentUserId));
+    if (!channel) return;
+    const lastSeen = new Date().toISOString();
+    channel.track({ user_id: this._currentUserId, last_seen: lastSeen, online: true }).catch(() => {});
+    this._setPresence(this._currentUserId, { online: true, lastSeen });
+  }
+
+  _notifyUser(userId) {
+    const presence = this.getPresence(userId);
+    for (const listener of this._watchers.get(userId) || []) listener(presence);
+  }
+
+  _notifyShardWatchers(shard) {
+    for (const userId of this._watchers.keys()) {
+      if (getPresenceShard(userId) === shard) this._notifyUser(userId);
+    }
+  }
+
+  async _removeChannel(shard) {
+    const channel = this._channels.get(shard);
+    if (!channel) return;
+    this._channels.delete(shard);
+    await supabase.removeChannel(channel).catch(() => {});
+    for (const userId of this._presenceMap.keys()) {
+      if (getPresenceShard(userId) === shard) this._presenceMap.delete(userId);
+    }
+    this._notifyShardWatchers(shard);
+  }
+
+  async _stopChannels() {
+    if (this._heartbeatInterval) {
+      clearInterval(this._heartbeatInterval);
+      this._heartbeatInterval = null;
+    }
+    await Promise.all([...this._channels.keys()].map((shard) => this._removeChannel(shard)));
+    this._presenceMap.clear();
+    this._notifyShardWatchers(-1);
+    this._currentUserId = null;
+    this._initialized = false;
   }
 
   /**
    * Vérifie si un utilisateur est en ligne
    */
   isOnline(userId) {
+    if (!userId || typeof userId !== 'string') return false;
     return this._presenceMap.get(userId)?.online === true;
   }
 
@@ -91,7 +152,13 @@ class PresenceManager {
    * Retourne la dernière vue d'un utilisateur
    */
   getLastSeen(userId) {
-    return this._presenceMap.get(userId)?.lastSeen || null;
+    if (!userId || typeof userId !== 'string') return null;
+    return this.getPresence(userId).lastSeen;
+  }
+
+  getPresence(userId) {
+    if (!userId || typeof userId !== 'string') return OFFLINE_PRESENCE;
+    return this._presenceMap.get(userId) || OFFLINE_PRESENCE;
   }
 
   /**
@@ -101,40 +168,37 @@ class PresenceManager {
     return new Map(this._presenceMap);
   }
 
-  /**
-   * S'abonner aux changements de présence
-   */
-  subscribe(callback) {
-    this._listeners.add(callback);
-    return () => this._listeners.delete(callback);
-  }
-
-  _notify() {
-    const snap = new Map(this._presenceMap);
-    for (const cb of this._listeners) {
-      try { cb(snap); } catch { /* ignore */ }
+  watch(userId, callback) {
+    if (!userId || typeof userId !== 'string' || !userId.trim()) return () => {};
+    let watchers = this._watchers.get(userId);
+    if (!watchers) {
+      watchers = new Set();
+      this._watchers.set(userId, watchers);
     }
+    watchers.add(callback);
+    this._ensureChannel(getPresenceShard(userId));
+    return () => {
+      watchers.delete(callback);
+      if (watchers.size) return;
+      this._watchers.delete(userId);
+      const shard = getPresenceShard(userId);
+      if (shard !== getPresenceShard(this._currentUserId) && ![...this._watchers.keys()].some((id) => getPresenceShard(id) === shard)) {
+        this._removeChannel(shard);
+      }
+    };
   }
 
-  /**
-   * Marquer l'utilisateur courant comme hors-ligne et nettoyer
-   */
   async destroy() {
-    if (this._heartbeatInterval) {
-      clearInterval(this._heartbeatInterval);
-      this._heartbeatInterval = null;
+    if (!this._currentUserId) {
+      this._presenceMap.clear();
+      this._watchers.clear();
+      this._initialized = false;
+      return;
     }
-    if (this._channel) {
-      try {
-        await this._channel.untrack();
-        await supabase.removeChannel(this._channel);
-      } catch { /* ignore */ }
-      this._channel = null;
-    }
-    this._presenceMap.clear();
-    this._listeners.clear();
-    this._currentUserId = null;
-    this._initialized = false;
+
+    const ownChannel = this._channels.get(getPresenceShard(this._currentUserId));
+    if (ownChannel) await ownChannel.untrack().catch(() => {});
+    await this._stopChannels();
   }
 }
 
@@ -143,26 +207,10 @@ export const presenceManager = new PresenceManager();
 /**
  * Hook React pour la présence d'un utilisateur spécifique
  */
-import { useEffect, useState } from 'react';
-
 export function usePresence(userId) {
-  const [isOnline, setIsOnline] = useState(() => presenceManager.isOnline(userId));
-  const [lastSeen, setLastSeen] = useState(() => presenceManager.getLastSeen(userId));
-
-  useEffect(() => {
-    if (!userId) return;
-    setIsOnline(presenceManager.isOnline(userId));
-    setLastSeen(presenceManager.getLastSeen(userId));
-
-    const unsub = presenceManager.subscribe((map) => {
-      const entry = map.get(userId);
-      setIsOnline(entry?.online === true);
-      setLastSeen(entry?.lastSeen || null);
-    });
-    return unsub;
-  }, [userId]);
-
-  return { isOnline, lastSeen };
+  const subscribe = useCallback((listener) => presenceManager.watch(userId, listener), [userId]);
+  const getSnapshot = useCallback(() => presenceManager.getPresence(userId), [userId]);
+  return useSyncExternalStore(subscribe, getSnapshot, () => OFFLINE_PRESENCE);
 }
 
 /**

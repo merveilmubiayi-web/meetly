@@ -1,13 +1,15 @@
 import * as ImagePicker from 'expo-image-picker';
 import { useState } from 'react';
-import { Alert, Image, SafeAreaView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { requestLiveKitToken } from '../config/api';
+import { Image, SafeAreaView, StatusBar, StyleSheet, View } from 'react-native';
+import { useI18nAlert } from '../i18n/useI18nAlert';
+import { I18nText as Text, I18nTextInput as TextInput, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
 import GlassIconBadge from '../components/GlassIconBadge';
 import { useThemeStyles } from '../constants/themeStyles';
 import { supabase } from '../lib/supabase';
 import { uploadToCloudinary } from '../utils/cloudinaryUpload';
 
 export default function StudioPostScreen({ navigation, route }) {
+  const localizedAlert = useI18nAlert();
   const themeStyles = useThemeStyles();
   const [caption, setCaption] = useState('');
   const [selectedImage, setSelectedImage] = useState(null);
@@ -18,20 +20,7 @@ export default function StudioPostScreen({ navigation, route }) {
 
   const selectType = async (type) => {
     if (type === 'live') {
-      const { data } = await supabase.auth.getSession();
-      const user = data.session?.user;
-      if (!user) {
-        Alert.alert('Connexion requise', 'Tu dois être connecté pour démarrer un live.');
-        return;
-      }
-      try {
-        const room = `home_live_${user.id}`;
-        const result = await requestLiveKitToken(room, user.id);
-        if (!result?.token) throw new Error('Token LiveKit manquant');
-        navigation.replace('LiveCallScreen', { room, mode: 'video', token: result.token });
-      } catch (error) {
-        Alert.alert('Live indisponible', error.message || 'Le service LiveKit n’est pas configuré.');
-      }
+      navigation.navigate('LiveStreamScreen');
       return;
     }
     setContentType(type);
@@ -40,7 +29,7 @@ export default function StudioPostScreen({ navigation, route }) {
   const pickImage = async () => {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
-      Alert.alert('Permission requise', 'Autorise l’accès à la galerie pour publier une image.');
+      localizedAlert('Permission requise', 'Autorise l’accès à la galerie pour publier une image.');
       return;
     }
 
@@ -65,14 +54,14 @@ export default function StudioPostScreen({ navigation, route }) {
 
   const handlePublish = async () => {
     if (!contentType || (!isStory && !caption.trim() && !selectedImage) || ((isStory || isVideo) && !selectedImage)) {
-      Alert.alert('Contenu manquant', 'Ajoute un texte ou une image/vidéo avant de publier.');
+      localizedAlert('Contenu manquant', 'Ajoute un texte ou une image/vidéo avant de publier.');
       return;
     }
 
     const { data: sessionData } = await supabase.auth.getSession();
     const user = sessionData.session?.user;
     if (!user) {
-      Alert.alert('Connexion requise', 'Tu dois être connecté pour publier.');
+      localizedAlert('Connexion requise', 'Tu dois être connecté pour publier.');
       return;
     }
 
@@ -104,15 +93,15 @@ export default function StudioPostScreen({ navigation, route }) {
         : await supabase.from('posts').insert({ ...payload, caption: caption.trim() });
       if (error) throw error;
 
-      Alert.alert(isStory ? 'Story publiée' : 'Publication publiée', 'Votre contenu a été ajouté avec succès.');
+      localizedAlert(isStory ? 'Story publiée' : 'Publication publiée', 'Votre contenu a été ajouté avec succès.');
       navigation.goBack();
     } catch (error) {
       console.error('Erreur publication:', error);
       const msg = error?.message || '';
       if (msg.includes('Cloudinary') || msg.includes('signature') || msg.includes('503')) {
-        Alert.alert('Erreur d’envoi de média', 'Le service de stockage Cloudinary ou l’Edge Function Supabase n’est pas configuré.');
+        localizedAlert('Erreur d’envoi de média', 'Le service de stockage Cloudinary ou l’Edge Function Supabase n’est pas configuré.');
       } else {
-        Alert.alert('Erreur', error.message || 'La publication n’a pas pu être envoyée.');
+        localizedAlert('Erreur', error.message || 'La publication n’a pas pu être envoyée.');
       }
     } finally {
       setUploading(false);

@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Image, StyleSheet, View } from 'react-native';
+import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
 import { getAvatarUri } from '../constants/assets';
 import { useThemeStyles } from '../constants/themeStyles';
 
@@ -30,7 +31,7 @@ export default function RecentAccountsScreen({ navigation }) {
 
   return (
     <View style={[styles.container, themeStyles.screen]}>
-      <Image source={require('../../assets/images/logo.png')} style={styles.logo} />
+      <Image source={require('../../assets/images/logo.jpg')} style={styles.logo} />
       <Text style={[styles.title, themeStyles.text]}>Bienvenue sur Meetly</Text>
       <Text style={[styles.subtitle, themeStyles.secondaryText]}>Choisis un compte pour continuer</Text>
 

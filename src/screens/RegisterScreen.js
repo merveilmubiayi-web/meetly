@@ -1,12 +1,17 @@
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet } from 'react-native';
+import { useI18nAlert } from '../i18n/useI18nAlert';
+import { I18nText as Text, I18nTextInput as TextInput, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
 import { completeNativeGoogleSession, getGoogleRedirectUri } from '../config/auth';
 import { useThemeStyles } from '../constants/themeStyles';
 import { supabase } from '../lib/supabase';
+import { useI18n } from '../i18n/I18nContext';
 
 export default function RegisterScreen({ navigation }) {
+  const localizedAlert = useI18nAlert();
   const themeStyles = useThemeStyles();
+  const { t } = useI18n();
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
@@ -38,7 +43,7 @@ export default function RegisterScreen({ navigation }) {
       if (!data?.url) throw new Error('URL Google manquante');
 
       if (testMode) {
-        Alert.alert('Mode test Google', `Redirect URL:\n${redirectTo}\n\nURL OAuth générée:\n${data.url}`);
+        localizedAlert('Mode test Google', `Redirect URL:\n${redirectTo}\n\nURL OAuth générée:\n${data.url}`);
         __DEV__ && console.warn('[Google OAuth URL]', data.url);
         setLoading(false);
         return;
@@ -53,14 +58,14 @@ export default function RegisterScreen({ navigation }) {
       if (result.type === 'success') {
         const sessionReady = await completeNativeGoogleSession(result);
         if (!sessionReady) {
-          Alert.alert('Connexion Google', 'Le retour de Google a été reçu, mais la session n’a pas pu être finalisée.');
+          localizedAlert('Connexion Google', 'Le retour de Google a été reçu, mais la session n’a pas pu être finalisée.');
         }
       } else if (result.type === 'cancel') {
-        Alert.alert('Connexion Google', 'La connexion a été annulée.');
+        localizedAlert('Connexion Google', 'La connexion a été annulée.');
       }
     } catch (error) {
       console.error('Supabase Google login error', error);
-      Alert.alert('Connexion Google impossible', error.message || 'Configure Google dans Supabase Authentication > Providers.');
+      localizedAlert('Connexion Google impossible', error.message || 'Configure Google dans Supabase Authentication > Providers.');
     } finally {
       setLoading(false);
     }
@@ -68,7 +73,7 @@ export default function RegisterScreen({ navigation }) {
 
   const handleRegister = async () => {
     if (!name || !username || !email || !password || !confirmPassword) {
-      Alert.alert("Erreur", "Veuillez remplir tous les champs obligatoires.");
+      localizedAlert(t('auth.register.errorTitle'), t('auth.register.errorRequired'));
       return;
     }
 
@@ -78,12 +83,12 @@ export default function RegisterScreen({ navigation }) {
     const phoneRegex = /^\+?[0-9\s-]{7,15}$/;
 
     if (!emailRegex.test(trimmedEmail)) {
-      Alert.alert("Erreur", "Veuillez saisir une adresse e-mail valide.");
+      localizedAlert(t('auth.register.errorTitle'), t('auth.register.errorEmail'));
       return;
     }
 
     if (trimmedPhone && !phoneRegex.test(trimmedPhone)) {
-      Alert.alert("Erreur", "Le numéro de téléphone n'est pas valide.");
+      localizedAlert(t('auth.register.errorTitle'), t('auth.register.errorPhone'));
       return;
     }
 
@@ -91,12 +96,12 @@ export default function RegisterScreen({ navigation }) {
       && /[A-Z]/.test(password)
       && /[^A-Za-z0-9]/.test(password);
     if (!passwordHasRequiredFormat) {
-      Alert.alert("Erreur", "Le mot de passe doit contenir au moins 8 caractères, une majuscule et un symbole.");
+      localizedAlert(t('auth.register.errorTitle'), t('auth.register.errorPasswordFormat'));
       return;
     }
 
     if (password !== confirmPassword) {
-      Alert.alert("Erreur", "Les deux mots de passe ne correspondent pas.");
+      localizedAlert(t('auth.register.errorTitle'), t('auth.register.errorPasswordMatch'));
       return;
     }
 
@@ -116,18 +121,18 @@ export default function RegisterScreen({ navigation }) {
       });
       if (error) throw error;
       if (data.session) {
-        Alert.alert('Compte créé', 'Votre compte a été créé.');
+        localizedAlert(t('auth.register.createdTitle'), t('auth.register.createdBody'));
         navigation.replace('HomeScreen');
       } else {
-        Alert.alert('Vérification requise', 'Consultez votre e-mail pour confirmer votre compte.');
+        localizedAlert(t('auth.register.verifyTitle'), t('auth.register.verifyBody'));
         navigation.replace('LoginScreen');
       }
     } catch (error) {
       console.error('Supabase registration error', error);
       const message = error.status === 500 && error.message?.toLowerCase().includes('confirmation email')
         ? "Le serveur d'e-mails Supabase n'est pas configuré. Désactive la confirmation e-mail dans Authentication > Providers > Email, ou configure un SMTP."
-        : error.message || "Impossible de créer le compte.";
-      Alert.alert('Échec de création', message);
+        : error.message || t('auth.register.failGeneric');
+      localizedAlert(t('auth.register.failTitle'), message);
     } finally {
       setLoading(false);
     }
@@ -140,24 +145,24 @@ export default function RegisterScreen({ navigation }) {
       showsVerticalScrollIndicator={false}
       style={[styles.container, themeStyles.screen]}
     >
-      <Text style={[styles.title, themeStyles.text]}>Rejoins Meetly ✨</Text>
+      <Text style={[styles.title, themeStyles.text]}>{t('auth.register.title')}</Text>
 
-      <TextInput style={[styles.input, themeStyles.input]} placeholder="Nom complet" placeholderTextColor={themeStyles.theme.textSecondary} value={name} onChangeText={setName} />
-      <TextInput style={[styles.input, themeStyles.input]} placeholder="Nom d'utilisateur" placeholderTextColor={themeStyles.theme.textSecondary} value={username} onChangeText={setUsername} autoCapitalize="none" />
-      <TextInput style={[styles.input, themeStyles.input]} placeholder="Adresse e-mail" placeholderTextColor={themeStyles.theme.textSecondary} value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
-      <TextInput style={[styles.input, themeStyles.input]} placeholder="Numéro de téléphone (optionnel)" placeholderTextColor={themeStyles.theme.textSecondary} value={phoneNumber} onChangeText={setPhoneNumber} keyboardType="phone-pad" autoCapitalize="none" />
-      <TextInput style={[styles.input, themeStyles.input]} placeholder="Mot de passe" placeholderTextColor={themeStyles.theme.textSecondary} value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" />
-      <TextInput style={[styles.input, themeStyles.input]} placeholder="Confirmer le mot de passe" placeholderTextColor={themeStyles.theme.textSecondary} value={confirmPassword} onChangeText={setConfirmPassword} secureTextEntry autoCapitalize="none" />
+      <TextInput style={[styles.input, themeStyles.input]} placeholder={t('auth.register.namePlaceholder')} placeholderTextColor={themeStyles.theme.textSecondary} value={name} onChangeText={setName} />
+      <TextInput style={[styles.input, themeStyles.input]} placeholder={t('auth.register.usernamePlaceholder')} placeholderTextColor={themeStyles.theme.textSecondary} value={username} onChangeText={setUsername} autoCapitalize="none" />
+      <TextInput style={[styles.input, themeStyles.input]} placeholder={t('auth.register.emailPlaceholder')} placeholderTextColor={themeStyles.theme.textSecondary} value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
+      <TextInput style={[styles.input, themeStyles.input]} placeholder={t('auth.register.phonePlaceholder')} placeholderTextColor={themeStyles.theme.textSecondary} value={phoneNumber} onChangeText={setPhoneNumber} keyboardType="phone-pad" autoCapitalize="none" />
+      <TextInput style={[styles.input, themeStyles.input]} placeholder={t('auth.register.passwordPlaceholder')} placeholderTextColor={themeStyles.theme.textSecondary} value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" />
+      <TextInput style={[styles.input, themeStyles.input]} placeholder={t('auth.register.confirmPasswordPlaceholder')} placeholderTextColor={themeStyles.theme.textSecondary} value={confirmPassword} onChangeText={setConfirmPassword} secureTextEntry autoCapitalize="none" />
 
       <TouchableOpacity style={styles.button} onPress={handleRegister} disabled={loading}>
-        {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Créer mon compte</Text>}
+        {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>{t('auth.register.submit')}</Text>}
       </TouchableOpacity>
       <TouchableOpacity style={[styles.button, styles.googleButton]} onPress={() => handleGoogleLogin()} disabled={loading}>
-        <Text style={styles.googleButtonText}>Se connecter avec Google</Text>
+        <Text style={styles.googleButtonText}>{t('auth.register.google')}</Text>
       </TouchableOpacity>
       {__DEV__ && (
         <TouchableOpacity style={[styles.button, styles.testButton]} onPress={() => handleGoogleLogin({ testMode: true })} disabled={loading}>
-          <Text style={styles.testButtonText}>Mode test Google</Text>
+          <Text style={styles.testButtonText}>{t('auth.register.googleTest')}</Text>
         </TouchableOpacity>
       )}
     </ScrollView>

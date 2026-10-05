@@ -6,6 +6,7 @@ import { AuthProvider } from './src/contexts/AuthContext';
 import { AppProvider } from './src/contexts/AppContext';
 import { ThemeProvider } from './src/contexts/ThemeContext';
 import AppNavigator from './src/navigation/AppNavigator';
+import { I18nProvider } from './src/i18n/I18nContext';
 
 // Register LiveKit react-native globals once at app startup on native platforms.
 if (Platform.OS !== 'web') {
@@ -21,8 +22,8 @@ if (Platform.OS !== 'web') {
 // mais on laisse passer les erreurs critiques de connexion ou de caméra.
 LogBox.ignoreLogs([
   'Setting a timer',
-  'AsyncStorage has been extracted', // Alerte de migration classique
-  'Warning:', // Masque les petits avertissements de structure si nécessaire
+  'AsyncStorage has been extracted',
+  'Warning:',
 ]);
 
 class AppErrorBoundary extends Component {
@@ -61,7 +62,9 @@ export default function App() {
         <ThemeProvider>
           <AuthProvider>
             <AppProvider>
-              <AppNavigator />
+              <I18nProvider>
+                <AppNavigator />
+              </I18nProvider>
             </AppProvider>
           </AuthProvider>
         </ThemeProvider>

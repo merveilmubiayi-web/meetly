@@ -1,24 +1,12 @@
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
 import { useCallback, useEffect, useState } from 'react';
-import {
-    ActivityIndicator,
-    Alert,
-    FlatList,
-    Image,
-    ImageBackground,
-    Modal,
-    StatusBar,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    useWindowDimensions,
-    View,
-} from 'react-native';
+import { ActivityIndicator, FlatList, Image, ImageBackground, Modal, StatusBar, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useI18nAlert } from '../i18n/useI18nAlert';
+import { I18nText as Text, I18nTextInput as TextInput, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import SkeletonLoader from '../components/SkeletonLoader';
-import { getAvatarUri } from '../constants/assets';
+import { getAvatarUri, getCoverColor } from '../constants/assets';
 import { useThemeStyles } from '../constants/themeStyles';
 import { supabase } from '../lib/supabase';
 import { appCache, CACHE_KEYS, CACHE_TTL } from '../utils/cache';
@@ -39,6 +27,7 @@ import {
 } from '../components/icons';
 
 export default function ProfileScreen() {
+  const localizedAlert = useI18nAlert();
   const themeStyles = useThemeStyles();
   const navigation = useNavigation();
   const route = useRoute();
@@ -245,7 +234,7 @@ export default function ProfileScreen() {
       }
     } catch (err) {
       console.error('Erreur follow:', err);
-      Alert.alert('Erreur', "L'opération a échoué.");
+      localizedAlert('Erreur', "L'opération a échoué.");
     } finally {
       setFollowLoading(false);
     }
@@ -255,7 +244,7 @@ export default function ProfileScreen() {
     if (!isOwnProfile) return;
     const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permissionResult.granted) {
-      Alert.alert('Permission requise', "L'accès aux photos est nécessaire.");
+      localizedAlert('Permission requise', "L'accès aux photos est nécessaire.");
       return;
     }
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -273,7 +262,7 @@ export default function ProfileScreen() {
     if (!isOwnProfile) return;
     const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permissionResult.granted) {
-      Alert.alert('Permission requise', "L'accès aux photos est nécessaire.");
+      localizedAlert('Permission requise', "L'accès aux photos est nécessaire.");
       return;
     }
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -289,7 +278,7 @@ export default function ProfileScreen() {
 
   const uploadToCloudinaryAndSupabase = async (localUri, field) => {
     if (!sessionUser?.id) {
-      Alert.alert('Connexion requise', 'Reconnecte-toi avant de modifier ton profil.');
+      localizedAlert('Connexion requise', 'Reconnecte-toi avant de modifier ton profil.');
       return;
     }
     setUploading(true);
@@ -321,13 +310,13 @@ export default function ProfileScreen() {
         photoURL: nextProfile.avatar_url,
         coverUrl: nextProfile.cover_url,
       });
-      Alert.alert(
+      localizedAlert(
         'Succès',
         field === 'coverUrl' ? 'Couverture mise à jour !' : 'Photo de profil mise à jour !'
       );
     } catch (error) {
       console.error('Erreur téléversement profil:', error);
-      Alert.alert('Erreur', error.message || 'Le téléversement a échoué.');
+      localizedAlert('Erreur', error.message || 'Le téléversement a échoué.');
     } finally {
       setUploading(false);
     }
@@ -344,9 +333,9 @@ export default function ProfileScreen() {
       if (error) throw error;
       setUserData((prev) => ({ ...prev, bio: bioDraft }));
       setBioModalVisible(false);
-      Alert.alert('Profil', 'Description mise à jour.');
+      localizedAlert('Profil', 'Description mise à jour.');
     } catch (error) {
-      Alert.alert('Erreur', "Impossible de mettre à jour ta description.");
+      localizedAlert('Erreur', "Impossible de mettre à jour ta description.");
     }
   };
 
@@ -465,22 +454,34 @@ export default function ProfileScreen() {
 
             {/* Photo de couverture */}
             <View style={styles.coverWrapper}>
-              <ImageBackground
-                source={
-                  userData?.coverUrl
-                    ? { uri: userData.coverUrl }
-                    : require('../../assets/images/Post.jpg')
-                }
-                style={styles.coverBackground}
-                resizeMode="cover"
-              >
-                <View style={styles.coverOverlay} />
-                {isOwnProfile && (
-                  <TouchableOpacity style={styles.changeCoverButton} onPress={handleUpdateCoverImage}>
-                    <Text style={styles.changeCoverButtonText}>Modifier</Text>
-                  </TouchableOpacity>
-                )}
-              </ImageBackground>
+              {userData?.coverUrl ? (
+                <ImageBackground
+                  source={{ uri: userData.coverUrl }}
+                  style={styles.coverBackground}
+                  resizeMode="cover"
+                >
+                  <View style={styles.coverOverlay} />
+                  {isOwnProfile && (
+                    <TouchableOpacity style={styles.changeCoverButton} onPress={handleUpdateCoverImage}>
+                      <Text style={styles.changeCoverButtonText}>Modifier</Text>
+                    </TouchableOpacity>
+                  )}
+                </ImageBackground>
+              ) : (
+                <View
+                  style={[
+                    styles.coverBackground,
+                    { backgroundColor: getCoverColor(userData?.username || userData?.displayName) },
+                  ]}
+                >
+                  <View style={styles.coverOverlay} />
+                  {isOwnProfile && (
+                    <TouchableOpacity style={styles.changeCoverButton} onPress={handleUpdateCoverImage}>
+                      <Text style={styles.changeCoverButtonText}>Modifier</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              )}
 
               {/* Avatar superposé */}
               <View style={styles.avatarContainer}>
@@ -520,7 +521,7 @@ export default function ProfileScreen() {
                   📍 {userData.region}
                 </Text>
               )}
-              <Text style={[styles.bioText, themeStyles.secondaryText]}>
+              <Text translate={false} style={[styles.bioText, themeStyles.secondaryText]}>
                 {userData?.bio || 'Aucune biographie pour le moment.'}
               </Text>
             </View>

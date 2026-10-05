@@ -1,0 +1,7 @@
+Meetly - correctifs (amis, discussions, groupes, langue, traductions des écrans)
+
+1) Copier le dossier src/ par-dessus celui du projet (mêmes chemins).
+2) Les 3 fichiers de supabase-migrations/ sont DÉJÀ appliqués sur le projet Supabase
+   (fournis uniquement pour garder une trace dans le dépôt).
+3) Nouveaux fichiers : src/screens/GroupInfoScreen.js, src/i18n/uiTextSocial.js, src/i18n/uiTextScreens.js.
+4) Non traduits volontairement : src/screens/PrivacyPolicyScreen.js (texte juridique, à faire relire).

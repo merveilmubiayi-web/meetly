@@ -1,19 +1,29 @@
 import { useEffect, useState } from 'react';
-import { Image, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Image, SafeAreaView, ScrollView, StatusBar, StyleSheet, View } from 'react-native';
+import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
 import { useThemeStyles } from '../constants/themeStyles';
 import SkeletonLoader from '../components/SkeletonLoader';
+import { useI18n } from '../i18n/I18nContext';
 import { supabase } from '../lib/supabase';
 
 export default function SavedPostsScreen({ navigation }) {
+  const { tText } = useI18n();
   const themeStyles = useThemeStyles();
   const [savedPosts, setSavedPosts] = useState([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
+    let channel = null;
     const loadSavedPosts = async () => {
       const { data: userData } = await supabase.auth.getUser();
       if (!userData.user) { setLoading(false); return; }
+      // saved_posts a une colonne user_id : cet écran n'affiche que les favoris de
+      // l'utilisateur courant, donc filtrer ne change rien à ce qui s'affiche —
+      // ça évite juste de recharger quand un autre utilisateur sauvegarde un post.
+      if (!channel) {
+        channel = supabase.channel(`saved-posts-feed-${userData.user.id}`).on('postgres_changes', { event: '*', schema: 'public', table: 'saved_posts', filter: `user_id=eq.${userData.user.id}` }, () => { if (active) loadSavedPosts(); }).subscribe();
+      }
       const { data, error } = await supabase.from('saved_posts').select('post_id, posts(*)').eq('user_id', userData.user.id);
       if (!active) return;
       if (error) console.error('Erreur favoris Supabase :', error.message);
@@ -27,8 +37,7 @@ export default function SavedPostsScreen({ navigation }) {
       setLoading(false);
     };
     loadSavedPosts();
-    const channel = supabase.channel('saved-posts-feed').on('postgres_changes', { event: '*', schema: 'public', table: 'saved_posts' }, loadSavedPosts).subscribe();
-    return () => { active = false; supabase.removeChannel(channel); };
+    return () => { active = false; if (channel) supabase.removeChannel(channel); };
   }, []);
 
   return (
@@ -56,7 +65,7 @@ export default function SavedPostsScreen({ navigation }) {
             <View key={item.id} style={[styles.card, themeStyles.card]}>
               <Text style={styles.author}>{item.postAuthor || 'Auteur'}</Text>
               <Text style={[styles.title, themeStyles.text]}>{item.postCaption || 'Publication sauvegardée'}</Text>
-              {item.postMedia ? <Image source={{ uri: item.postMedia }} style={styles.media} /> : null}
+              {item.postMedia ? <Image source={{ uri: item.postMedia }} style={styles.media} accessibilityLabel={tText('Publication enregistrée')} /> : null}
             </View>
           ))}
         </ScrollView>

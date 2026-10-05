@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, View } from 'react-native';
+import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from "./I18nText";
 import { supabase } from '../lib/supabase';
 
 export default function StoriesBar({ navigation }) {
@@ -12,8 +13,7 @@ export default function StoriesBar({ navigation }) {
       if (active) setStories(data || []);
     };
     load();
-    const channel = supabase.channel('stories-bar').on('postgres_changes', { event: '*', schema: 'public', table: 'stories' }, load).subscribe();
-    return () => { active = false; supabase.removeChannel(channel); };
+    return () => { active = false; };
   }, []);
 
   return <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.content}>

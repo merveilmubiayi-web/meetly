@@ -1,18 +1,54 @@
-
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Image, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Image, StyleSheet, View } from 'react-native';
+import { useI18nAlert } from '../i18n/useI18nAlert';
+import { I18nText as Text, I18nTextInput as TextInput, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
 import { completeNativeGoogleSession, getGoogleRedirectUri } from '../config/auth';
 import { useThemeStyles } from '../constants/themeStyles';
 import { supabase } from '../lib/supabase';
+import { useI18n } from '../i18n/I18nContext';
+import { checkLoginLock, formatCountdown, registerLoginFailure, registerLoginSuccess } from '../utils/loginLock';
 
 export default function LoginScreen({ navigation }) {
+  const localizedAlert = useI18nAlert();
   const themeStyles = useThemeStyles();
+  const { t, tText, tFormat } = useI18n();
   const initialEmail = navigation?.getState?.()?.routes?.find((route) => route.name === 'LoginScreen')?.params?.email || '';
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [errorText, setErrorText] = useState('');
+  const [lockUntil, setLockUntil] = useState(null); // timestamp (ms) de fin de verrouillage
+  const [blocked, setBlocked] = useState(false);
+  const [secondsLeft, setSecondsLeft] = useState(0);
   WebBrowser.maybeCompleteAuthSession();
+
+  // Compte à rebours en direct
+  useEffect(() => {
+    if (!lockUntil) { setSecondsLeft(0); return undefined; }
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((lockUntil - Date.now()) / 1000));
+      setSecondsLeft(left);
+      if (left === 0) { setLockUntil(null); setErrorText(''); }
+    };
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [lockUntil]);
+
+  // Renvoie true si le compte est verrouillé/bloqué (et met l'écran à jour)
+  const applyLock = (result) => {
+    if (result?.blocked) { setBlocked(true); setLockUntil(null); return true; }
+    setBlocked(false);
+    if (result?.locked && result.seconds_left > 0) { setLockUntil(Date.now() + result.seconds_left * 1000); return true; }
+    return false;
+  };
+
+  const refreshLock = async () => {
+    const normalized = email.trim().toLowerCase();
+    if (!normalized.includes('@')) return;
+    applyLock(await checkLoginLock(normalized));
+  };
 
   useEffect(() => {
     const routeEmail = navigation?.getState?.()?.routes?.find((route) => route.name === 'LoginScreen')?.params?.email;
@@ -41,7 +77,7 @@ export default function LoginScreen({ navigation }) {
       if (!data?.url) throw new Error('URL Google manquante');
 
       if (testMode) {
-        Alert.alert('Mode test Google', `Redirect URL:\n${redirectTo}\n\nURL OAuth générée:\n${data.url}`);
+        localizedAlert('Mode test Google', `Redirect URL:\n${redirectTo}\n\nURL OAuth générée:\n${data.url}`);
         __DEV__ && console.warn('[Google OAuth URL]', data.url);
         setLoading(false);
         return;
@@ -56,14 +92,14 @@ export default function LoginScreen({ navigation }) {
       if (result.type === 'success') {
         const sessionReady = await completeNativeGoogleSession(result);
         if (!sessionReady) {
-          Alert.alert('Connexion Google', 'Le retour de Google a été reçu, mais la session n’a pas pu être finalisée.');
+          localizedAlert('Connexion Google', 'Le retour de Google a été reçu, mais la session n’a pas pu être finalisée.');
         }
       } else if (result.type === 'cancel') {
-        Alert.alert('Connexion Google', 'La connexion a été annulée.');
+        localizedAlert('Connexion Google', 'La connexion a été annulée.');
       }
     } catch (error) {
       console.error('Supabase Google login error', error);
-      Alert.alert('Connexion Google impossible', error.message || 'Configure Google dans Supabase Authentication > Providers.');
+      localizedAlert('Connexion Google impossible', error.message || 'Configure Google dans Supabase Authentication > Providers.');
     } finally {
       setLoading(false);
     }
@@ -76,73 +112,106 @@ export default function LoginScreen({ navigation }) {
 
   const handleLogin = async () => {
     if (!email || !password) {
-      Alert.alert("Champs incomplets", "Veuillez saisir votre e-mail et votre mot de passe.");
+      localizedAlert(t('auth.login.missingFieldsTitle'), t('auth.login.missingFieldsBody'));
       return;
     }
 
+    const normalizedEmail = email.trim().toLowerCase();
+    setErrorText('');
     setLoading(true);
 
     try {
-      const { error } = await supabase.auth.signInWithPassword({
-        email: email.trim().toLowerCase(),
-        password,
-      });
+      // 1) Le compte est-il verrouillé ? (vérifié côté serveur)
+      if (applyLock(await checkLoginLock(normalizedEmail))) return;
+
+      // 2) Tentative de connexion
+      const { error } = await supabase.auth.signInWithPassword({ email: normalizedEmail, password });
       if (error) throw error;
 
-      Alert.alert("Connexion réussie", "Ravi de vous revoir sur Meetly !");
-      navigateTo('HomeScreen', 'replace');
-
+      await registerLoginSuccess(normalizedEmail);
+      // AppNavigator bascule tout seul vers HomeScreen dès que la session existe
     } catch (error) {
-      console.error(error);
-      let msg = "Identifiants incorrects ou compte inexistant.";
-      if (error.code === 'invalid_credentials') {
-        msg = "E-mail ou mot de passe incorrect.";
+      console.warn('Login error:', error?.code, error?.message);
+      const isBadCredentials = error?.code === 'invalid_credentials' || /invalid login credentials/i.test(error?.message || '');
+
+      if (isBadCredentials) {
+        const result = await registerLoginFailure(normalizedEmail);
+        if (applyLock(result)) {
+          setErrorText(result?.blocked ? '' : 'Trop de tentatives. Compte temporairement verrouillé.');
+        } else {
+          const left = result?.attempts_left;
+          const base = t('auth.login.failBadCredentials');
+          setErrorText(typeof left === 'number' ? `${base} ${tFormat(left > 1 ? 'Il vous reste {count} tentatives.' : 'Il vous reste {count} tentative.', { count: left })}` : base);
+        }
+      } else if (error?.code === 'email_not_confirmed') {
+        setErrorText('Adresse e-mail non confirmée. Vérifiez votre boîte mail.');
+      } else if (/network|fetch/i.test(error?.message || '')) {
+        setErrorText('Connexion internet indisponible. Réessayez.');
+      } else {
+        setErrorText(t('auth.login.failGeneric'));
       }
-      if (error.message?.toLowerCase().includes('email')) msg = "Le format de l'adresse e-mail est invalide.";
-      Alert.alert("Échec de la connexion", msg);
     } finally {
       setLoading(false);
     }
   };
 
+  const loginDisabled = loading || blocked || secondsLeft > 0;
+
   return (
     <View style={[styles.container, themeStyles.screen]}>
       <View style={styles.logoContainer}>
-        <Image source={require('../../assets/images/logo.png')} style={styles.logoIcon} />
+        <Image source={require('../../assets/images/logo.jpg')} style={styles.logoIcon} accessibilityLabel={tText('Logo Meetly')} />
         <Text style={[styles.logoText, themeStyles.text]}>MEETLY</Text>
       </View>
-      <Text style={[styles.subtitle, themeStyles.secondaryText]}>Connecte-toi pour interagir avec tes proches ✨</Text>
+      <Text style={[styles.subtitle, themeStyles.secondaryText]}>{t('auth.login.subtitle')}</Text>
 
-      <TextInput 
-        style={[styles.input, themeStyles.input]} 
-        placeholder="Adresse e-mail" 
-        placeholderTextColor={themeStyles.theme.textSecondary} 
-        value={email} 
-        onChangeText={setEmail} 
+      <TextInput
+        style={[styles.input, themeStyles.input]}
+        placeholder={t('auth.login.emailPlaceholder')}
+        placeholderTextColor={themeStyles.theme.textSecondary}
+        value={email}
+        onChangeText={(value) => { setEmail(value); setErrorText(''); }}
+        onBlur={refreshLock}
         keyboardType="email-address"
         autoCapitalize="none"
       />
 
-      <TextInput 
-        style={[styles.input, themeStyles.input]} 
-        placeholder="Mot de passe" 
-        placeholderTextColor={themeStyles.theme.textSecondary} 
-        value={password} 
-        onChangeText={setPassword} 
+      <TextInput
+        style={[styles.input, themeStyles.input]}
+        placeholder={t('auth.login.passwordPlaceholder')}
+        placeholderTextColor={themeStyles.theme.textSecondary}
+        value={password}
+        onChangeText={(value) => { setPassword(value); setErrorText(''); }}
+        onSubmitEditing={handleLogin}
         secureTextEntry
         autoCapitalize="none"
       />
 
-      <TouchableOpacity style={styles.button} onPress={handleLogin} disabled={loading}>
-        {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Se connecter</Text>}
+      {blocked ? (
+        <View style={styles.alertBox}>
+          <Text style={styles.alertTitle}>Compte bloqué</Text>
+          <Text style={styles.alertText}>Trop de tentatives échouées. Contactez le support Meetly pour débloquer votre compte.</Text>
+        </View>
+      ) : secondsLeft > 0 ? (
+        <View style={styles.alertBox}>
+          <Text style={styles.alertTitle}>Connexion verrouillée</Text>
+          <Text style={styles.alertText}>Trop de tentatives. Réessayez dans</Text>
+          <Text style={styles.countdown}>{formatCountdown(secondsLeft)}</Text>
+        </View>
+      ) : errorText ? (
+        <View style={styles.alertBox}><Text style={styles.alertText}>{errorText}</Text></View>
+      ) : null}
+
+      <TouchableOpacity style={[styles.button, loginDisabled && styles.buttonDisabled]} onPress={handleLogin} disabled={loginDisabled}>
+        {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>{t('auth.login.submit')}</Text>}
       </TouchableOpacity>
 
       <TouchableOpacity style={[styles.button, styles.googleButton]} onPress={() => handleGoogleLogin()} disabled={loading}>
-        <Text style={styles.googleButtonText}>Se connecter avec Google</Text>
+        <Text style={styles.googleButtonText}>{t('auth.login.google')}</Text>
       </TouchableOpacity>
 
       <TouchableOpacity style={styles.linkContainer} onPress={() => navigateTo('Register')}>
-        <Text style={[styles.linkText, themeStyles.secondaryText]}>Nouveau sur Meetly ? <Text style={styles.linkHighlight}>Crée ton compte</Text></Text>
+        <Text style={[styles.linkText, themeStyles.secondaryText]}>{t('auth.login.newHere')} <Text style={styles.linkHighlight}>{t('auth.login.createAccount')}</Text></Text>
       </TouchableOpacity>
 
     </View>
@@ -206,6 +275,21 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     fontSize: 16,
   },
+  buttonDisabled: {
+    opacity: 0.45,
+  },
+  alertBox: {
+    backgroundColor: 'rgba(220, 38, 38, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(220, 38, 38, 0.5)',
+    borderRadius: 12,
+    padding: 14,
+    marginBottom: 6,
+    alignItems: 'center',
+  },
+  alertTitle: { color: '#fca5a5', fontWeight: '800', fontSize: 15, marginBottom: 4 },
+  alertText: { color: '#fecaca', fontSize: 13, textAlign: 'center', lineHeight: 19 },
+  countdown: { color: '#fff', fontSize: 30, fontWeight: '900', marginTop: 6, letterSpacing: 1 },
   linkContainer: {
     marginTop: 24,
     alignItems: 'center',
@@ -219,11 +303,11 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
   },
   googleButton: {
-    backgroundColor: '#fff',
+    backgroundColor: '#ece9e3',
     marginTop: 12,
   },
   googleButtonText: {
-    color: '#111',
+    color: '#111111',
     fontWeight: 'bold',
     fontSize: 16,
   },

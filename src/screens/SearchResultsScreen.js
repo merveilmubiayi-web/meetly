@@ -1,5 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, FlatList, Image, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { FlatList, Image, StatusBar, StyleSheet, View } from 'react-native';
+import { useI18n } from '../i18n/I18nContext';
+import { useI18nAlert } from '../i18n/useI18nAlert';
+import { I18nText as Text, I18nTextInput as TextInput, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
 import { SafeAreaView } from 'react-native-safe-area-context';
 import SkeletonLoader from '../components/SkeletonLoader';
 import { getAvatarUri } from '../constants/assets';
@@ -7,6 +10,8 @@ import { supabase } from '../lib/supabase';
 import { useSafeBottomPadding } from '../utils/safeAreaHelpers';
 
 export default function SearchResultsScreen({ navigation, route }) {
+  const localizedAlert = useI18nAlert();
+  const { tText, tFormat } = useI18n();
   const initialSearch = route?.params?.query || '';
   const [searchText, setSearchText] = useState(initialSearch);
   const [filter, setFilter] = useState('top');
@@ -45,8 +50,7 @@ export default function SearchResultsScreen({ navigation, route }) {
       setLoading(false);
     };
     loadPosts();
-    const channel = supabase.channel('search-posts').on('postgres_changes', { event: '*', schema: 'public', table: 'posts' }, loadPosts).subscribe();
-    return () => { active = false; supabase.removeChannel(channel); };
+    return () => { active = false; };
   }, []);
 
   const normalizedQuery = (searchText || '').trim().toLowerCase();
@@ -118,7 +122,7 @@ export default function SearchResultsScreen({ navigation, route }) {
       setFollowingIds((ids) => isFollowing ? ids.filter((id) => id !== targetUserId) : [...ids, targetUserId]);
     } catch (error) {
       console.error('Erreur abonnement:', error);
-      Alert.alert('Erreur', 'Impossible de mettre à jour l’abonnement.');
+      localizedAlert('Erreur', 'Impossible de mettre à jour l’abonnement.');
     } finally {
       setActionLoadingId(null);
     }
@@ -156,7 +160,7 @@ export default function SearchResultsScreen({ navigation, route }) {
       navigation.navigate('ChatRoom', { chatId: conversationId, recipientId: targetUserId });
     } catch (error) {
       console.error('Erreur démarrage discussion:', error);
-      Alert.alert('Erreur', error.message || 'Impossible de démarrer la discussion.');
+      localizedAlert('Erreur', error.message || 'Impossible de démarrer la discussion.');
     } finally {
       setActionLoadingId(null);
     }
@@ -170,10 +174,10 @@ export default function SearchResultsScreen({ navigation, route }) {
       return (
         <View style={styles.resultRow}>
           <TouchableOpacity style={styles.personIdentity} onPress={() => navigation.navigate('ProfileScreen', { userId: item.personId })}>
-            <Image source={{ uri: getAvatarUri(item.avatar, item.name) }} style={styles.avatar} />
+            <Image source={{ uri: getAvatarUri(item.avatar, item.name) }} style={styles.avatar} accessibilityLabel={tFormat('Photo de profil de {name}', { name: item.name || tText('cet utilisateur') })} />
             <View style={styles.resultInfo}>
-              <Text style={styles.resultTitle}>{item.name}</Text>
-              <Text style={styles.resultSubtitle}>{item.subtitle}</Text>
+              <Text translate={false} style={styles.resultTitle}>{item.name}</Text>
+              <Text translate={false} style={styles.resultSubtitle}>{item.subtitle}</Text>
             </View>
           </TouchableOpacity>
           {!isCurrentUser ? (
@@ -195,8 +199,8 @@ export default function SearchResultsScreen({ navigation, route }) {
         <View style={styles.resultRow}>
           <View style={styles.hashtagBadge}><Text style={styles.hashtagText}>#</Text></View>
           <View style={styles.resultInfo}>
-            <Text style={styles.resultTitle}>{item.name}</Text>
-            <Text style={styles.resultSubtitle}>{item.subtitle}</Text>
+            <Text translate={false} style={styles.resultTitle}>{item.name}</Text>
+            <Text translate={false} style={styles.resultSubtitle}>{item.subtitle}</Text>
           </View>
         </View>
       );
@@ -204,8 +208,8 @@ export default function SearchResultsScreen({ navigation, route }) {
 
     return (
       <View style={styles.postCard}>
-        <Text style={styles.postCaption}>{item.caption || 'Publication'}</Text>
-        <Text style={styles.postMeta}>{item.authorName || 'Utilisateur'} • {item.type}</Text>
+        <Text translate={false} style={styles.postCaption}>{item.caption || tText('Publication')}</Text>
+        <Text translate={false} style={styles.postMeta}>{item.authorName || tText('Utilisateur')} • {item.type}</Text>
       </View>
     );
   };

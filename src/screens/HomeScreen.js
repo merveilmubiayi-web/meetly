@@ -1,32 +1,19 @@
-import { Audio, InterruptionModeAndroid, InterruptionModeIOS, RecordingOptionsPresets } from 'expo-audio';
+import AudioModule from 'expo-audio/build/AudioModule';
+import { requestRecordingPermissionsAsync, setAudioModeAsync, RecordingPresets } from 'expo-audio';
 import * as Clipboard from 'expo-clipboard';
 import { useFocusEffect } from '@react-navigation/native';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-    Alert,
-    Animated,
-    Easing,
-    FlatList,
-    Image,
-    KeyboardAvoidingView,
-    Modal,
-    Platform,
-    ScrollView,
-    Share,
-    StatusBar,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View
-} from 'react-native';
-import { PanGestureHandler, State } from 'react-native-gesture-handler';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Easing, FlatList, Image, KeyboardAvoidingView, Modal, Platform, ScrollView, Share, StatusBar, StyleSheet, View } from 'react-native';
+import VideoPreview from '../components/VideoPreview';
+import { useI18n } from '../i18n/I18nContext';
+import { useI18nAlert } from '../i18n/useI18nAlert';
+import { I18nText as Text, I18nTextInput as TextInput, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import CustomDrawerContent from '../components/CustomDrawerContent';
 import GlassIconButton from '../components/GlassIconButton';
 import SkeletonLoader from '../components/SkeletonLoader';
 import { getAvatarUri } from '../constants/assets';
-import { requestLiveKitToken } from '../config/api';
+import ActiveLivesBar from './ActiveLivesBar';
 import { supabase } from '../lib/supabase';
 import { uploadToCloudinary } from '../utils/cloudinaryUpload';
 import {
@@ -60,23 +47,23 @@ const isStoryVisible = (value) => {
   return diffHours <= 24;
 };
 
-const formatRelativeTime = (value) => {
+const formatRelativeTime = (value, tText, tFormat, language) => {
   const createdAt = toDateValue(value);
-  if (!createdAt) return 'À l’instant';
+  if (!createdAt) return tText('À l’instant');
 
   const diffMs = Date.now() - createdAt.getTime();
-  if (diffMs < 0) return 'À l’instant';
+  if (diffMs < 0) return tText('À l’instant');
   const diffMinutes = Math.floor(diffMs / 60000);
-  if (diffMinutes < 1) return 'À l’instant';
-  if (diffMinutes < 60) return `il y a ${diffMinutes} min`;
+  if (diffMinutes < 1) return tText('À l’instant');
+  if (diffMinutes < 60) return tFormat('il y a {count} min', { count: diffMinutes });
 
   const diffHours = Math.floor(diffMinutes / 60);
-  if (diffHours < 24) return `il y a ${diffHours} h`;
+  if (diffHours < 24) return tFormat('il y a {count} h', { count: diffHours });
 
   const diffDays = Math.floor(diffHours / 24);
-  if (diffDays < 7) return `il y a ${diffDays} j`;
+  if (diffDays < 7) return tFormat('il y a {count} j', { count: diffDays });
 
-  return createdAt.toLocaleDateString();
+  return createdAt.toLocaleDateString(language);
 };
 
 const REACTIONS = [
@@ -87,8 +74,11 @@ const REACTIONS = [
   { key: 'sad', emoji: '😢', label: 'Triste', color: '#3b82f6' },
   { key: 'angry', emoji: '😡', label: 'Grr', color: '#ef4444' },
 ];
+const FEED_VIEWABILITY_CONFIG = { itemVisiblePercentThreshold: 50 };
 
 export default function HomeScreen({ navigation }) {
+  const localizedAlert = useI18nAlert();
+  const { language, tText, tFormat } = useI18n();
   const [supabaseUserId, setSupabaseUserId] = useState(null);
   const currentUserId = supabaseUserId;
   const insets = useSafeAreaInsets();
@@ -117,16 +107,21 @@ export default function HomeScreen({ navigation }) {
 
   const commentsListenerRef = useRef(null);
   const modalRecordingInterval = useRef(null);
+  const audioSubscriptionRef = useRef(null);
 
   const [showCreateMenu] = useState(false);
-  const createAnim = useRef(new Animated.Value(0)).current;
+  const createAnim = useMemo(() => new Animated.Value(0), []);
   const [error, setError] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMorePosts, setHasMorePosts] = useState(true);
+  const [visibleVideoIds, setVisibleVideoIds] = useState([]);
+  const onFeedViewableItemsChanged = ({ viewableItems }) => {
+    setVisibleVideoIds(viewableItems.filter((entry) => entry.isViewable).map((entry) => entry.item.id));
+  };
 
   const [drawerVisible, setDrawerVisible] = useState(false);
-  const drawerAnim = useRef(new Animated.Value(-320)).current;
+  const drawerAnim = useMemo(() => new Animated.Value(-320), []);
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => setSupabaseUserId(data.user?.id || null));
@@ -138,11 +133,9 @@ export default function HomeScreen({ navigation }) {
     navigation.navigate('SearchResults', { query: trimmed });
   };
 
-  useFocusEffect(
-    useCallback(() => {
-      setReloadKey((value) => value + 1);
-    }, [])
-  );
+  useFocusEffect(() => {
+    setReloadKey((value) => value + 1);
+  }, [setReloadKey]);
 
   useEffect(() => {
     return () => {
@@ -155,7 +148,9 @@ export default function HomeScreen({ navigation }) {
         modalRecordingInterval.current = null;
       }
       if (audioSound) {
-        audioSound.unloadAsync().catch(() => {});
+        try {
+          audioSound.remove();
+        } catch {}
       }
     };
   }, [audioSound]);
@@ -163,8 +158,12 @@ export default function HomeScreen({ navigation }) {
   const stopAudioPlayback = async () => {
     if (!audioSound) return;
     try {
-      await audioSound.stopAsync();
-      await audioSound.unloadAsync();
+      audioSound.pause();
+      if (audioSubscriptionRef.current) {
+        audioSubscriptionRef.current.remove();
+        audioSubscriptionRef.current = null;
+      }
+      audioSound.remove();
     } catch (error) {
       console.warn('Erreur arrêt lecture audio:', error);
     }
@@ -227,7 +226,7 @@ export default function HomeScreen({ navigation }) {
     const { data: userData } = await supabase.auth.getUser();
     const user = userData.user;
     if (!user) {
-      Alert.alert('Connexion requise', 'Tu dois être connecté pour commenter.');
+      localizedAlert('Connexion requise', 'Tu dois être connecté pour commenter.');
       return null;
     }
 
@@ -299,25 +298,21 @@ export default function HomeScreen({ navigation }) {
     if (!activePost) return;
 
     try {
-      const { status } = await Audio.requestPermissionsAsync();
-      if (status !== 'granted') {
-        Alert.alert('Permission requise', 'L’accès au micro est nécessaire pour enregistrer un commentaire vocal.');
+      const { granted } = await requestRecordingPermissionsAsync();
+      if (!granted) {
+        localizedAlert('Permission requise', 'L’accès au micro est nécessaire pour enregistrer un commentaire vocal.');
         return;
       }
 
-      await Audio.setAudioModeAsync({
-        allowsRecordingIOS: true,
-        playsInSilentModeIOS: true,
-        interruptionModeIOS: InterruptionModeIOS.DoNotMix,
-        shouldDuckAndroid: true,
-        interruptionModeAndroid: InterruptionModeAndroid.DoNotMix,
-        playsInSilentModeAndroid: true,
-        staysActiveInBackground: false,
+      await setAudioModeAsync({
+        allowsRecording: true,
+        playsInSilentMode: true,
+        interruptionMode: 'doNotMix',
       });
 
-      const recordingInstance = new Audio.Recording();
-      await recordingInstance.prepareToRecordAsync(RecordingOptionsPresets.HIGH_QUALITY);
-      await recordingInstance.startAsync();
+      const recordingInstance = new AudioModule.AudioRecorder(RecordingPresets.HIGH_QUALITY);
+      await recordingInstance.prepareToRecordAsync();
+      recordingInstance.record();
       setModalRecording(recordingInstance);
       setModalRecordingDuration(0);
       modalRecordingInterval.current = setInterval(() => {
@@ -325,7 +320,7 @@ export default function HomeScreen({ navigation }) {
       }, 100);
     } catch (error) {
       console.error('Erreur démarrage enregistrement vocal :', error);
-      Alert.alert('Erreur', 'Impossible de démarrer l’enregistrement vocal.');
+      localizedAlert('Erreur', 'Impossible de démarrer l’enregistrement vocal.');
     }
   };
 
@@ -333,8 +328,8 @@ export default function HomeScreen({ navigation }) {
     if (!modalRecording || !activePost) return;
 
     try {
-      await modalRecording.stopAndUnloadAsync();
-      const uri = modalRecording.getURI();
+      await modalRecording.stop();
+      const uri = modalRecording.uri;
       setModalRecording(null);
       if (modalRecordingInterval.current) {
         clearInterval(modalRecordingInterval.current);
@@ -355,7 +350,7 @@ export default function HomeScreen({ navigation }) {
       });
     } catch (error) {
       console.error('Erreur arrêt enregistrement vocal :', error);
-      Alert.alert('Erreur', 'Impossible d’envoyer le commentaire vocal.');
+      localizedAlert('Erreur', 'Impossible d’envoyer le commentaire vocal.');
     } finally {
       setModalAudioUploading(false);
     }
@@ -370,18 +365,18 @@ export default function HomeScreen({ navigation }) {
 
     try {
       await stopAudioPlayback();
-      const sound = new Audio.Sound();
-      await sound.loadAsync({ uri: comment.mediaUrl }, { shouldPlay: true });
-      sound.setOnPlaybackStatusUpdate((status) => {
+      const player = new AudioModule.AudioPlayer({ uri: comment.mediaUrl }, 500, false, 0);
+      audioSubscriptionRef.current = player.addListener('playbackStatusUpdate', (status) => {
         if (status.didJustFinish) {
           stopAudioPlayback();
         }
       });
-      setAudioSound(sound);
+      player.play();
+      setAudioSound(player);
       setPlayingCommentId(comment.id);
     } catch (error) {
       console.error('Erreur lecture audio commentaire :', error);
-      Alert.alert('Erreur audio', 'Impossible de lire la note vocale.');
+      localizedAlert('Erreur audio', 'Impossible de lire la note vocale.');
     }
   };
 
@@ -408,7 +403,10 @@ export default function HomeScreen({ navigation }) {
       setUserReactions(reactionMap);
     };
     loadUserData();
-    const channel = supabase.channel(`user-data-${currentUserId}`).on('postgres_changes', { event: '*', schema: 'public', table: 'profiles', filter: `id=eq.${currentUserId}` }, loadUserData).on('postgres_changes', { event: '*', schema: 'public', table: 'saved_posts', filter: `user_id=eq.${currentUserId}` }, loadUserData).subscribe();
+    const channel = supabase.channel(`user-data-${currentUserId}-${Date.now()}`);
+    channel.on('postgres_changes', { event: '*', schema: 'public', table: 'profiles', filter: `id=eq.${currentUserId}` }, loadUserData);
+    channel.on('postgres_changes', { event: '*', schema: 'public', table: 'saved_posts', filter: `user_id=eq.${currentUserId}` }, loadUserData);
+    channel.subscribe();
     return () => {
       active = false;
       supabase.removeChannel(channel);
@@ -416,7 +414,7 @@ export default function HomeScreen({ navigation }) {
   }, [currentUserId]);
 
   // Récupération des posts et des stories depuis Supabase
-  const loadFeed = useCallback(async () => {
+  const loadFeed = async () => {
     const [storiesResult, postsResult] = await Promise.all([
       supabase.from('stories').select('*').order('created_at', { ascending: false }).limit(50),
       supabase.from('posts').select('*').eq('is_story', false).order('created_at', { ascending: false }).limit(30),
@@ -435,6 +433,7 @@ export default function HomeScreen({ navigation }) {
       authorName: item.author_name || 'Meetly User',
       authorAvatar: item.author_avatar,
       mediaUrl: item.media_url,
+      thumbnailUrl: item.thumbnail_url,
       likesCount: item.likes_count || 0,
       likedBy: Array.isArray(item.liked_by) ? item.liked_by : [],
       commentsCount: item.comments_count || (Array.isArray(item.latest_comments) ? item.latest_comments.length : 0),
@@ -450,7 +449,7 @@ export default function HomeScreen({ navigation }) {
     setCommentsByPost(Object.fromEntries(postsList.map((item) => [item.id, item.latestComments || []])));
     setLoading(false);
     setError(null);
-  }, []);
+  };
 
   useEffect(() => {
     let active = true;
@@ -467,23 +466,15 @@ export default function HomeScreen({ navigation }) {
 
     fetchFeed();
 
-    const channel = supabase.channel('feed');
-    channel.on('postgres_changes', { event: '*', schema: 'public', table: 'posts' }, fetchFeed);
-    channel.on('postgres_changes', { event: '*', schema: 'public', table: 'stories' }, fetchFeed);
-    channel.on('postgres_changes', { event: '*', schema: 'public', table: 'comments' }, fetchFeed);
-    channel.on('postgres_changes', { event: '*', schema: 'public', table: 'post_likes' }, fetchFeed);
-    channel.subscribe();
-
     return () => {
       active = false;
-      supabase.removeChannel(channel);
     };
-  }, [reloadKey, loadFeed]);
+  }, [reloadKey]);
 
   // Sélection d'une réaction multiple (Facebook-like)
   const handleSelectReaction = async (post, reactionKey = 'love') => {
     if (!currentUserId) {
-      Alert.alert('Connexion requise', 'Connecte-toi pour réagir.');
+      localizedAlert('Connexion requise', 'Connecte-toi pour réagir.');
       return;
     }
     setActiveReactionPostId(null);
@@ -540,7 +531,7 @@ export default function HomeScreen({ navigation }) {
   // Sauvegarde des posts favoris
   const toggleSavePost = async (post) => {
     if (!currentUserId) {
-      Alert.alert('Connexion requise', 'Connecte-toi pour enregistrer des publications.');
+      localizedAlert('Connexion requise', 'Connecte-toi pour enregistrer des publications.');
       return;
     }
 
@@ -550,26 +541,27 @@ export default function HomeScreen({ navigation }) {
       if (saved) {
         const { error } = await supabase.from('saved_posts').delete().eq('user_id', currentUserId).eq('post_id', post.id);
         if (error) throw error;
-        Alert.alert('Favoris', 'Publication retirée de vos enregistrements.');
+        localizedAlert('Favoris', 'Publication retirée de vos enregistrements.');
       } else {
         const { error } = await supabase.from('saved_posts').insert({ user_id: currentUserId, post_id: post.id });
         if (error) throw error;
-        Alert.alert('Favoris', 'Publication enregistrée !');
+        localizedAlert('Favoris', 'Publication enregistrée !');
       }
     } catch (error) {
       console.error('Erreur enregistrement post:', error);
-      Alert.alert('Erreur', "L'opération a échoué.");
+      localizedAlert('Erreur', "L'opération a échoué.");
     }
   };
 
   const handleShare = async (item) => {
     try {
+      const postUrl = `https://meetly.app/posts/${item.id}`;
+      const isVideoPost = item.type === 'video';
+      const shareLine = tFormat(isVideoPost ? 'Regardez cette vidéo sur Meetly: {url}' : 'Regardez cette publication sur Meetly: {url}', { url: postUrl });
       await Share.share({
-        message: item.caption
-          ? `${item.caption}\nRegardez cette vidéo sur Meetly: https://meetly.app/posts/${item.id}`
-          : `Regardez cette publication sur Meetly: https://meetly.app/posts/${item.id}`,
-        url: item.mediaUrl || `https://meetly.app/posts/${item.id}`,
-        title: `Voir ${item.type === 'video' ? 'la vidéo' : 'la publication'} de ${item.authorName || 'Meetly User'}`,
+        message: item.caption ? `${item.caption}\n${shareLine}` : shareLine,
+        url: item.mediaUrl || postUrl,
+        title: tFormat(isVideoPost ? 'Voir la vidéo de {name}' : 'Voir la publication de {name}', { name: item.authorName || 'Meetly' }),
       });
     } catch (error) {
       console.error('Erreur de partage:', error);
@@ -621,7 +613,7 @@ export default function HomeScreen({ navigation }) {
   const handlePostOptions = (post) => {
     const isOwner = post.authorId === currentUserId;
     if (isOwner) {
-      Alert.alert(
+      localizedAlert(
         'Options de publication',
         'Que souhaites-tu faire ?',
         [
@@ -634,14 +626,14 @@ export default function HomeScreen({ navigation }) {
             text: 'Copier le texte',
             onPress: () => {
               if (post.caption) Clipboard.setStringAsync(post.caption);
-              Alert.alert('Copié', 'Le texte a été copié.');
+              localizedAlert('Copié', 'Le texte a été copié.');
             },
           },
           { text: 'Annuler', style: 'cancel' },
         ]
       );
     } else {
-      Alert.alert(
+      localizedAlert(
         'Options',
         'Que souhaites-tu faire ?',
         [
@@ -649,19 +641,19 @@ export default function HomeScreen({ navigation }) {
             text: 'Masquer cette publication',
             onPress: () => {
               setPosts((prev) => prev.filter((p) => p.id !== post.id));
-              Alert.alert('Masqué', 'Cette publication a été masquée.');
+              localizedAlert('Masqué', 'Cette publication a été masquée.');
             },
           },
           {
             text: 'Signaler la publication',
             style: 'destructive',
-            onPress: () => Alert.alert('Merci', 'Le contenu a été signalé à l’équipe de modération.'),
+            onPress: () => localizedAlert('Merci', 'Le contenu a été signalé à l’équipe de modération.'),
           },
           {
             text: 'Copier le texte',
             onPress: () => {
               if (post.caption) Clipboard.setStringAsync(post.caption);
-              Alert.alert('Copié', 'Le texte a été copié.');
+              localizedAlert('Copié', 'Le texte a été copié.');
             },
           },
           { text: 'Annuler', style: 'cancel' },
@@ -675,10 +667,10 @@ export default function HomeScreen({ navigation }) {
       const { error: delErr } = await supabase.from('posts').delete().eq('id', postId);
       if (delErr) throw delErr;
       setPosts((prev) => prev.filter((p) => p.id !== postId));
-      Alert.alert('Supprimé', 'Ta publication a été supprimée.');
+      localizedAlert('Supprimé', 'Ta publication a été supprimée.');
     } catch (err) {
       console.error('Erreur suppression post:', err);
-      Alert.alert('Erreur', 'Impossible de supprimer la publication.');
+      localizedAlert('Erreur', 'Impossible de supprimer la publication.');
     }
   };
 
@@ -693,10 +685,10 @@ export default function HomeScreen({ navigation }) {
     return (
       <View style={styles.postContainer}>
         <View style={styles.postHeader}>
-          <Image source={{ uri: getAvatarUri(item.authorAvatar, item.authorName) }} style={styles.postAvatar} />
+          <Image source={{ uri: getAvatarUri(item.authorAvatar, item.authorName) }} style={styles.postAvatar} accessibilityLabel={tFormat('Photo de profil de {name}', { name: item.authorName || tText('l’auteur') })} />
           <View style={styles.postHeaderInfo}>
-            <Text style={styles.postAuthorName}>{item.authorName || 'Anonyme'}</Text>
-            <Text style={styles.postTime}>{formatRelativeTime(item.createdAt)}</Text>
+            <Text style={styles.postAuthorName} translate={false}>{item.authorName || tText('Anonyme')}</Text>
+            <Text style={styles.postTime} translate={false}>{formatRelativeTime(item.createdAt, tText, tFormat, language)}</Text>
           </View>
           <TouchableOpacity style={styles.moreButton} onPress={() => handlePostOptions(item)}>
             <Text style={styles.moreButtonText}>•••</Text>
@@ -704,35 +696,15 @@ export default function HomeScreen({ navigation }) {
         </View>
         {item.caption ? <Text style={styles.postCaption}>{item.caption}</Text> : null}
         {item.type === 'image' && item.mediaUrl ? (
-          <Image source={{ uri: item.mediaUrl }} style={styles.postMedia} resizeMode="cover" />
+          <Image source={{ uri: item.mediaUrl }} style={styles.postMedia} resizeMode="cover" accessibilityLabel={tFormat('Image publiée par {name}', { name: item.authorName || tText('l’auteur') })} />
         ) : null}
 
         {item.type === 'video' ? (
-          <>
-            <PanGestureHandler
-              activeOffsetX={[-30, 30]}
-              failOffsetY={[-20, 20]}
-              onHandlerStateChange={({ nativeEvent }) => {
-                if (nativeEvent.state === State.END && nativeEvent.translationX < -80) {
-                  navigation.navigate('TikTokScreen', { startVideoId: item.id });
-                }
-              }}
-            >
-              <View style={[styles.postMedia, { justifyContent: 'center', alignItems: 'center' }]}> 
-                {item.thumbnailUrl ? (
-                  <Image source={{ uri: item.thumbnailUrl }} style={styles.postMedia} resizeMode="cover" />
-                ) : (
-                  <Text style={{ color: '#8a8a9a' }}>Glissez vers la gauche pour le voir en plein écran</Text>
-                )}
-              </View>
-            </PanGestureHandler>
-            <TouchableOpacity
-              style={styles.openVerticalFeedButton}
-              onPress={() => navigation.navigate('TikTokScreen', { startVideoId: item.id })}
-            >
-              <Text style={styles.openVerticalFeedText}>Voir en mode vertical</Text>
-            </TouchableOpacity>
-          </>
+          <VideoPreview
+            post={item}
+            active={visibleVideoIds.includes(item.id)}
+            onOpen={() => navigation.navigate('TikTokScreen', { startVideoId: item.id })}
+          />
         ) : null}
         {/* ─── BARRE FLOTTANTE DE RÉACTIONS (FACEBOOK-LIKE) ─── */}
         {activeReactionPostId === item.id && (
@@ -789,7 +761,7 @@ export default function HomeScreen({ navigation }) {
         {(commentsByPost[item.id] || []).length > 0 && (
           <View style={styles.commentsSection}>
             {(commentsByPost[item.id] || []).slice(0, 3).map((comment) => (
-              <Text key={comment.id} style={styles.commentText}><Text style={styles.commentAuthor}>{comment.authorName}:</Text> {comment.text}</Text>
+              <Text key={comment.id} translate={false} style={styles.commentText}><Text translate={false} style={styles.commentAuthor}>{comment.authorName}:</Text> {comment.text}</Text>
             ))}
           </View>
         )}
@@ -809,28 +781,11 @@ export default function HomeScreen({ navigation }) {
     );
   };
 
-  const startLive = async () => {
-    const { data: sessionData } = await supabase.auth.getSession();
-    const user = sessionData.session?.user;
-    if (!user) {
-      Alert.alert('Connexion requise', 'Tu dois être connecté pour démarrer un live.');
-      return;
-    }
-    const roomName = `home_live_${user.id}`;
-    try {
-      const tokenResp = await requestLiveKitToken(roomName, user.id);
-      const token = tokenResp?.token || tokenResp;
-      if (!token) {
-        Alert.alert('Impossible de démarrer', 'Le service Live n\'est pas configuré.');
-        return;
-      }
-      const { error: sessionError } = await supabase.from('call_sessions').insert({ room_name: roomName, initiated_by: user.id, call_type: 'live', status: 'started' });
-      if (sessionError) throw sessionError;
-      navigation.navigate('LiveCallScreen', { room: roomName, mode: 'audio', token });
-    } catch (err) {
-      console.error('startLive failed', err);
-      Alert.alert('Erreur', 'Impossible de démarrer le live.');
-    }
+  const startLive = () => {
+    // Auparavant : logique de démarrage de live dupliquée ici (préfixe de salon et
+    // mode différents de LiveStreamScreen). Un seul chemin maintenant : celui de
+    // LiveStreamScreen, qui est aussi celui que les spectateurs rejoignent.
+    navigation.navigate('LiveStreamScreen');
   };
 
   const createMenuTranslate = createAnim.interpolate({
@@ -895,7 +850,7 @@ export default function HomeScreen({ navigation }) {
           style={styles.profileHeaderButton}
           onPress={() => navigation.navigate('ProfileScreen')}
         >
-          <Image source={{ uri: getAvatarUri(currentUserProfile?.photoURL, currentUserProfile?.displayName) }} style={styles.headerProfileAvatar} />
+          <Image source={{ uri: getAvatarUri(currentUserProfile?.photoURL, currentUserProfile?.displayName) }} style={styles.headerProfileAvatar} accessibilityLabel={tText('Ta photo de profil')} />
         </TouchableOpacity>
       </View>
 
@@ -928,6 +883,8 @@ export default function HomeScreen({ navigation }) {
             onRefresh={() => setReloadKey((value) => value + 1)}
             onEndReached={handleLoadMore}
             onEndReachedThreshold={0.4}
+            onViewableItemsChanged={onFeedViewableItemsChanged}
+            viewabilityConfig={FEED_VIEWABILITY_CONFIG}
             ListFooterComponent={
               loadingMore ? (
                 <View style={{ paddingVertical: 20, alignItems: 'center' }}>
@@ -938,6 +895,9 @@ export default function HomeScreen({ navigation }) {
             contentContainerStyle={[styles.scrollListPadding, { paddingBottom: 92 + insets.bottom }]}
             ListHeaderComponent={
               <View style={styles.headerExtension}>
+                {/* ─── LIVES EN COURS ─── */}
+                <ActiveLivesBar navigation={navigation} />
+
                 {/* ─── SECTION STORIES ─── */}
                 <View style={styles.storiesSection}>
                   <Text style={styles.sectionTitle}>Stories</Text>
@@ -962,6 +922,7 @@ export default function HomeScreen({ navigation }) {
                           <Image
                             source={{ uri: getAvatarUri(story.authorAvatar, story.authorName) }}
                             style={styles.storyAvatar}
+                            accessibilityLabel={tFormat('Story de {name}', { name: story.authorName || tText('un utilisateur') })}
                           />
                         </View>
                         <Text style={styles.storyUsername} numberOfLines={1}>
@@ -1024,13 +985,13 @@ export default function HomeScreen({ navigation }) {
                     keyExtractor={(item) => item.id}
                     renderItem={({ item }) => (
                       <View style={[styles.commentModalItem, item.replyToId && styles.commentReplyItem]}>
-                        <Text style={styles.commentModalAuthor}>{item.authorName || 'Anonyme'}</Text>
+                          <Text translate={false} style={styles.commentModalAuthor}>{item.authorName || 'Anonyme'}</Text>
                         {item.mediaType === 'audio' ? (
                           <TouchableOpacity onPress={() => togglePlayComment(item)}>
                             <Text style={styles.commentModalText}>{playingCommentId === item.id ? '⏸️ Pause note vocale' : '🔊 Écouter note vocale'}</Text>
                           </TouchableOpacity>
                         ) : (
-                          <Text style={styles.commentModalText}>{item.text}</Text>
+                          <Text translate={false} style={styles.commentModalText}>{item.text}</Text>
                         )}
                         <TouchableOpacity
                           style={styles.replyCommentButton}
@@ -1284,6 +1245,31 @@ const styles = StyleSheet.create({
     height: 300,
     backgroundColor: '#0a0a0c',
     marginBottom: 12,
+  },
+  videoPreview: {
+    width: '100%',
+    height: 300,
+    marginBottom: 12,
+    justifyContent: 'center',
+    backgroundColor: '#141418',
+  },
+  videoPreviewMedia: {
+    width: '100%',
+    height: '100%',
+  },
+  videoGestureHint: {
+    position: 'absolute',
+    left: 12,
+    bottom: 14,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 4,
+    backgroundColor: 'rgba(0, 0, 0, 0.62)',
+  },
+  videoGestureHintText: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: '600',
   },
   postActions: {
     flexDirection: 'row',

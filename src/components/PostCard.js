@@ -1,9 +1,14 @@
 import { useEffect, useState } from 'react';
-import { Alert, Image, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Image, Share, StyleSheet, View } from 'react-native';
+import { useI18n } from '../i18n/I18nContext';
+import { useI18nAlert } from '../i18n/useI18nAlert';
+import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from "./I18nText";
 import { getAvatarUri } from '../constants/assets';
 import { supabase } from '../lib/supabase';
 
 export default function PostCard({ post, onComment, onOpenProfile }) {
+  const localizedAlert = useI18nAlert();
+  const { tText, language } = useI18n();
   const [liked, setLiked] = useState(false);
   const [saved, setSaved] = useState(false);
   const [likes, setLikes] = useState(post.likes_count || 0);
@@ -24,7 +29,7 @@ export default function PostCard({ post, onComment, onOpenProfile }) {
   const requireUser = async () => {
     const { data } = await supabase.auth.getUser();
     if (!data.user) {
-      Alert.alert('Connexion requise', 'Connecte-toi pour interagir avec cette publication.');
+      localizedAlert('Connexion requise', 'Connecte-toi pour interagir avec cette publication.');
       return null;
     }
     return data.user;
@@ -65,15 +70,15 @@ export default function PostCard({ post, onComment, onOpenProfile }) {
     <View style={styles.card}>
       <TouchableOpacity style={styles.authorRow} onPress={() => onOpenProfile?.(post.author_id)}>
         <Image source={{ uri: getAvatarUri(post.author_avatar, post.author_name) }} style={styles.avatar} />
-        <View><Text style={styles.author}>{post.author_name || 'Utilisateur'}</Text><Text style={styles.date}>{new Date(post.created_at).toLocaleDateString()}</Text></View>
+        <View><Text translate={false} style={styles.author}>{post.author_name || tText('Utilisateur')}</Text><Text style={styles.date} translate={false}>{new Date(post.created_at).toLocaleDateString(language)}</Text></View>
       </TouchableOpacity>
-      {post.caption ? <Text style={styles.caption}>{post.caption}</Text> : null}
+      {post.caption ? <Text translate={false} style={styles.caption}>{post.caption}</Text> : null}
       {post.media_url ? <Image source={{ uri: post.media_url }} style={styles.media} resizeMode="cover" /> : null}
       <View style={styles.actions}>
         <TouchableOpacity onPress={toggleLike}><Text style={[styles.action, liked && styles.liked]}>{liked ? '♥' : '♡'} {likes}</Text></TouchableOpacity>
         <TouchableOpacity onPress={() => onComment?.(post)}><Text style={styles.action}>💬 Commenter</Text></TouchableOpacity>
         <TouchableOpacity onPress={toggleSaved}><Text style={[styles.action, saved && styles.saved]}>{saved ? '🔖' : '☆'}</Text></TouchableOpacity>
-        <TouchableOpacity onPress={() => Share.share({ message: post.caption || 'Publication Meetly' })}><Text style={styles.action}>↗</Text></TouchableOpacity>
+        <TouchableOpacity onPress={() => Share.share({ message: post.caption || tText('Publication Meetly') })}><Text style={styles.action}>↗</Text></TouchableOpacity>
       </View>
       <View style={styles.reactions}><Text>🔥</Text><Text>👏</Text><Text>😂</Text></View>
     </View>

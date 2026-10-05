@@ -1,17 +1,13 @@
-import React, { useEffect, useState } from 'react';
-import {
-    Image,
-    SafeAreaView,
-    ScrollView,
-    StyleSheet,
-    Switch,
-    Text,
-    TouchableOpacity,
-    View
-} from 'react-native';
+ import React, { useEffect, useState } from 'react';
+import { Image, SafeAreaView, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from "./I18nText";
 import { supabase } from '../lib/supabase';
 import { getAvatarUri } from '../constants/assets';
+import { LANGUAGES } from '../constants/languages';
+import { useI18n } from '../i18n/I18nContext';
+import { useI18nAlert } from '../i18n/useI18nAlert';
 import GlassIconBadge from './GlassIconBadge';
+import LanguagePickerModal from './LanguagePickerModal';
 import {
   CoinsIcon,
   VerifiedIcon,
@@ -31,6 +27,11 @@ export default function CustomDrawerContent({ navigation }) {
   const [ghostMode, setGhostMode] = useState(false);
   const [dataSaver, setDataSaver] = useState(false);
   const [userData, setUserData] = useState(null);
+  const [languageModalVisible, setLanguageModalVisible] = useState(false);
+  const [savingLanguage, setSavingLanguage] = useState(false);
+  const { language, setLanguage } = useI18n();
+  const localizedAlert = useI18nAlert();
+  const currentLanguage = LANGUAGES.find((entry) => entry.code === language) || LANGUAGES[0];
 
   useEffect(() => {
     let active = true;
@@ -47,6 +48,29 @@ export default function CustomDrawerContent({ navigation }) {
 
   const toggleSection = (sectionName) => {
     setOpenSection(openSection === sectionName ? null : sectionName);
+  };
+
+  // Choix de la langue directement depuis le menu : l'app est traduite tout de suite,
+  // puis la langue est enregistrée sur le profil (retour en arrière si l'enregistrement échoue).
+  const handleSelectLanguage = async (code) => {
+    setLanguageModalVisible(false);
+    if (code === language) return;
+    const previous = language;
+    setLanguage(code);
+    setSavingLanguage(true);
+    try {
+      const { data } = await supabase.auth.getUser();
+      const uid = data?.user?.id;
+      if (!uid) throw new Error('Session introuvable');
+      const { error } = await supabase.from('profiles').update({ language: code }).eq('id', uid);
+      if (error) throw error;
+    } catch (error) {
+      __DEV__ && console.warn('Erreur sauvegarde langue :', error);
+      setLanguage(previous);
+      localizedAlert('Erreur', 'Impossible d’enregistrer la langue choisie.');
+    } finally {
+      setSavingLanguage(false);
+    }
   };
 
   const handleLogout = async () => {
@@ -198,6 +222,13 @@ export default function CustomDrawerContent({ navigation }) {
             <Text style={styles.privacyText}>
               Chez Meetly, ta vie privée est une priorité absolue. Que nous introduisions de nouvelles fonctionnalités ou que nous améliorions les produits que tu aimes, nous veillons à sécuriser tes données.
             </Text>
+            <TouchableOpacity
+              style={styles.privacyAction}
+              onPress={() => navigation.navigate('PrivacyPolicy')}
+            >
+              <Text style={styles.privacyActionText}>Politique de confidentialité</Text>
+              <ChevronRightIcon size={16} color="#8a8a9a" />
+            </TouchableOpacity>
           </View>
         )}
 
@@ -215,6 +246,27 @@ export default function CustomDrawerContent({ navigation }) {
         </TouchableOpacity>
 
       </ScrollView>
+      <View style={styles.languageFooter}>
+        <TouchableOpacity
+          style={styles.menuItem}
+          onPress={() => setLanguageModalVisible(true)}
+          disabled={savingLanguage}
+          accessibilityLabel="Langue"
+        >
+          <Text style={styles.languageGlobe} translate={false}>🌐</Text>
+          <Text style={styles.menuLabel}>Langue</Text>
+          <Text style={styles.languageFlag} translate={false}>{currentLanguage.flag}</Text>
+          <Text style={styles.languageName} translate={false}>{savingLanguage ? '…' : currentLanguage.name}</Text>
+          <ChevronRightIcon size={16} color="#8a8a9a" />
+        </TouchableOpacity>
+      </View>
+
+      <LanguagePickerModal
+        visible={languageModalVisible}
+        currentCode={language}
+        onSelect={handleSelectLanguage}
+        onClose={() => setLanguageModalVisible(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -266,6 +318,12 @@ const styles = StyleSheet.create({
     paddingBottom: 28,
     paddingTop: 8,
   },
+  languageFooter: {
+    paddingHorizontal: 12,
+    borderTopWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    backgroundColor: '#0a0a0c',
+  },
   menuItem: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -294,6 +352,22 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '500',
     flex: 1,
+  },
+  languageGlobe: {
+    fontSize: 18,
+    width: 34,
+    textAlign: 'center',
+    marginRight: 12,
+  },
+  languageFlag: {
+    fontSize: 18,
+    marginRight: 8,
+  },
+  languageName: {
+    color: '#c77be0',
+    fontSize: 13,
+    fontWeight: '700',
+    marginRight: 8,
   },
   arrowIcon: {
     color: '#6a6a7a',
@@ -339,6 +413,20 @@ const styles = StyleSheet.create({
     color: '#8a8a9a',
     fontSize: 12,
     lineHeight: 18,
+  },
+  privacyAction: {
+    minHeight: 42,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderTopWidth: 1,
+    borderColor: 'rgba(255,255,255,0.06)',
+    marginTop: 8,
+  },
+  privacyActionText: {
+    color: '#f0f0f2',
+    fontSize: 13,
+    fontWeight: '600',
   },
   divider: {
     height: 1,

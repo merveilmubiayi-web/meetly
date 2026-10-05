@@ -1,24 +1,18 @@
 import { useEffect, useState } from 'react';
-import {
-    Alert,
-    KeyboardAvoidingView,
-    Platform,
-    SafeAreaView,
-    ScrollView,
-    StatusBar,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View
-} from 'react-native';
+import { KeyboardAvoidingView, Platform, SafeAreaView, ScrollView, StatusBar, StyleSheet, View } from 'react-native';
+import { useI18nAlert } from '../i18n/useI18nAlert';
+import { I18nText as Text, I18nTextInput as TextInput, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
 import { supabase } from '../lib/supabase';
 import { useThemeStyles } from '../constants/themeStyles';
+import { LANGUAGES } from '../constants/languages';
+import LanguagePickerModal from '../components/LanguagePickerModal';
+import { useI18n } from '../i18n/I18nContext';
 
 export default function AccountSettingsScreen({ navigation, route }) {
+  const localizedAlert = useI18nAlert();
   const themeStyles = useThemeStyles();
-  const routeSection = route.params?.section || 'email';
-  const [activeSection, setActiveSection] = useState(routeSection);
+  const { t, setLanguage: setAppLanguage } = useI18n();
+  const activeSection = route.params?.section || 'email';
   const [email, setEmail] = useState('');
   const [region, setRegion] = useState('');
   const [currentPassword, setCurrentPassword] = useState('');
@@ -29,12 +23,9 @@ export default function AccountSettingsScreen({ navigation, route }) {
   const [algorithmPreferences, setAlgorithmPreferences] = useState({});
   const [notificationSettings, setNotificationSettings] = useState({});
   const [savingRegion, setSavingRegion] = useState(false);
-
-  useEffect(() => {
-    if (route.params?.section) {
-      setActiveSection(route.params.section);
-    }
-  }, [route.params?.section]);
+  const [language, setLanguage] = useState('fr');
+  const [languageModalVisible, setLanguageModalVisible] = useState(false);
+  const [savingLanguage, setSavingLanguage] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -48,6 +39,7 @@ export default function AccountSettingsScreen({ navigation, route }) {
       const profile = data || {};
       setEmail(currentUser.email || '');
       setRegion(profile.region || '');
+      setLanguage(profile.language || 'fr');
       setAlgorithmPreferences(profile.algorithm_preferences || {
         boostFriends: true,
         showNewPostsFirst: true,
@@ -80,16 +72,16 @@ export default function AccountSettingsScreen({ navigation, route }) {
 
   const handleUpdateEmail = async () => {
     if (!email || !email.trim()) {
-      Alert.alert('Email requis', 'Saisis une adresse e-mail valide.');
+      localizedAlert('Email requis', 'Saisis une adresse e-mail valide.');
       return;
     }
     const currentUser = await getCurrentUser();
     if (email.trim().toLowerCase() === currentUser.email) {
-      Alert.alert('Aucune modification', 'L’adresse e-mail est déjà celle du compte.');
+      localizedAlert('Aucune modification', 'L’adresse e-mail est déjà celle du compte.');
       return;
     }
     if (!currentPassword) {
-      Alert.alert('Mot de passe requis', 'Saisis ton mot de passe actuel pour confirmer.');
+      localizedAlert('Mot de passe requis', 'Saisis ton mot de passe actuel pour confirmer.');
       return;
     }
 
@@ -98,11 +90,11 @@ export default function AccountSettingsScreen({ navigation, route }) {
       await reauthenticate(currentPassword);
       const { error } = await supabase.auth.updateUser({ email: email.trim().toLowerCase() });
       if (error) throw error;
-      Alert.alert('Email mis à jour', 'Ton adresse e-mail a bien été modifiée.');
+      localizedAlert('Email mis à jour', 'Ton adresse e-mail a bien été modifiée.');
       setCurrentPassword('');
     } catch (error) {
       console.error('Erreur mise à jour e-mail :', error);
-      Alert.alert('Erreur', error.message || 'Impossible de mettre à jour l’adresse e-mail.');
+      localizedAlert('Erreur', error.message || 'Impossible de mettre à jour l’adresse e-mail.');
     } finally {
       setSavingEmail(false);
     }
@@ -110,15 +102,15 @@ export default function AccountSettingsScreen({ navigation, route }) {
 
   const handleUpdatePassword = async () => {
     if (!currentPassword || !newPassword || !confirmPassword) {
-      Alert.alert('Champs manquants', 'Remplis tous les champs pour modifier le mot de passe.');
+      localizedAlert('Champs manquants', 'Remplis tous les champs pour modifier le mot de passe.');
       return;
     }
     if (newPassword.length < 6) {
-      Alert.alert('Mot de passe trop court', 'Le mot de passe doit contenir au moins 6 caractères.');
+      localizedAlert('Mot de passe trop court', 'Le mot de passe doit contenir au moins 6 caractères.');
       return;
     }
     if (newPassword !== confirmPassword) {
-      Alert.alert('Confirmation incorrecte', 'Les deux mots de passe doivent correspondre.');
+      localizedAlert('Confirmation incorrecte', 'Les deux mots de passe doivent correspondre.');
       return;
     }
 
@@ -127,13 +119,13 @@ export default function AccountSettingsScreen({ navigation, route }) {
       await reauthenticate(currentPassword);
       const { error } = await supabase.auth.updateUser({ password: newPassword });
       if (error) throw error;
-      Alert.alert('Mot de passe mis à jour', 'Ton mot de passe a bien été modifié.');
+      localizedAlert('Mot de passe mis à jour', 'Ton mot de passe a bien été modifié.');
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
     } catch (error) {
       console.error('Erreur mise à jour mot de passe :', error);
-      Alert.alert('Erreur', error.message || 'Impossible de mettre à jour le mot de passe.');
+      localizedAlert('Erreur', error.message || 'Impossible de mettre à jour le mot de passe.');
     } finally {
       setSavingPassword(false);
     }
@@ -145,10 +137,10 @@ export default function AccountSettingsScreen({ navigation, route }) {
       setSavingRegion(true);
       const { error } = await supabase.from('profiles').upsert({ id: currentUser.id, region: region.trim() }, { onConflict: 'id' });
       if (error) throw error;
-      Alert.alert('Région sauvegardée', 'Ta région a bien été mise à jour.');
+      localizedAlert('Région sauvegardée', 'Ta région a bien été mise à jour.');
     } catch (error) {
       console.error('Erreur sauvegarde région :', error);
-      Alert.alert('Erreur', 'Impossible de sauvegarder la région.');
+      localizedAlert('Erreur', 'Impossible de sauvegarder la région.');
     } finally {
       setSavingRegion(false);
     }
@@ -166,6 +158,27 @@ export default function AccountSettingsScreen({ navigation, route }) {
     const nextSettings = { ...notificationSettings, [key]: !notificationSettings[key] };
     setNotificationSettings(nextSettings);
     await supabase.from('profiles').upsert({ id: currentUser.id, notification_settings: nextSettings }, { onConflict: 'id' });
+  };
+
+  const handleSelectLanguage = async (code) => {
+    setLanguageModalVisible(false);
+    if (code === language) return;
+    const previous = language;
+    setLanguage(code);
+    setAppLanguage(code); // traduit l'app tout de suite, sans attendre la sauvegarde
+    setSavingLanguage(true);
+    try {
+      const currentUser = await getCurrentUser();
+      const { error } = await supabase.from('profiles').upsert({ id: currentUser.id, language: code }, { onConflict: 'id' });
+      if (error) throw error;
+    } catch (error) {
+      console.error('Erreur sauvegarde langue :', error);
+      setLanguage(previous);
+      setAppLanguage(previous);
+      localizedAlert('Erreur', 'Impossible d’enregistrer la langue choisie.');
+    } finally {
+      setSavingLanguage(false);
+    }
   };
 
   return (
@@ -186,15 +199,16 @@ export default function AccountSettingsScreen({ navigation, route }) {
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
           <View style={styles.tabRow}>
             {[
-              { key: 'email', label: 'Email' },
-              { key: 'password', label: 'Mot de passe' },
-              { key: 'algorithm', label: 'Algorithme' },
-              { key: 'notifications', label: 'Notifications' },
+              { key: 'email', label: t('settings.tabEmail') },
+              { key: 'password', label: t('settings.tabPassword') },
+              { key: 'algorithm', label: t('settings.tabAlgorithm') },
+              { key: 'notifications', label: t('settings.tabNotifications') },
+              { key: 'language', label: t('settings.tabLanguage') },
             ].map((tab) => (
               <TouchableOpacity
                 key={tab.key}
                 style={[styles.tabButton, activeSection === tab.key && styles.activeTabButton]}
-                onPress={() => setActiveSection(tab.key)}
+                onPress={() => navigation.navigate('AccountSettingsScreen', { section: tab.key })}
               >
                 <Text style={[styles.tabButtonText, activeSection === tab.key && styles.activeTabButtonText]}>{tab.label}</Text>
               </TouchableOpacity>
@@ -319,8 +333,31 @@ export default function AccountSettingsScreen({ navigation, route }) {
               ))}
             </View>
           )}
+          {activeSection === 'language' && (
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>{t('settings.languageSectionTitle')}</Text>
+              <Text style={styles.sectionText}>{t('settings.languageSectionText')}</Text>
+              <TouchableOpacity
+                style={styles.languageRow}
+                onPress={() => setLanguageModalVisible(true)}
+                disabled={savingLanguage}
+                accessibilityLabel="Ouvrir la liste des langues"
+              >
+                <Text style={styles.languageFlag}>{LANGUAGES.find((l) => l.code === language)?.flag || '🌐'}</Text>
+                <Text style={styles.languageName}>{LANGUAGES.find((l) => l.code === language)?.name || 'Français'}</Text>
+                <Text style={styles.languageChevron}>{savingLanguage ? '...' : '›'}</Text>
+              </TouchableOpacity>
+            </View>
+          )}
         </ScrollView>
       </KeyboardAvoidingView>
+
+      <LanguagePickerModal
+        visible={languageModalVisible}
+        currentCode={language}
+        onSelect={handleSelectLanguage}
+        onClose={() => setLanguageModalVisible(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -355,4 +392,8 @@ const styles = StyleSheet.create({
   toggleOn: { backgroundColor: '#a613c4' },
   toggleOff: { backgroundColor: '#24242b' },
   toggleButtonText: { color: '#fff', fontWeight: '700' },
+  languageRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#0a0a0c', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 14, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  languageFlag: { fontSize: 24, marginRight: 12 },
+  languageName: { color: '#fff', fontSize: 15, fontWeight: '600', flex: 1 },
+  languageChevron: { color: '#8a8a9a', fontSize: 20 },
 });

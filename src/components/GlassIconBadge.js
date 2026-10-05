@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from "react-native";
+import { I18nText as Text } from "./I18nText";
 
 export default function GlassIconBadge({ icon, color = '#ffffff', size = 44, style }) {
   const palette = {

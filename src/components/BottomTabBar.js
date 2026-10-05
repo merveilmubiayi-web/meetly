@@ -1,5 +1,6 @@
 import React from 'react';
-import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { I18nTouchableOpacity as TouchableOpacity } from './I18nText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import GlassIconButton from './GlassIconButton';
 import {

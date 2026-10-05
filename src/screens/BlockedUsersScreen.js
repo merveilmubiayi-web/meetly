@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Alert, Image, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Image, StatusBar, StyleSheet, View } from 'react-native';
+import { useI18n } from '../i18n/I18nContext';
+import { useI18nAlert } from '../i18n/useI18nAlert';
+import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
 import { SafeAreaView } from 'react-native-safe-area-context';
 import SkeletonLoader from '../components/SkeletonLoader';
 import { useThemeStyles } from '../constants/themeStyles';
@@ -7,15 +10,25 @@ import { getAvatarUri } from '../constants/assets';
 import { supabase } from '../lib/supabase';
 
 export default function BlockedUsersScreen({ navigation }) {
+  const localizedAlert = useI18nAlert();
+  const { tText, tFormat } = useI18n();
   const themeStyles = useThemeStyles();
   const [blockedUsers, setBlockedUsers] = useState([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
+    let channel = null;
     const loadBlocked = async () => {
       const { data: userData } = await supabase.auth.getUser();
       if (!userData.user) { setLoading(false); return; }
+      // blocked_users a une colonne blocker_id : cet écran n'affiche de toute façon
+      // que les blocages de l'utilisateur courant, donc filtrer ne change rien à
+      // ce qui s'affiche — ça évite juste de recharger quand quelqu'un d'autre
+      // bloque quelqu'un ailleurs dans l'app.
+      if (!channel) {
+        channel = supabase.channel(`blocked-users-${userData.user.id}`).on('postgres_changes', { event: '*', schema: 'public', table: 'blocked_users', filter: `blocker_id=eq.${userData.user.id}` }, () => { if (active) loadBlocked(); }).subscribe();
+      }
       const { data, error } = await supabase.from('blocked_users').select('blocked_id').eq('blocker_id', userData.user.id);
       if (!active) return;
       if (error) console.warn('Blocked users load failed:', error.message);
@@ -36,8 +49,7 @@ export default function BlockedUsersScreen({ navigation }) {
       setLoading(false);
     };
     loadBlocked();
-    const channel = supabase.channel('blocked-users').on('postgres_changes', { event: '*', schema: 'public', table: 'blocked_users' }, loadBlocked).subscribe();
-    return () => { active = false; supabase.removeChannel(channel); };
+    return () => { active = false; if (channel) supabase.removeChannel(channel); };
   }, []);
 
   const handleUnblock = async (userId) => {
@@ -47,10 +59,10 @@ export default function BlockedUsersScreen({ navigation }) {
       const { error } = await supabase.from('blocked_users').delete().eq('blocker_id', userData.user.id).eq('blocked_id', userId);
       if (error) throw error;
       setBlockedUsers((prev) => prev.filter((user) => user.id !== userId));
-      Alert.alert('Succès', 'Utilisateur débloqué.');
+      localizedAlert('Succès', 'Utilisateur débloqué.');
     } catch (error) {
       console.error('Erreur blocage:', error);
-      Alert.alert('Erreur', 'Impossible de débloquer cet utilisateur.');
+      localizedAlert('Erreur', 'Impossible de débloquer cet utilisateur.');
     }
   };
 
@@ -80,7 +92,7 @@ export default function BlockedUsersScreen({ navigation }) {
         <View style={styles.list}>
           {blockedUsers.map((user) => (
             <View key={user.id} style={styles.userRow}>
-              <Image source={{ uri: getAvatarUri(user.photoURL, user.displayName) }} style={styles.avatar} />
+              <Image source={{ uri: getAvatarUri(user.photoURL, user.displayName) }} style={styles.avatar} accessibilityLabel={tFormat('Photo de profil de {name}', { name: user.displayName || tText('cet utilisateur') })} />
               <View style={styles.userInfo}>
                 <Text style={styles.displayName}>{user.displayName || 'Utilisateur'}</Text>
                 <Text style={styles.username}>{user.username || '@user'}</Text>

@@ -11,6 +11,8 @@ create table if not exists public.profiles (
   is_verified boolean not null default false,
   algorithm_preferences jsonb not null default '{"boostFriends":true,"showNewPostsFirst":true,"reduceSponsored":false}'::jsonb,
   notification_settings jsonb not null default '{"likes":true,"comments":true,"newFollowers":true,"liveFriends":true}'::jsonb,
+  language text not null default 'fr',
+  last_seen timestamptz,
   created_at timestamptz not null default now()
 );
 
@@ -172,7 +174,7 @@ create table if not exists public.call_sessions (
   room_name text not null,
   initiated_by uuid not null references auth.users(id) on delete cascade,
   call_type text not null check (call_type in ('audio', 'video', 'live')),
-  status text not null default 'started' check (status in ('started', 'ended', 'missed', 'rejected')),
+  status text not null default 'started' check (status in ('started', 'ringing', 'accepted', 'connected', 'ended', 'missed', 'rejected')),
   started_at timestamptz not null default now(),
   ended_at timestamptz
 );
@@ -244,13 +246,31 @@ revoke execute on function public.is_conversation_admin(uuid, uuid) from public,
 grant execute on function public.is_conversation_member(uuid, uuid) to authenticated, service_role;
 grant execute on function public.is_conversation_admin(uuid, uuid) to authenticated, service_role;
 
+create or replace function public.can_view_profile(p_profile_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.profiles p
+    where p.id = p_profile_id
+      and (p.id = (select auth.uid()) or p.is_public)
+  );
+$$;
+
+revoke all on function public.can_view_profile(uuid) from public, anon;
+grant execute on function public.can_view_profile(uuid) to authenticated, service_role;
+
 drop policy if exists "profiles read authenticated" on public.profiles;
-create policy "profiles read authenticated" on public.profiles for select to authenticated using (true);
+create policy "profiles read visible" on public.profiles for select to authenticated using (public.can_view_profile(id));
 drop policy if exists "profiles own write" on public.profiles;
 create policy "profiles own write" on public.profiles for all to authenticated using (id = auth.uid()) with check (id = auth.uid());
 
 drop policy if exists "posts read authenticated" on public.posts;
-create policy "posts read authenticated" on public.posts for select to authenticated using (true);
+create policy "posts read visible" on public.posts for select to authenticated using (public.can_view_profile(author_id));
 drop policy if exists "posts own insert" on public.posts;
 create policy "posts own insert" on public.posts for insert to authenticated with check (author_id = auth.uid());
 drop policy if exists "posts own update" on public.posts;
@@ -259,7 +279,7 @@ drop policy if exists "posts own delete" on public.posts;
 create policy "posts own delete" on public.posts for delete to authenticated using (author_id = auth.uid());
 
 drop policy if exists "stories read authenticated" on public.stories;
-create policy "stories read authenticated" on public.stories for select to authenticated using (true);
+create policy "stories read visible" on public.stories for select to authenticated using (public.can_view_profile(author_id));
 drop policy if exists "stories own insert" on public.stories;
 create policy "stories own insert" on public.stories for insert to authenticated with check (author_id = auth.uid());
 drop policy if exists "stories own update" on public.stories;
@@ -268,7 +288,9 @@ drop policy if exists "stories own delete" on public.stories;
 create policy "stories own delete" on public.stories for delete to authenticated using (author_id = auth.uid());
 
 drop policy if exists "comments read authenticated" on public.comments;
-create policy "comments read authenticated" on public.comments for select to authenticated using (true);
+create policy "comments read visible" on public.comments for select to authenticated using (
+  exists (select 1 from public.posts p where p.id = post_id)
+);
 drop policy if exists "comments own insert" on public.comments;
 create policy "comments own insert" on public.comments for insert to authenticated with check (author_id = auth.uid());
 drop policy if exists "comments own update" on public.comments;
@@ -277,14 +299,20 @@ drop policy if exists "comments own delete" on public.comments;
 create policy "comments own delete" on public.comments for delete to authenticated using (author_id = auth.uid());
 
 drop policy if exists "post likes read authenticated" on public.post_likes;
-create policy "post likes read authenticated" on public.post_likes for select to authenticated using (true);
+create policy "post likes read visible" on public.post_likes for select to authenticated using (
+  exists (select 1 from public.posts p where p.id = post_id)
+);
 drop policy if exists "post likes own insert" on public.post_likes;
 create policy "post likes own insert" on public.post_likes for insert to authenticated with check (user_id = auth.uid());
 drop policy if exists "post likes own delete" on public.post_likes;
 create policy "post likes own delete" on public.post_likes for delete to authenticated using (user_id = auth.uid());
 
 drop policy if exists "follows read authenticated" on public.follows;
-create policy "follows read authenticated" on public.follows for select to authenticated using (true);
+create policy "follows read visible" on public.follows for select to authenticated using (
+  follower_id = (select auth.uid())
+  or following_id = (select auth.uid())
+  or (public.can_view_profile(follower_id) and public.can_view_profile(following_id))
+);
 drop policy if exists "follows own insert" on public.follows;
 create policy "follows own insert" on public.follows for insert to authenticated with check (follower_id = auth.uid());
 drop policy if exists "follows own delete" on public.follows;
@@ -301,7 +329,9 @@ drop policy if exists "story views own update" on public.story_views;
 create policy "story views own update" on public.story_views for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 
 drop policy if exists "story comments read authenticated" on public.story_comments;
-create policy "story comments read authenticated" on public.story_comments for select to authenticated using (true);
+create policy "story comments read visible" on public.story_comments for select to authenticated using (
+  exists (select 1 from public.stories s where s.id = story_id)
+);
 drop policy if exists "story comments own insert" on public.story_comments;
 create policy "story comments own insert" on public.story_comments for insert to authenticated with check (author_id = auth.uid());
 drop policy if exists "story comments own update" on public.story_comments;
@@ -310,7 +340,9 @@ drop policy if exists "story comments own delete" on public.story_comments;
 create policy "story comments own delete" on public.story_comments for delete to authenticated using (author_id = auth.uid());
 
 drop policy if exists "story reactions read authenticated" on public.story_reactions;
-create policy "story reactions read authenticated" on public.story_reactions for select to authenticated using (true);
+create policy "story reactions read visible" on public.story_reactions for select to authenticated using (
+  exists (select 1 from public.stories s where s.id = story_id)
+);
 drop policy if exists "story reactions own insert" on public.story_reactions;
 create policy "story reactions own insert" on public.story_reactions for insert to authenticated with check (user_id = auth.uid());
 drop policy if exists "story reactions own delete" on public.story_reactions;
@@ -323,7 +355,9 @@ create policy "hashtags read authenticated" on public.hashtags for select to aut
 drop policy if exists "hashtags authenticated insert" on public.hashtags;
 create policy "hashtags authenticated insert" on public.hashtags for insert to authenticated with check (true);
 drop policy if exists "post hashtags read authenticated" on public.post_hashtags;
-create policy "post hashtags read authenticated" on public.post_hashtags for select to authenticated using (true);
+create policy "post hashtags read visible" on public.post_hashtags for select to authenticated using (
+  exists (select 1 from public.posts p where p.id = post_id)
+);
 drop policy if exists "post hashtags post owner write" on public.post_hashtags;
 create policy "post hashtags post owner write" on public.post_hashtags for all to authenticated using (exists (select 1 from public.posts p where p.id = post_id and p.author_id = auth.uid())) with check (exists (select 1 from public.posts p where p.id = post_id and p.author_id = auth.uid()));
 
@@ -360,6 +394,10 @@ drop policy if exists "call sessions own write" on public.call_sessions;
 create policy "call sessions own write" on public.call_sessions for all to authenticated using (initiated_by = auth.uid()) with check (initiated_by = auth.uid());
 drop policy if exists "call sessions participant update" on public.call_sessions;
 create policy "call sessions participant update" on public.call_sessions for update to authenticated using (public.is_conversation_member(conversation_id)) with check (public.is_conversation_member(conversation_id));
+drop policy if exists "call sessions public live access" on public.call_sessions;
+create policy "call sessions public live access" on public.call_sessions for select to authenticated using (
+  call_type = 'live' and status = 'started' and public.can_view_profile(initiated_by)
+);
 
 drop policy if exists "support messages own insert" on public.support_messages;
 create policy "support messages own insert" on public.support_messages for insert to authenticated with check (user_id = auth.uid());

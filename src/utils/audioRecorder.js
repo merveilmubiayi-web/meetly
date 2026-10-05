@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
-import { Audio, InterruptionModeAndroid, InterruptionModeIOS, RecordingOptionsPresets } from 'expo-audio';
+import AudioModule from 'expo-audio/build/AudioModule';
+import { requestRecordingPermissionsAsync, setAudioModeAsync, RecordingPresets } from 'expo-audio';
 
 class UniversalAudioRecorder {
   constructor() {
@@ -37,25 +38,27 @@ class UniversalAudioRecorder {
     }
 
     // ─── NATIVE PLATFORM (iOS / Android) ───
-    const { status } = await Audio.requestPermissionsAsync();
-    if (status !== 'granted') {
+    const { granted } = await requestRecordingPermissionsAsync();
+    if (!granted) {
       throw new Error('L’accès au microphone est requis.');
     }
 
-    await Audio.setAudioModeAsync({
-      allowsRecordingIOS: true,
-      playsInSilentModeIOS: true,
-      interruptionModeIOS: InterruptionModeIOS.DoNotMix,
-      shouldDuckAndroid: true,
-      interruptionModeAndroid: InterruptionModeAndroid.DoNotMix,
-      playsInSilentModeAndroid: true,
-      staysActiveInBackground: false,
+    await setAudioModeAsync({
+      allowsRecording: true,
+      playsInSilentMode: true,
+      interruptionMode: 'doNotMix',
     });
 
-    const recordingInstance = new Audio.Recording();
-    await recordingInstance.prepareToRecordAsync(RecordingOptionsPresets.HIGH_QUALITY);
-    await recordingInstance.startAsync();
-    this.recording = recordingInstance;
+    const recording = new AudioModule.AudioRecorder(RecordingPresets.HIGH_QUALITY);
+    try {
+      await recording.prepareToRecordAsync();
+      recording.record();
+      this.recording = recording;
+    } catch (error) {
+      recording.release();
+      await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});
+      throw error;
+    }
     return true;
   }
 
@@ -85,21 +88,15 @@ class UniversalAudioRecorder {
 
     // ─── NATIVE PLATFORM (iOS / Android) ───
     if (!this.recording) return { uri: null, duration: 0 };
-    await this.recording.stopAndUnloadAsync();
-    const uri = this.recording.getURI();
-    this.recording = null;
-
-    // Reset audio mode for playback
-    await Audio.setAudioModeAsync({
-      allowsRecordingIOS: false,
-      playsInSilentModeIOS: true,
-      interruptionModeIOS: InterruptionModeIOS.DoNotMix,
-      shouldDuckAndroid: true,
-      interruptionModeAndroid: InterruptionModeAndroid.DoNotMix,
-      playsInSilentModeAndroid: true,
-    }).catch(() => {});
-
-    return { uri, duration };
+    const recording = this.recording;
+    try {
+      await recording.stop();
+      return { uri: recording.uri, duration };
+    } finally {
+      recording.release();
+      this.recording = null;
+      await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});
+    }
   }
 
   async cancel() {
@@ -119,10 +116,15 @@ class UniversalAudioRecorder {
     }
 
     if (this.recording) {
+      const recording = this.recording;
       try {
-        await this.recording.stopAndUnloadAsync();
-      } catch {}
-      this.recording = null;
+        await recording.stop();
+      } catch {
+      } finally {
+        recording.release();
+        this.recording = null;
+        await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});
+      }
     }
   }
 }

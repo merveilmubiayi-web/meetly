@@ -1,19 +1,23 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Animated, Easing, Image, SafeAreaView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { Audio } from 'expo-audio';
+import { Animated, Easing, Image, SafeAreaView, StatusBar, StyleSheet, View } from 'react-native';
+import { useI18n } from '../i18n/I18nContext';
+import { useI18nAlert } from '../i18n/useI18nAlert';
+import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
+import { requestRecordingPermissionsAsync, setAudioModeAsync } from 'expo-audio';
 import { Room, RoomEvent } from 'livekit-client';
 import { BackIcon, PhoneIcon, VideoIcon, MicIcon } from '../components/icons';
 import { requestLiveKitToken } from '../config/api';
 import { livekitConfig } from '../config/livekit';
 import { supabase } from '../lib/supabase';
-import { presenceManager } from '../utils/presenceManager';
+import { usePresence } from '../utils/presenceManager';
 
 const CALL_STATUS = { IDLE: 'idle', RINGING: 'ringing', CONNECTING: 'connecting', CONNECTED: 'connected', ENDED: 'ended' };
 const formatTimer = (seconds) => `${Math.floor(seconds / 60) < 10 ? '0' : ''}${Math.floor(seconds / 60)}:${seconds % 60 < 10 ? '0' : ''}${seconds % 60}`;
 
 function RingingRing({ size, color, delay = 0 }) {
-  const scale = useRef(new Animated.Value(1)).current;
-  const opacity = useRef(new Animated.Value(0.7)).current;
+  const [scale] = useState(() => new Animated.Value(1));
+  const [opacity] = useState(() => new Animated.Value(0.7));
+
   useEffect(() => {
     const animation = Animated.loop(Animated.sequence([
       Animated.delay(delay),
@@ -29,25 +33,35 @@ function RingingRing({ size, color, delay = 0 }) {
     animation.start();
     return () => animation.stop();
   }, [delay, opacity, scale]);
+
   return <Animated.View style={{ position: 'absolute', width: size, height: size, borderRadius: size / 2, borderWidth: 2, borderColor: color, transform: [{ scale }], opacity }} />;
 }
 
+const createRoomName = () => `meetly-${Math.floor(Math.random() * 9000 + 1000)}`;
+
 export default function LiveCallScreen({ navigation, route }) {
-  const { room: roomParam = '', conversationId = null, mode = 'audio', token: providedToken = null, callSessionId: initialSessionId = null, autoJoin = false, recipientId = null, recipientName = null, recipientAvatar = null } = route?.params || {};
-  const [roomName] = useState(roomParam || `meetly-${Math.floor(Math.random() * 9000 + 1000)}`);
+  const localizedAlert = useI18nAlert();
+  const { tFormat } = useI18n();
+  const { room: roomParam = '', conversationId = null, mode = 'audio', token: providedToken = null, callSessionId: initialSessionId = null, autoJoin = false, recipientId = null, recipientName = null, recipientAvatar = null, isLiveStream = false } = route?.params || {};
+  const [roomName] = useState(roomParam || createRoomName());
   const [joined, setJoined] = useState(false);
   const [callStatus, setCallStatus] = useState(autoJoin ? CALL_STATUS.CONNECTING : CALL_STATUS.RINGING);
   const [isMuted, setIsMuted] = useState(false);
   const [isSpeaker, setIsSpeaker] = useState(false);
   const [isCameraEnabled, setIsCameraEnabled] = useState(mode === 'video');
   const [connecting, setConnecting] = useState(false);
+  const [reconnecting, setReconnecting] = useState(false);
+  const [retryAvailable, setRetryAvailable] = useState(false);
+  const [sessionChannelRetry, setSessionChannelRetry] = useState(0);
   const [callDuration, setCallDuration] = useState(0);
-  const [recipientOnline, setRecipientOnline] = useState(false);
   const [recipient, setRecipient] = useState({ name: recipientName || 'Correspondant', avatar: recipientAvatar || null });
+  const { isOnline: recipientOnline } = usePresence(recipientId);
   const roomRef = useRef(null);
   const callSessionIdRef = useRef(initialSessionId);
   const callTimerRef = useRef(null);
   const disconnectedHandlerRef = useRef(null);
+  const reconnectingHandlerRef = useRef(null);
+  const reconnectedHandlerRef = useRef(null);
 
   const updateCallSession = useCallback(async (status, extra = {}) => {
     const sessionId = callSessionIdRef.current;
@@ -64,27 +78,37 @@ export default function LiveCallScreen({ navigation, route }) {
 
   useEffect(() => {
     if (!recipientId) return undefined;
+    let active = true;
     supabase.from('profiles').select('name, avatar_url').eq('id', recipientId).maybeSingle().then(({ data }) => {
-      if (data) setRecipient({ name: data.name || 'Correspondant', avatar: data.avatar_url || null });
+      if (active && data) setRecipient({ name: data.name || 'Correspondant', avatar: data.avatar_url || null });
     }).catch(() => {});
-    setRecipientOnline(presenceManager.isOnline(recipientId));
-    return presenceManager.subscribe((map) => setRecipientOnline(map.get(recipientId)?.online === true));
+    return () => { active = false; };
   }, [recipientId]);
 
   const ensureMicrophone = async () => {
     try {
-      const { status } = await Audio.requestPermissionsAsync();
-      if (status === 'granted' && Audio.setAudioModeAsync) await Audio.setAudioModeAsync({ allowsRecordingIOS: true, playsInSilentModeIOS: true });
-      return status === 'granted';
-    } catch (error) { console.warn('Microphone permission error', error); return true; }
+      const { granted } = await requestRecordingPermissionsAsync();
+      if (!granted) return false;
+      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+      return granted;
+    } catch {
+      console.warn('Microphone permission error');
+      return false;
+    }
   };
 
   const handleJoin = useCallback(async () => {
     if (!roomName.trim() || connecting) return;
     setCallStatus(CALL_STATUS.CONNECTING);
     setConnecting(true);
-    await ensureMicrophone();
+    setReconnecting(false);
+    setRetryAvailable(false);
     try {
+      if (!(await ensureMicrophone())) {
+        localizedAlert('Microphone requis', 'Autorisez l’accès au microphone pour démarrer un appel.');
+        setCallStatus(CALL_STATUS.RINGING);
+        return;
+      }
       if (!callSessionIdRef.current && conversationId) {
         const { data: session } = await supabase.from('call_sessions').insert({ conversation_id: conversationId, room_name: roomName, call_type: mode === 'video' ? 'video' : 'audio', status: 'ringing' }).select('id').maybeSingle();
         if (session?.id) callSessionIdRef.current = session.id;
@@ -97,49 +121,85 @@ export default function LiveCallScreen({ navigation, route }) {
       roomRef.current = room;
       await room.localParticipant.setMicrophoneEnabled(true).catch(() => {});
       if (mode === 'video') await room.localParticipant.setCameraEnabled(isCameraEnabled).catch(() => {});
-      const onDisconnected = () => { setJoined(false); setCallStatus(CALL_STATUS.ENDED); closeCallSession(); };
+      const onDisconnected = () => {
+        setJoined(false);
+        setReconnecting(false);
+        setCallStatus(CALL_STATUS.ENDED);
+        setRetryAvailable(true);
+        closeCallSession();
+      };
       disconnectedHandlerRef.current = onDisconnected;
       room.once(RoomEvent.Disconnected, onDisconnected);
+
+      // Coupures réseau temporaires : LiveKit tente de reconnecter en interne avant
+      // d'émettre un Disconnected définitif. On se contente d'informer l'utilisateur
+      // sans raccrocher, pour ne pas couper un appel qui va se rétablir tout seul.
+      const onReconnecting = () => setReconnecting(true);
+      const onReconnected = () => setReconnecting(false);
+      reconnectingHandlerRef.current = onReconnecting;
+      reconnectedHandlerRef.current = onReconnected;
+      room.on(RoomEvent.Reconnecting, onReconnecting);
+      room.on(RoomEvent.Reconnected, onReconnected);
+
       setJoined(true);
       setCallStatus(CALL_STATUS.CONNECTED);
-      await updateCallSession('connected', { connected_at: new Date().toISOString() });
+      if (!isLiveStream) await updateCallSession('connected', { connected_at: new Date().toISOString() });
       if (callTimerRef.current) clearInterval(callTimerRef.current);
       callTimerRef.current = setInterval(() => setCallDuration((value) => value + 1), 1000);
-    } catch (error) {
-      Alert.alert('Appel indisponible', 'La connexion a echoue. Vous pouvez reessayer.');
+    } catch (joinError) {
+      console.warn('Appel indisponible :', joinError);
+      localizedAlert('Appel indisponible', 'La connexion a echoue. Vous pouvez reessayer.');
       setCallStatus(CALL_STATUS.RINGING);
     } finally { setConnecting(false); }
-  }, [closeCallSession, connecting, conversationId, isCameraEnabled, mode, providedToken, roomName, updateCallSession]);
+  }, [closeCallSession, connecting, conversationId, isCameraEnabled, isLiveStream, localizedAlert, mode, providedToken, roomName, updateCallSession]);
 
   const handleHangup = useCallback(async (goBack = true) => {
     if (callTimerRef.current) clearInterval(callTimerRef.current);
     const room = roomRef.current;
     if (room) {
       if (disconnectedHandlerRef.current) room.off(RoomEvent.Disconnected, disconnectedHandlerRef.current);
+      if (reconnectingHandlerRef.current) room.off(RoomEvent.Reconnecting, reconnectingHandlerRef.current);
+      if (reconnectedHandlerRef.current) room.off(RoomEvent.Reconnected, reconnectedHandlerRef.current);
       room.disconnect().catch(() => {});
       roomRef.current = null;
     }
     await closeCallSession();
     setJoined(false);
+    setReconnecting(false);
+    setRetryAvailable(false);
     setCallStatus(CALL_STATUS.ENDED);
     setIsMuted(false);
     if (goBack) navigation.goBack();
   }, [closeCallSession, navigation]);
 
   useEffect(() => {
-    if (autoJoin) handleJoin();
-    else if (initialSessionId) updateCallSession('ringing');
+    const timeout = setTimeout(() => {
+      if (autoJoin) {
+        handleJoin();
+      } else if (initialSessionId) {
+        updateCallSession('ringing');
+      }
+    }, 0);
+    return () => clearTimeout(timeout);
   }, [autoJoin, handleJoin, initialSessionId, updateCallSession]);
 
   useEffect(() => {
     const sessionId = callSessionIdRef.current;
     if (!sessionId) return undefined;
+    let cancelled = false;
     const channel = supabase.channel(`call-session-${sessionId}`).on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'call_sessions', filter: `id=eq.${sessionId}` }, ({ new: nextSession }) => {
       if (nextSession?.status === 'accepted' && callStatus === CALL_STATUS.RINGING) handleJoin();
       if (nextSession?.status === 'rejected' || nextSession?.status === 'ended') handleHangup(false);
-    }).subscribe();
-    return () => { supabase.removeChannel(channel).catch(() => {}); };
-  }, [callStatus, handleHangup, handleJoin]);
+    }).subscribe((status) => {
+      // Le canal Supabase peut se couper pendant un appel en sonnerie (perte réseau
+      // côté correspondant) ; on le recrée après un court délai plutôt que de laisser
+      // l'appel bloqué sans jamais recevoir la mise à jour "accepted"/"rejected".
+      if (!cancelled && (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT')) {
+        setTimeout(() => { if (!cancelled) setSessionChannelRetry((value) => value + 1); }, 1500);
+      }
+    });
+    return () => { cancelled = true; supabase.removeChannel(channel).catch(() => {}); };
+  }, [callStatus, handleHangup, handleJoin, sessionChannelRetry]);
 
   useEffect(() => () => {
     if (callTimerRef.current) clearInterval(callTimerRef.current);
@@ -173,12 +233,25 @@ export default function LiveCallScreen({ navigation, route }) {
     </View>
   );
 
+  const retryControls = (
+    <View style={styles.inCallControls}>
+      <TouchableOpacity style={[styles.controlBtn, styles.retryBtn]} onPress={() => handleJoin()} accessibilityLabel="Réessayer l'appel">
+        <PhoneIcon size={24} color="#ffffff" />
+        <Text style={styles.controlLabel}>Réessayer</Text>
+      </TouchableOpacity>
+      <TouchableOpacity style={[styles.controlBtn, styles.hangupBtn]} onPress={() => handleHangup()} accessibilityLabel="Quitter l'appel">
+        <BackIcon size={20} color="#ffffff" />
+        <Text style={styles.controlLabel}>Quitter</Text>
+      </TouchableOpacity>
+    </View>
+  );
+
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor="#0a0a0c" />
       <View style={styles.header}>
         <TouchableOpacity onPress={() => handleHangup()} style={styles.backButton}><BackIcon size={20} color="#ffffff" /></TouchableOpacity>
-        <Text style={styles.headerTitle}>{mode === 'video' ? 'Appel video' : 'Appel vocal'}</Text>
+        <Text style={styles.headerTitle}>{mode === 'video' ? 'Appel vidéo' : 'Appel vocal'}</Text>
         <View style={{ width: 24 }} />
       </View>
       <View style={styles.centerCard}>
@@ -188,11 +261,11 @@ export default function LiveCallScreen({ navigation, route }) {
         </View>
         <View style={styles.nameRow}><Text style={styles.recipientName}>{recipient.name}</Text><View style={[styles.onlineDot, recipientOnline && styles.onlineDotActive]} /></View>
         <Text style={styles.roomName}>{roomName}</Text>
-        <Text style={styles.callStatus}>{joined ? `En communication (${formatTimer(callDuration)})` : isRinging ? (recipientOnline ? 'Ca sonne...' : 'En attente...') : connecting ? 'Connexion en cours...' : 'Pret a appeler'}</Text>
-        {!joined ? waitingControls : (
+        <Text style={styles.callStatus}>{reconnecting ? 'Reconnexion...' : joined ? tFormat('En communication ({time})', { time: formatTimer(callDuration) }) : isRinging ? (recipientOnline ? 'Ça sonne...' : 'En attente...') : connecting ? 'Connexion en cours...' : (callStatus === CALL_STATUS.ENDED && retryAvailable) ? 'Connexion perdue' : 'Prêt à appeler'}</Text>
+        {!joined ? ((callStatus === CALL_STATUS.ENDED && retryAvailable) ? retryControls : waitingControls) : (
           <View style={styles.inCallControls}>
             <TouchableOpacity style={[styles.controlBtn, isMuted && styles.controlBtnActive]} onPress={toggleMute}><MicIcon size={24} color={isMuted ? '#ff3b30' : '#ffffff'} /><Text style={styles.controlLabel}>{isMuted ? 'Muet' : 'Micro'}</Text></TouchableOpacity>
-            {mode === 'video' && <TouchableOpacity style={[styles.controlBtn, !isCameraEnabled && styles.controlBtnActive]} onPress={toggleCamera}><VideoIcon size={24} color={isCameraEnabled ? '#ffffff' : '#ff3b30'} /><Text style={styles.controlLabel}>{isCameraEnabled ? 'Camera' : 'Video off'}</Text></TouchableOpacity>}
+            {mode === 'video' && <TouchableOpacity style={[styles.controlBtn, !isCameraEnabled && styles.controlBtnActive]} onPress={toggleCamera}><VideoIcon size={24} color={isCameraEnabled ? '#ffffff' : '#ff3b30'} /><Text style={styles.controlLabel}>{isCameraEnabled ? 'Caméra' : 'Vidéo désactivée'}</Text></TouchableOpacity>}
             <TouchableOpacity style={[styles.controlBtn, isSpeaker && styles.controlBtnActive]} onPress={toggleSpeaker}><Text style={styles.speakerIcon}>HP</Text><Text style={styles.controlLabel}>Haut-parleur</Text></TouchableOpacity>
             <TouchableOpacity style={[styles.controlBtn, styles.hangupBtn]} onPress={() => handleHangup()}><PhoneIcon size={24} color="#ffffff" /><Text style={styles.controlLabel}>Raccrocher</Text></TouchableOpacity>
           </View>
@@ -221,6 +294,7 @@ const styles = StyleSheet.create({
   controlBtn: { width: 64, height: 64, borderRadius: 32, backgroundColor: '#141418', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', justifyContent: 'center', alignItems: 'center' },
   controlBtnActive: { backgroundColor: 'rgba(255, 59, 48, 0.2)', borderColor: '#ff3b30' },
   hangupBtn: { backgroundColor: '#dc2626', borderColor: '#dc2626' },
+  retryBtn: { backgroundColor: '#34d399', borderColor: '#34d399' },
   speakerIcon: { color: '#ffffff', fontSize: 14, fontWeight: '800' },
   controlLabel: { color: '#8a8a9a', fontSize: 10, position: 'absolute', bottom: -20, textAlign: 'center' },
   hint: { color: '#6a6a7a', marginTop: 50, fontSize: 12, textAlign: 'center' },

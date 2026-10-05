@@ -18,6 +18,7 @@ import FriendsScreen from '../screens/FriendsScreen';
 import HelpScreen from '../screens/HelpScreen';
 import HomeScreen from '../screens/HomeScreen';
 import GroupChatScreen from '../screens/GroupChatScreen';
+import GroupInfoScreen from '../screens/GroupInfoScreen';
 import LiveCallScreen from '../screens/LiveCallScreen';
 import LiveStreamScreen from '../screens/LiveStreamScreen';
 import LiveViewerScreen from '../screens/LiveViewerScreen';
@@ -25,6 +26,7 @@ import LoginScreen from '../screens/LoginScreen';
 import NotificationScreen from '../screens/NotificationScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 import ProfileVisibilityScreen from '../screens/ProfileVisibilityScreen';
+import PrivacyPolicyScreen from '../screens/PrivacyPolicyScreen';
 import RecentAccountsScreen from '../screens/RecentAccountsScreen';
 import RegisterScreen from '../screens/RegisterScreen';
 import SavedPostsScreen from '../screens/SavedPostsScreen';
@@ -74,13 +76,14 @@ export default function AppNavigator() {
               <Stack.Screen name="ChatListScreen" component={ChatListScreen} />
               <Stack.Screen name="ChatRoom" component={ChatScreen} />
               <Stack.Screen name="GroupChatScreen" component={GroupChatScreen} />
+              <Stack.Screen name="GroupInfoScreen" component={GroupInfoScreen} />
               <Stack.Screen name="CreateGroupScreen" component={CreateGroupScreen} />
               <Stack.Screen name="CallScreen" component={CallScreen} />
               <Stack.Screen name="StudioPostScreen" component={StudioPostScreen} />
               <Stack.Screen name="LiveCallScreen" component={LiveCallScreen} />
               <Stack.Screen name="LiveStreamScreen" component={LiveStreamScreen} />
               <Stack.Screen name="LiveViewerScreen" component={LiveViewerScreen} />
-              <Stack.Screen name="TikTokScreen" component={TikTokScreen} />
+              <Stack.Screen name="TikTokScreen" component={TikTokScreen} options={{ gestureEnabled: false }} />
               <Stack.Screen name="StoryViewer" component={StoryViewer} />
               <Stack.Screen name="NotificationScreen" component={NotificationScreen} />
               <Stack.Screen name="HelpScreen" component={HelpScreen} />
@@ -88,6 +91,7 @@ export default function AppNavigator() {
               <Stack.Screen name="SearchResults" component={SearchResultsScreen} />
               <Stack.Screen name="BlockedUsers" component={BlockedUsersScreen} />
               <Stack.Screen name="ProfileVisibility" component={ProfileVisibilityScreen} />
+              <Stack.Screen name="PrivacyPolicy" component={PrivacyPolicyScreen} />
               <Stack.Screen name="Certifications" component={CertificationsScreen} />
             </Stack.Navigator>
           ) : (

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { Audio } from 'expo-audio';
+import { StyleSheet, View } from 'react-native';
+import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from "./I18nText";
+import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { PlayIcon, PauseIcon, MicIcon } from './icons';
 
 // Generate consistent fake or metering-based waveform bars for each audio
@@ -36,111 +37,73 @@ export default function VoiceNotePlayer({
   onPlayStart,
   onPlayStop,
 }) {
-  const [sound, setSound] = useState(null);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [positionMillis, setPositionMillis] = useState(0);
-  const [duration, setDuration] = useState(durationMillis || 0);
+  const player = useAudioPlayer(null, { updateInterval: 200 });
+  const status = useAudioPlayerStatus(player);
   const [playbackSpeed, setPlaybackSpeed] = useState(1.0);
   const [bars] = useState(() => generateBars(uri || messageId || 'voice'));
-  const soundRef = useRef(null);
+  const hasLoadedRef = useRef(false);
+  const didFinishRef = useRef(false);
 
+  const isPlaying = status.playing;
+  const positionMillis = (status.currentTime || 0) * 1000;
+  const duration = (status.duration || (durationMillis ? durationMillis / 1000 : 0)) * 1000;
   const isCurrentActive = currentPlayingId === messageId && isPlaying;
 
   useEffect(() => {
-    // When another message starts playing, pause this one
-    if (currentPlayingId !== messageId && soundRef.current && isPlaying) {
-      soundRef.current.pauseAsync().catch(() => {});
-      setIsPlaying(false);
+    if (currentPlayingId !== messageId && isPlaying) {
+      player.pause();
     }
-  }, [currentPlayingId, messageId, isPlaying]);
+  }, [currentPlayingId, messageId, isPlaying, player]);
 
   useEffect(() => {
-    return () => {
-      if (soundRef.current) {
-        soundRef.current.unloadAsync().catch(() => {});
-      }
-    };
-  }, []);
-
-  const onPlaybackStatusUpdate = (status) => {
-    if (!status.isLoaded) {
-      if (status.error) {
-        console.warn(`Audio playback error: ${status.error}`);
-      }
-      return;
-    }
-
-    setPositionMillis(status.positionMillis || 0);
-    if (status.durationMillis && !duration) {
-      setDuration(status.durationMillis);
-    }
-    setIsPlaying(status.isPlaying);
-
-    if (status.didJustFinish) {
-      setIsPlaying(false);
-      setPositionMillis(0);
-      if (soundRef.current) {
-        soundRef.current.setPositionAsync(0).catch(() => {});
-      }
+    if (status.didJustFinish && !didFinishRef.current) {
+      didFinishRef.current = true;
+      player.seekTo(0).catch(() => {});
       if (onPlayStop) onPlayStop(messageId);
+    } else if (!status.didJustFinish) {
+      didFinishRef.current = false;
     }
-  };
+  }, [status.didJustFinish, messageId, onPlayStop, player]);
 
   const togglePlay = async () => {
     if (!uri) return;
 
     try {
-      if (soundRef.current) {
-        if (isPlaying) {
-          await soundRef.current.pauseAsync();
-          setIsPlaying(false);
-          if (onPlayStop) onPlayStop(messageId);
-        } else {
-          if (onPlayStart) onPlayStart(messageId);
-          await soundRef.current.playAsync();
-          setIsPlaying(true);
-        }
+      if (isPlaying) {
+        player.pause();
+        if (onPlayStop) onPlayStop(messageId);
         return;
       }
 
-      // Load sound instance
       if (onPlayStart) onPlayStart(messageId);
-      const { sound: newSound, status } = await Audio.Sound.createAsync(
-        { uri },
-        { shouldPlay: true, rate: playbackSpeed, shouldCorrectPitch: true },
-        onPlaybackStatusUpdate
-      );
-
-      soundRef.current = newSound;
-      setSound(newSound);
-      setIsPlaying(true);
-      if (status.durationMillis) {
-        setDuration(status.durationMillis);
+      if (!hasLoadedRef.current) {
+        player.replace(uri);
+        hasLoadedRef.current = true;
+        if (playbackSpeed !== 1.0) {
+          player.setPlaybackRate(playbackSpeed, 'high');
+        }
       }
+      player.play();
     } catch (err) {
       console.error('Error playing voice note:', err);
-      setIsPlaying(false);
     }
   };
 
-  const toggleSpeed = async () => {
+  const toggleSpeed = () => {
     const nextSpeed = playbackSpeed === 1.0 ? 1.5 : playbackSpeed === 1.5 ? 2.0 : 1.0;
     setPlaybackSpeed(nextSpeed);
-    if (soundRef.current) {
-      try {
-        await soundRef.current.setRateAsync(nextSpeed, true);
-      } catch (e) {
-        console.warn('Could not set rate', e);
-      }
+    try {
+      player.setPlaybackRate(nextSpeed, 'high');
+    } catch (e) {
+      console.warn('Could not set rate', e);
     }
   };
 
   const handleSeek = async (barIndex) => {
-    if (!duration || !soundRef.current) return;
-    const seekPosition = (barIndex / bars.length) * duration;
+    if (!duration || !hasLoadedRef.current) return;
+    const seekPosition = (barIndex / bars.length) * (duration / 1000);
     try {
-      await soundRef.current.setPositionAsync(seekPosition);
-      setPositionMillis(seekPosition);
+      await player.seekTo(seekPosition);
     } catch (e) {
       console.warn('Seek error:', e);
     }
