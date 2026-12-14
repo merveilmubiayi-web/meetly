@@ -1,11 +1,20 @@
 import 'reflect-metadata';
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { json, raw } from 'express';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule, { bufferLogs: true });
+  const app = await NestFactory.create(AppModule, {
+    bufferLogs: true,
+    bodyParser: false,
+  });
+
+  // LiveKit signs the exact request bytes. Parse its webhook MIME as a Buffer
+  // before the normal JSON parser can transform the payload.
+  app.use(raw({ type: 'application/webhook+json', limit: '1mb' }));
+  app.use(json({ limit: '1mb' }));
 
   app.use(helmet());
   app.enableShutdownHooks();
