@@ -92,7 +92,7 @@ export class PostsService {
         createdAt: true,
         author: { select: authorFields },
         media: { select: { id: true, url: true, mediaType: true, position: true } },
-        _count: { select: { comments: true, reactions: true } },
+        _count: { select: { comments: { where: { deletedAt: null } }, reactions: true } },
       },
     });
   }
@@ -173,7 +173,14 @@ export class PostsService {
       if (!exists) throw new BadRequestException('Invalid comment cursor');
     }
     const rows = await this.database.comment.findMany({
-      where: { postId, deletedAt: null },
+      where: {
+        postId,
+        deletedAt: null,
+        author: {
+          blocksInitiated: { none: { blockedId: viewerId } },
+          blocksReceived: { none: { blockerId: viewerId } },
+        },
+      },
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       take: limit + 1,
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
