@@ -4,15 +4,6 @@ on:
   push:
     branches:
       - main
-      - chore/meetly-2.0-sprint-0
-      - feat/meetly-2.0-sprint-1-backend-foundation
-      - feat/meetly-2.0-sprint-2-profiles-social
-      - feat/meetly-2.0-sprint-2-content-feed
-      - feat/meetly-2.0-sprint-2-stories-hashtags
-      - feat/meetly-2.0-sprint-3-messaging
-      - feat/meetly-2.0-sprint-4-calls
-      - feat/meetly-2.0-sprint-4-2-call-events-expiry
-      - feat/meetly-2.0-sprint-4-3-livekit-webhooks
     paths:
       - "backend/**"
       - ".github/workflows/meetly-backend.yml"
@@ -37,19 +28,46 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: backend/package.json
-      - name: Install dependencies
-        run: npm install --no-package-lock
+
+      - name: Resolve and lock backend dependencies
+        run: npm install --package-lock-only --ignore-scripts
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Audit all backend dependencies
+        id: audit
+        shell: bash
+        run: |
+          npm audit --json > npm-audit.json || true
+          node -e "const a=require('./npm-audit.json'); const v=a.metadata?.vulnerabilities||{}; console.log('Dependency audit:', JSON.stringify(v)); console.log('Full report saved as npm-audit.json');"
+
+      - name: Enforce production dependency security
+        run: npm audit --omit=dev --audit-level=high
+
       - name: Generate Prisma client
         run: npm run db:generate
+
       - name: Validate Prisma schema
         run: npm run db:validate
+
       - name: Typecheck
         run: npm run typecheck
+
       - name: Lint
         run: npm run lint
+
       - name: Build
         run: npm run build
-      - name: Tests
-        run: npm test -- --runInBand
+
+      - name: Unit tests
+        run: npm test -- --runInBand --coverage
+
+      - name: Upload dependency audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: meetly-backend-npm-audit
+          path: backend/npm-audit.json
+          if-no-files-found: ignore
+          retention-days: 14
