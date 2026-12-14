@@ -1,0 +1,48 @@
+name: Meetly 2.0 Backend
+
+on:
+  push:
+    branches:
+      - main
+      - chore/meetly-2.0-sprint-0
+      - feat/meetly-2.0-sprint-1-backend-foundation
+    paths:
+      - "backend/**"
+      - ".github/workflows/meetly-backend.yml"
+  pull_request:
+    paths:
+      - "backend/**"
+      - ".github/workflows/meetly-backend.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/meetly_ci?schema=public
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package.json
+      - name: Install dependencies
+        run: npm install --no-package-lock
+      - name: Generate Prisma client
+        run: npm run db:generate
+      - name: Validate Prisma schema
+        run: npm run db:validate
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Lint
+        run: npm run lint
+      - name: Build
+        run: npm run build
+      - name: Tests
+        run: npm test -- --runInBand
