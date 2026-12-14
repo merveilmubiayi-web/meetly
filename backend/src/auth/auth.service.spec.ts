@@ -1,5 +1,4 @@
 import { ConflictException, UnauthorizedException } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { AuthService } from './auth.service';
 
@@ -23,7 +22,6 @@ describe('AuthService', () => {
     service = new AuthService(
       database as never,
       jwt as unknown as JwtService,
-      { get: jest.fn() } as unknown as ConfigService,
     );
   });
 
