@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   UnauthorizedException,
@@ -24,6 +25,9 @@ export class AuthService {
     displayName: string;
     deviceLabel?: string;
   }) {
+    if (Buffer.byteLength(input.password, 'utf8') > 72) {
+      throw new BadRequestException('Password must not exceed 72 UTF-8 bytes');
+    }
     const email = input.email.trim().toLowerCase();
     const passwordHash = await bcrypt.hash(input.password, 12);
     try {
@@ -46,6 +50,9 @@ export class AuthService {
   }
 
   async login(input: { email: string; password: string; deviceLabel?: string }) {
+    if (Buffer.byteLength(input.password, 'utf8') > 72) {
+      throw new UnauthorizedException('Invalid email or password');
+    }
     const user = await this.database.user.findUnique({
       where: { email: input.email.trim().toLowerCase() },
     });
