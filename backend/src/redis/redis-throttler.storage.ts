@@ -11,6 +11,7 @@ interface LocalThrottleRecord {
 
 @Injectable()
 export class RedisThrottlerStorage implements ThrottlerStorage {
+  private static readonly MAX_FALLBACK_ENTRIES = 10_000;
   private readonly fallback = new Map<string, LocalThrottleRecord>();
 
   constructor(private readonly redis: RedisService) {}
@@ -52,6 +53,16 @@ export class RedisThrottlerStorage implements ThrottlerStorage {
     let record = this.fallback.get(key);
 
     if (!record) {
+      // Bound memory if Redis stays unavailable while many unique clients arrive.
+      for (const [entryKey, entry] of this.fallback) {
+        if (entry.expiresAt <= now && entry.blockedUntil <= now) {
+          this.fallback.delete(entryKey);
+        }
+      }
+      if (this.fallback.size >= RedisThrottlerStorage.MAX_FALLBACK_ENTRIES) {
+        const oldestKey = this.fallback.keys().next().value;
+        if (oldestKey) this.fallback.delete(oldestKey);
+      }
       record = { totalHits: 0, expiresAt: now + ttl, blockedUntil: 0 };
       this.fallback.set(key, record);
     }
