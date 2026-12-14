@@ -23,15 +23,24 @@ export class CallsService {
     return row;
   }
 
+  private async assertParticipantsNotBlocked(userId: string, otherUserId: string) {
+    const blocked = await this.db.userBlock.findFirst({
+      where: {
+        OR: [
+          { blockerId: userId, blockedId: otherUserId },
+          { blockerId: otherUserId, blockedId: userId },
+        ],
+      },
+      select: { blockerId: true },
+    });
+    if (blocked) throw new ForbiddenException('Calls are unavailable between these users');
+  }
+
   async create(userId: string, targetUserId: string, type: 'AUDIO' | 'VIDEO') {
     if (userId === targetUserId) throw new BadRequestException('Cannot call yourself');
     const target = await this.db.user.findUnique({ where: { id: targetUserId }, select: { id: true } });
     if (!target) throw new NotFoundException('User not found');
-    const blocked = await this.db.userBlock.findFirst({
-      where: { OR: [{ blockerId: userId, blockedId: targetUserId }, { blockerId: targetUserId, blockedId: userId }] },
-      select: { blockerId: true },
-    });
-    if (blocked) throw new NotFoundException('User not found');
+    await this.assertParticipantsNotBlocked(userId, targetUserId);
 
     const active = await this.db.callParticipant.findFirst({
       where: { userId: { in: [userId, targetUserId] }, call: { status: { in: ['RINGING', 'ACCEPTED'] } } },
@@ -60,6 +69,7 @@ export class CallsService {
       throw new BadRequestException('Call is no longer available');
     }
     if (member.call.startedById === userId) throw new ForbiddenException('Caller cannot accept their own call');
+    await this.assertParticipantsNotBlocked(userId, member.call.startedById);
     const now = new Date();
     return this.db.$transaction(async (tx) => {
       await tx.callParticipant.update({
@@ -102,18 +112,25 @@ export class CallsService {
     if (member.call.status !== 'ACCEPTED' || member.response !== 'ACCEPTED') {
       throw new ForbiddenException('Call has not been accepted');
     }
+    const otherParticipant = await this.db.callParticipant.findFirst({
+      where: { callId, userId: { not: userId } },
+      select: { userId: true },
+    });
+    if (!otherParticipant) throw new NotFoundException('Call participant not found');
+    await this.assertParticipantsNotBlocked(userId, otherParticipant.userId);
+
     const apiKey = this.config.get<string>('LIVEKIT_API_KEY');
     const secret = this.config.get<string>('LIVEKIT_API_SECRET');
-    if (!apiKey || !secret) throw new BadRequestException('LiveKit is not configured');
-    const identity = userId;
+    const serverUrl = this.config.get<string>('LIVEKIT_URL');
+    if (!apiKey || !secret || !serverUrl) throw new BadRequestException('LiveKit is not configured');
     const token = await this.jwt.signAsync({
       iss: apiKey,
-      sub: identity,
+      sub: userId,
       video: { roomJoin: true, room: member.call.roomName, canPublish: true, canSubscribe: true },
     }, {
       secret, algorithm: 'HS256', expiresIn: '5m',
       header: { typ: 'JWT', alg: 'HS256' },
     });
-    return { serverUrl: this.config.get<string>('LIVEKIT_URL'), token, expiresIn: 300 };
+    return { serverUrl, token, expiresIn: 300 };
   }
 }
