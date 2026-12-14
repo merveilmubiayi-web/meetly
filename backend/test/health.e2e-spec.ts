@@ -1,5 +1,6 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import request from 'supertest';
 import { AppModule } from '../src/app.module';
 
 describe('Health endpoints', () => {
@@ -29,14 +30,23 @@ describe('Health endpoints', () => {
   });
 
   it('exposes an API health response', async () => {
-    const response = await app.getHttpServer()
-      .inject({ method: 'GET', url: '/api/v1/health' });
+    await request(app.getHttpServer())
+      .get('/api/v1/health')
+      .expect(200)
+      .expect({
+        status: 'ok',
+        service: 'meetly-api',
+        version: '2.0.0',
+      });
+  });
 
-    expect(response.statusCode).toBe(200);
-    expect(response.json()).toMatchObject({
-      status: 'ok',
-      service: 'meetly-api',
-      version: '2.0.0',
-    });
+  it('does not claim database or Redis readiness before configuration', async () => {
+    const response = await request(app.getHttpServer())
+      .get('/api/v1/health/ready')
+      .expect(200);
+
+    expect(response.body.status).toBe('starting');
+    expect(response.body.checks.database).toBe('not_configured');
+    expect(response.body.checks.redis).toBe('not_configured');
   });
 });
