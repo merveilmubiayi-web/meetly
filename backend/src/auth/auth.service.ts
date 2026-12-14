@@ -3,7 +3,6 @@ import {
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { createHash, randomBytes } from 'node:crypto';
 import * as bcrypt from 'bcryptjs';
@@ -17,7 +16,6 @@ export class AuthService {
   constructor(
     private readonly database: DatabaseService,
     private readonly jwt: JwtService,
-    private readonly config: ConfigService,
   ) {}
 
   async register(input: {
