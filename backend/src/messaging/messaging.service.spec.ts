@@ -1,0 +1,71 @@
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { MessagingService } from './messaging.service';
+
+describe('MessagingService', () => {
+  const database = {
+    user: { findUnique: jest.fn(), findMany: jest.fn() },
+    userBlock: { findFirst: jest.fn(), findMany: jest.fn() },
+    conversation: { upsert: jest.fn(), create: jest.fn(), findMany: jest.fn(), findUnique: jest.fn(), update: jest.fn() },
+    conversationMember: { findFirst: jest.fn(), findMany: jest.fn(), upsert: jest.fn(), updateMany: jest.fn(), update: jest.fn() },
+    message: { findFirst: jest.fn(), findMany: jest.fn(), findUnique: jest.fn(), create: jest.fn(), updateMany: jest.fn() },
+    messageReceipt: { updateMany: jest.fn() },
+    $transaction: jest.fn(),
+  };
+  const gateway = {
+    emitNewMessage: jest.fn(),
+    emitMessageUpdated: jest.fn(),
+    emitReceipt: jest.fn(),
+  };
+  let service: MessagingService;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    service = new MessagingService(database as never, gateway as never);
+    database.userBlock.findFirst.mockResolvedValue(null);
+  });
+
+  it('rejects direct messages to oneself', async () => {
+    await expect(service.createDirect('same-id', 'same-id')).rejects.toBeInstanceOf(BadRequestException);
+    expect(database.conversation.upsert).not.toHaveBeenCalled();
+  });
+
+  it('does not create a direct conversation when either user blocked the other', async () => {
+    database.user.findUnique.mockResolvedValue({ id: 'target' });
+    database.userBlock.findFirst.mockResolvedValue({ blockerId: 'target' });
+    await expect(service.createDirect('viewer', 'target')).rejects.toBeInstanceOf(NotFoundException);
+    expect(database.conversation.upsert).not.toHaveBeenCalled();
+  });
+
+  it('rejects messages from non-members', async () => {
+    database.conversationMember.findFirst.mockResolvedValue(null);
+    await expect(service.sendMessage('outsider', 'conversation', { body: 'hello' }))
+      .rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('rejects empty message bodies', async () => {
+    database.conversationMember.findFirst.mockResolvedValue({
+      role: 'MEMBER',
+      conversation: { id: 'conversation', type: 'GROUP', members: [{ userId: 'sender' }] },
+    });
+    await expect(service.sendMessage('sender', 'conversation', { body: '   ' }))
+      .rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('rejects group member management by non-admins', async () => {
+    database.conversationMember.findFirst.mockResolvedValue({
+      role: 'MEMBER',
+      conversation: { id: 'conversation', type: 'GROUP', members: [{ userId: 'member' }] },
+    });
+    await expect(service.addMember('member', 'conversation', 'new-user'))
+      .rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('bounds message pagination', async () => {
+    database.conversationMember.findFirst.mockResolvedValue({
+      role: 'MEMBER',
+      conversation: { id: 'conversation', type: 'GROUP', members: [{ userId: 'member' }] },
+    });
+    await expect(service.listMessages('member', 'conversation', undefined, '100'))
+      .rejects.toBeInstanceOf(BadRequestException);
+  });
+});
