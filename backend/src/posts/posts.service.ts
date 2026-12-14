@@ -98,6 +98,7 @@ export class PostsService {
         author: { select: authorFields },
         media: { select: { id: true, url: true, mediaType: true, position: true } },
         hashtags: { select: { hashtag: { select: { name: true } } } },
+        hashtags: { select: { hashtag: { select: { name: true } } } },
         _count: { select: { comments: { where: { deletedAt: null } }, reactions: true } },
       },
     });
