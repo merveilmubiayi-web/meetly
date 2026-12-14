@@ -21,6 +21,14 @@ describe('getTrustedClientIp', () => {
     ).toBe('2001:0db8:abcd:0012::/64');
   });
 
+  it('normalizes IPv4-mapped IPv6 addresses to their IPv4 identity', () => {
+    expect(
+      getTrustedClientIp({
+        headers: { 'cf-connecting-ip': '::ffff:192.0.2.44' },
+      }),
+    ).toBe('192.0.2.44');
+  });
+
   it('falls back to the socket address when the trusted header is invalid', () => {
     expect(
       getTrustedClientIp({
