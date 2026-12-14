@@ -3,8 +3,10 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
+import { Interval } from '@nestjs/schedule';
 import { randomUUID } from 'crypto';
 import { DatabaseService } from '../database/database.service';
+import { CallsGateway } from './calls.gateway';
 
 @Injectable()
 export class CallsService {
@@ -12,6 +14,7 @@ export class CallsService {
     private readonly db: DatabaseService,
     private readonly jwt: JwtService,
     private readonly config: ConfigService,
+    private readonly gateway: CallsGateway,
   ) {}
 
   private async participant(userId: string, callId: string) {
@@ -36,6 +39,22 @@ export class CallsService {
     if (blocked) throw new ForbiddenException('Calls are unavailable between these users');
   }
 
+  async listIncoming(userId: string) {
+    return this.db.call.findMany({
+      where: {
+        status: 'RINGING',
+        expiresAt: { gt: new Date() },
+        participants: { some: { userId, response: 'PENDING' } },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 20,
+      select: {
+        id: true, type: true, status: true, expiresAt: true, createdAt: true,
+        startedBy: { select: { id: true, displayName: true, username: true, avatarUrl: true } },
+      },
+    });
+  }
+
   async create(userId: string, targetUserId: string, type: 'AUDIO' | 'VIDEO') {
     if (userId === targetUserId) throw new BadRequestException('Cannot call yourself');
     const target = await this.db.user.findUnique({ where: { id: targetUserId }, select: { id: true } });
@@ -50,7 +69,7 @@ export class CallsService {
 
     const id = randomUUID();
     const roomName = `meetly-${id}`;
-    return this.db.call.create({
+    const call = await this.db.call.create({
       data: {
         id, roomName, type, startedById: userId,
         expiresAt: new Date(Date.now() + 45_000),
@@ -58,9 +77,14 @@ export class CallsService {
       },
       select: {
         id: true, type: true, status: true, roomName: true, expiresAt: true,
+        createdAt: true,
+        startedBy: { select: { id: true, displayName: true, username: true, avatarUrl: true } },
         participants: { select: { userId: true, response: true } },
       },
     });
+    this.gateway.emitToUser(targetUserId, 'call:incoming', call);
+    this.gateway.emitToUser(userId, 'call:outgoing', { callId: call.id, targetUserId, type: call.type, expiresAt: call.expiresAt });
+    return call;
   }
 
   async respond(userId: string, callId: string, response: 'ACCEPTED' | 'REJECTED') {
@@ -71,19 +95,29 @@ export class CallsService {
     if (member.call.startedById === userId) throw new ForbiddenException('Caller cannot accept their own call');
     await this.assertParticipantsNotBlocked(userId, member.call.startedById);
     const now = new Date();
-    return this.db.$transaction(async (tx) => {
+    const result = await this.db.$transaction(async (tx) => {
+      const changed = await tx.call.updateMany({
+        where: { id: callId, status: 'RINGING', expiresAt: { gt: now } },
+        data: response === 'ACCEPTED'
+          ? { status: 'ACCEPTED', acceptedAt: now }
+          : { status: 'REJECTED', endedAt: now },
+      });
+      if (!changed.count) throw new BadRequestException('Call is no longer available');
       await tx.callParticipant.update({
         where: { callId_userId: { callId, userId } },
         data: { response, ...(response === 'ACCEPTED' ? { joinedAt: now } : { leftAt: now }) },
       });
-      return tx.call.update({
+      return tx.call.findUnique({
         where: { id: callId },
-        data: response === 'ACCEPTED'
-          ? { status: 'ACCEPTED', acceptedAt: now }
-          : { status: 'REJECTED', endedAt: now },
-        select: { id: true, status: true, acceptedAt: true, endedAt: true },
+        select: { id: true, status: true, acceptedAt: true, endedAt: true, participants: { select: { userId: true } } },
       });
     });
+    for (const participant of result?.participants ?? []) {
+      this.gateway.emitToUser(participant.userId, response === 'ACCEPTED' ? 'call:accepted' : 'call:rejected', {
+        callId, status: result?.status, acceptedAt: result?.acceptedAt, endedAt: result?.endedAt,
+      });
+    }
+    return result;
   }
 
   async finish(userId: string, callId: string, status: 'CANCELLED' | 'ENDED') {
@@ -94,17 +128,52 @@ export class CallsService {
     if (status === 'CANCELLED' && member.call.startedById !== userId) {
       throw new ForbiddenException('Only the caller can cancel a ringing call');
     }
-    return this.db.$transaction(async (tx) => {
+    const now = new Date();
+    const result = await this.db.$transaction(async (tx) => {
+      const changed = await tx.call.updateMany({
+        where: { id: callId, status: { in: ['RINGING', 'ACCEPTED'] } },
+        data: { status, endedAt: now },
+      });
+      if (!changed.count) throw new BadRequestException('Call is already finished');
       await tx.callParticipant.updateMany({
         where: { callId, leftAt: null },
-        data: { leftAt: new Date() },
+        data: { leftAt: now },
       });
-      return tx.call.update({
+      return tx.call.findUnique({
         where: { id: callId },
-        data: { status, endedAt: new Date() },
-        select: { id: true, status: true, endedAt: true },
+        select: { id: true, status: true, endedAt: true, participants: { select: { userId: true } } },
       });
     });
+    for (const participant of result?.participants ?? []) {
+      this.gateway.emitToUser(participant.userId, 'call:ended', {
+        callId, status: result?.status, endedAt: result?.endedAt,
+      });
+    }
+    return result;
+  }
+
+  @Interval(15_000)
+  async expireStaleCalls(): Promise<void> {
+    const now = new Date();
+    const stale = await this.db.call.findMany({
+      where: { status: 'RINGING', expiresAt: { lte: now } },
+      take: 100,
+      select: { id: true, participants: { select: { userId: true } } },
+    });
+    for (const call of stale) {
+      const changed = await this.db.call.updateMany({
+        where: { id: call.id, status: 'RINGING', expiresAt: { lte: now } },
+        data: { status: 'MISSED', endedAt: now },
+      });
+      if (!changed.count) continue;
+      await this.db.callParticipant.updateMany({
+        where: { callId: call.id, leftAt: null },
+        data: { leftAt: now },
+      });
+      for (const participant of call.participants) {
+        this.gateway.emitToUser(participant.userId, 'call:missed', { callId: call.id, status: 'MISSED', endedAt: now });
+      }
+    }
   }
 
   async token(userId: string, callId: string) {
