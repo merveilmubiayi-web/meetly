@@ -8,6 +8,16 @@
 - The API currently runs as one Render instance. Its default Socket.IO adapter is therefore sufficient today.
 - Redis is already available to the API, but it is currently configured for cache and distributed HTTP throttling.
 
+## Mobile-client transport audit
+
+The current React Native app does not declare `socket.io-client` in its root dependencies. The inspected messaging and incoming-call flows use Supabase Realtime channels (`supabase.channel(...)`) and PostgreSQL change subscriptions; calls media uses LiveKit. Therefore, the backend Socket.IO gateways are not currently the app's primary realtime transport. Adding a Redis adapter to those gateways alone would not distribute the mobile app's existing Supabase Realtime traffic.
+
+Before implementing an adapter rollout, decide whether Meetly will:
+- keep Supabase Realtime as the client messaging/presence transport (in which case this Socket.IO Redis adapter is unnecessary for those client events), or
+- deliberately migrate selected client events to the existing NestJS Socket.IO gateways, including client authentication, reconnect handling, event contracts, and feature-by-feature acceptance tests.
+
+Do not migrate clients or duplicate realtime delivery in this infrastructure PR.
+
 ## Target architecture when API instances are increased
 
 Use the official `@socket.io/redis-adapter` with the existing `ioredis` dependency:
