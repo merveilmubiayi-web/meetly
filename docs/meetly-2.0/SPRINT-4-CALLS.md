@@ -1,22 +1,28 @@
-# Meetly 2.0 — Sprint 4.1 Appels audio/vidéo
+# Meetly 2.0 — Sprint 4.2 Réception et expiration des appels
 
-## Livré dans cette tranche
-- Modèle d'appel audio/vidéo et participants avec statuts explicites.
-- Invitation 1:1, acceptation/refus, annulation et fin d'appel.
-- Vérification de session via le guard API, participation à l'appel et blocage mutuel avant invitation.
-- Jeton LiveKit court (5 minutes), limité à une room et aux permissions publish/subscribe, délivré uniquement après acceptation.
-- Secrets LiveKit uniquement côté serveur via variables d'environnement.
+## Inclus
+- Namespace Socket.IO `/calls`, authentification JWT + session active et rooms privées par utilisateur.
+- Événements d'appel entrant, sortant, accepté, refusé, terminé et manqué.
+- Endpoint authentifié `GET /api/v1/calls/incoming` pour récupérer les invitations en attente après reconnexion.
+- Expiration automatique des appels `RINGING` toutes les 15 secondes via le scheduler NestJS.
+- Mises à jour d'état conditionnelles afin d'éviter qu'une acceptation et une expiration concurrentes valident deux transitions.
 
-## API
-- POST /api/v1/calls { targetUserId, type: AUDIO|VIDEO }
-- POST /api/v1/calls/:callId/respond { response: ACCEPTED|REJECTED }
-- POST /api/v1/calls/:callId/cancel
-- POST /api/v1/calls/:callId/end
-- POST /api/v1/calls/:callId/token
+## Événements temps réel
+- `call:incoming`
+- `call:outgoing`
+- `call:accepted`
+- `call:rejected`
+- `call:ended`
+- `call:missed`
 
-## Limites / critères avant production
-- Variables LIVEKIT_URL, LIVEKIT_API_KEY et LIVEKIT_API_SECRET restent facultatives pour les environnements sans LiveKit.
-- Aucun compte fournisseur, achat ou déploiement n'est effectué.
-- Push d'appel entrant, webhooks LiveKit signés, appels de groupe, TURN/réseaux instables et intégration native arrière-plan restent des étapes dédiées.
-- Les expirations RINGING doivent être clôturées par un worker planifié; le backend refuse déjà l'acceptation après expiresAt.
-- Migration à exécuter uniquement via pipeline contrôlé après revue, jamais en production depuis cette PR.
+## Contrôles
+- Le socket n'est admis qu'avec un access token valide et une session non révoquée/non expirée.
+- Les événements sont émis uniquement dans la room privée `user:<id>`.
+- Aucun secret LiveKit n'est exposé dans les événements.
+- Les appels expirés ne peuvent plus être acceptés.
+
+## Hors périmètre
+- Notifications push natives lorsque l'application est fermée (APNs/FCM).
+- Webhooks LiveKit signés et rapprochement de l'état des participants LiveKit.
+- Tests sur appareils physiques Android/iOS.
+- Aucune migration de production, fusion ou mise en production.
