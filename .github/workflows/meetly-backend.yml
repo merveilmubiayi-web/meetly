@@ -32,6 +32,10 @@ jobs:
           cache-dependency-path: backend/package.json
       - name: Install dependencies
         run: npm install --no-package-lock
+      - name: Generate Prisma client
+        run: npm run db:generate
+      - name: Validate Prisma schema
+        run: npm run db:validate
       - name: Typecheck
         run: npm run typecheck
       - name: Lint
