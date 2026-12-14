@@ -44,6 +44,14 @@ export class ProfilesService {
   async getPublicProfile(username: string) {
     const normalizedUsername = username.toLowerCase();
     const cacheKey = publicProfileCacheKey(normalizedUsername);
+    // PostgreSQL is authoritative for visibility. Check it before trusting Redis,
+    // so a stale cache entry can never expose a profile made private or deleted.
+    const visibility = await this.database.user.findUnique({
+      where: { username: normalizedUsername },
+      select: { id: true, isPublic: true },
+    });
+    if (!visibility?.isPublic) throw new NotFoundException('Profile not found');
+
     const cached = await this.redis.getJson<{
       isPublic: boolean;
       [key: string]: unknown;
