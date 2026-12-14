@@ -7,6 +7,7 @@ import { HealthModule } from './health/health.module';
 import { RedisModule } from './redis/redis.module';
 import { ProfilesModule } from './profiles/profiles.module';
 import { RelationshipsModule } from './relationships/relationships.module';
+import { PostsModule } from './posts/posts.module';
 
 @Module({
   imports: [
@@ -37,6 +38,7 @@ import { RelationshipsModule } from './relationships/relationships.module';
     HealthModule,
     ProfilesModule,
     RelationshipsModule,
+    PostsModule,
   ],
 })
 export class AppModule {}
