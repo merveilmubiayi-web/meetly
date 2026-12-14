@@ -8,15 +8,23 @@ describe('ProfilesService', () => {
       update: jest.fn(),
     },
   };
+  const redis = {
+    getJson: jest.fn(),
+    setJson: jest.fn(),
+    deleteKey: jest.fn(),
+  };
   let service: ProfilesService;
 
   beforeEach(() => {
     jest.clearAllMocks();
-    service = new ProfilesService(database as never);
+    redis.getJson.mockResolvedValue(null);
+    redis.setJson.mockResolvedValue(true);
+    redis.deleteKey.mockResolvedValue(undefined);
+    service = new ProfilesService(database as never, redis as never);
   });
 
-  it('returns only public fields for a public username', async () => {
-    database.user.findUnique.mockResolvedValue({
+  it('returns and caches only public fields for a public username', async () => {
+    const publicProfile = {
       id: 'user-1',
       displayName: 'Merveil',
       username: 'merveil',
@@ -27,10 +35,12 @@ describe('ProfilesService', () => {
       isPublic: true,
       isVerified: false,
       createdAt: new Date(),
-    });
+    };
+    database.user.findUnique.mockResolvedValue(publicProfile);
 
     const result = await service.getPublicProfile('Merveil');
 
+    expect(redis.getJson).toHaveBeenCalledWith('meetly:cache:public-profile:merveil');
     expect(database.user.findUnique).toHaveBeenCalledWith({
       where: { username: 'merveil' },
       select: expect.not.objectContaining({
@@ -39,11 +49,24 @@ describe('ProfilesService', () => {
         passwordHash: true,
       }),
     });
+    expect(redis.setJson).toHaveBeenCalledWith(
+      'meetly:cache:public-profile:merveil',
+      publicProfile,
+      60,
+    );
     expect(result).not.toHaveProperty('email');
     expect(result).not.toHaveProperty('phoneNumber');
   });
 
-  it('hides private profiles from public lookup', async () => {
+  it('serves a cached public profile without querying PostgreSQL', async () => {
+    const cached = { id: 'user-1', username: 'merveil', isPublic: true };
+    redis.getJson.mockResolvedValue(cached);
+
+    await expect(service.getPublicProfile('Merveil')).resolves.toEqual(cached);
+    expect(database.user.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('hides private profiles and does not cache them', async () => {
     database.user.findUnique.mockResolvedValue({
       id: 'user-1',
       username: 'privateuser',
@@ -53,9 +76,10 @@ describe('ProfilesService', () => {
     await expect(service.getPublicProfile('privateuser')).rejects.toBeInstanceOf(
       NotFoundException,
     );
+    expect(redis.setJson).not.toHaveBeenCalled();
   });
 
-  it('normalizes editable profile fields and returns the updated profile', async () => {
+  it('normalizes editable profile fields, invalidates old and new cache keys, and returns the updated profile', async () => {
     database.user.update.mockResolvedValue({});
     database.user.findUnique.mockResolvedValue({
       id: 'user-1',
@@ -78,11 +102,12 @@ describe('ProfilesService', () => {
         bio: 'Hello',
       }),
     });
+    expect(redis.deleteKey).toHaveBeenCalledWith('meetly:cache:public-profile:merveil');
   });
 
   it('does not allow clients to change verification through the DTO contract', async () => {
     database.user.update.mockResolvedValue({});
-    database.user.findUnique.mockResolvedValue({ id: 'user-1' });
+    database.user.findUnique.mockResolvedValue({ id: 'user-1', username: 'merveil' });
 
     await service.update('user-1', { bio: 'Hello' });
 
