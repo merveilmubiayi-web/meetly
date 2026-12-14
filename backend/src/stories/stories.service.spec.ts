@@ -19,12 +19,19 @@ describe('StoriesService', () => {
   });
 
   it('creates a story that expires after 24 hours', async () => {
-    database.story.create.mockImplementation(async ({ data }) => ({ ...data }));
+    database.story.create.mockImplementation(async ({ data }) => ({
+      id: 'story-1',
+      createdAt: data.createdAt,
+      expiresAt: data.expiresAt,
+      author: { id: data.authorId },
+    }));
     const result = await service.create('trusted-user', {
       mediaUrl: 'https://cdn.example/story.jpg',
       mediaType: 'image',
     });
-    expect(result.authorId).toBe('trusted-user');
+    expect(database.story.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ authorId: 'trusted-user' }),
+    }));
     expect(result.expiresAt.getTime() - result.createdAt.getTime()).toBe(86400000);
   });
 
