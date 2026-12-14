@@ -36,7 +36,9 @@ describe('ProfilesService', () => {
       isVerified: false,
       createdAt: new Date(),
     };
-    database.user.findUnique.mockResolvedValue(publicProfile);
+    database.user.findUnique
+      .mockResolvedValueOnce({ id: 'user-1', isPublic: true })
+      .mockResolvedValueOnce(publicProfile);
 
     const result = await service.getPublicProfile('Merveil');
 
@@ -58,20 +60,35 @@ describe('ProfilesService', () => {
     expect(result).not.toHaveProperty('phoneNumber');
   });
 
-  it('serves a cached public profile without querying PostgreSQL', async () => {
+  it('checks current PostgreSQL visibility before serving a cached profile', async () => {
     const cached = { id: 'user-1', username: 'merveil', isPublic: true };
+    database.user.findUnique.mockResolvedValueOnce({ id: 'user-1', isPublic: true });
     redis.getJson.mockResolvedValue(cached);
 
     await expect(service.getPublicProfile('Merveil')).resolves.toEqual(cached);
-    expect(database.user.findUnique).not.toHaveBeenCalled();
+    expect(database.user.findUnique).toHaveBeenCalledTimes(1);
+    expect(database.user.findUnique).toHaveBeenCalledWith({
+      where: { username: 'merveil' },
+      select: { id: true, isPublic: true },
+    });
+  });
+
+  it('never serves a stale cached profile after it becomes private', async () => {
+    database.user.findUnique.mockResolvedValueOnce({ id: 'user-1', isPublic: false });
+    redis.getJson.mockResolvedValue({
+      id: 'user-1',
+      username: 'privateuser',
+      isPublic: true,
+    });
+
+    await expect(service.getPublicProfile('privateuser')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    expect(redis.getJson).not.toHaveBeenCalled();
   });
 
   it('hides private profiles and does not cache them', async () => {
-    database.user.findUnique.mockResolvedValue({
-      id: 'user-1',
-      username: 'privateuser',
-      isPublic: false,
-    });
+    database.user.findUnique.mockResolvedValueOnce({ id: 'user-1', isPublic: false });
 
     await expect(service.getPublicProfile('privateuser')).rejects.toBeInstanceOf(
       NotFoundException,
