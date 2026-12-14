@@ -6,6 +6,7 @@ on:
       - main
       - chore/meetly-2.0-sprint-0
       - feat/meetly-2.0-sprint-1-backend-foundation
+      - feat/meetly-2.0-sprint-2-profiles-social
     paths:
       - "backend/**"
       - ".github/workflows/meetly-backend.yml"
