@@ -59,24 +59,29 @@ export class RelationshipsService {
     if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
       throw new BadRequestException('Limit must be an integer between 1 and 50');
     }
-    const rows = direction === 'followers'
-      ? await this.database.follow.findMany({
-          where: { followingId: userId, status: 'ACCEPTED' },
-          ...(cursor ? { cursor: { followerId_followingId: { followerId: cursor, followingId: userId } }, skip: 1 } : {}),
-          take: limit + 1, orderBy: [{ createdAt: 'desc' }, { followerId: 'asc' }],
-          select: { follower: { select: { id: true, displayName: true, username: true, avatarUrl: true, isVerified: true } } },
-        })
-      : await this.database.follow.findMany({
-          where: { followerId: userId, status: 'ACCEPTED' },
-          ...(cursor ? { cursor: { followerId_followingId: { followerId: userId, followingId: cursor } }, skip: 1 } : {}),
-          take: limit + 1, orderBy: [{ createdAt: 'desc' }, { followingId: 'asc' }],
-          select: { following: { select: { id: true, displayName: true, username: true, avatarUrl: true, isVerified: true } } },
-        });
+
+    if (direction === 'followers') {
+      const rows = await this.database.follow.findMany({
+        where: { followingId: userId, status: 'ACCEPTED' },
+        ...(cursor ? { cursor: { followerId_followingId: { followerId: cursor, followingId: userId } }, skip: 1 } : {}),
+        take: limit + 1,
+        orderBy: [{ createdAt: 'desc' }, { followerId: 'asc' }],
+        select: { follower: { select: { id: true, displayName: true, username: true, avatarUrl: true, isVerified: true } } },
+      });
+      const hasMore = rows.length > limit;
+      const items = rows.slice(0, limit).map((row) => row.follower);
+      return { items, nextCursor: hasMore ? items[items.length - 1]?.id ?? null : null };
+    }
+
+    const rows = await this.database.follow.findMany({
+      where: { followerId: userId, status: 'ACCEPTED' },
+      ...(cursor ? { cursor: { followerId_followingId: { followerId: userId, followingId: cursor } }, skip: 1 } : {}),
+      take: limit + 1,
+      orderBy: [{ createdAt: 'desc' }, { followingId: 'asc' }],
+      select: { following: { select: { id: true, displayName: true, username: true, avatarUrl: true, isVerified: true } } },
+    });
     const hasMore = rows.length > limit;
-    const page = rows.slice(0, limit);
-    const users = page.map((row: any) => direction === 'followers' ? row.follower : row.following);
-    const last = page[page.length - 1] as any;
-    const nextCursor = hasMore && last ? (direction === 'followers' ? last.follower.id : last.following.id) : null;
-    return { items: users, nextCursor };
+    const items = rows.slice(0, limit).map((row) => row.following);
+    return { items, nextCursor: hasMore ? items[items.length - 1]?.id ?? null : null };
   }
 }
