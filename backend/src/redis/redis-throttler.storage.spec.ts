@@ -35,6 +35,5 @@ describe('RedisThrottlerStorage', () => {
     expect(first.isBlocked).toBe(false);
     expect(second.isBlocked).toBe(true);
     expect(second.totalHits).toBe(2);
-    storage.onApplicationShutdown();
   });
 });
