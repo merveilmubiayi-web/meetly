@@ -61,30 +61,40 @@ export class CallsService {
     if (!target) throw new NotFoundException('User not found');
     await this.assertParticipantsNotBlocked(userId, targetUserId);
 
-    const active = await this.db.callParticipant.findFirst({
-      where: { userId: { in: [userId, targetUserId] }, call: { status: { in: ['RINGING', 'ACCEPTED'] } } },
-      select: { callId: true },
-    });
-    if (active) throw new ForbiddenException('One participant is already in a call');
-
     const id = randomUUID();
     const roomName = `meetly-${id}`;
-    const call = await this.db.call.create({
-      data: {
-        id, roomName, type, startedById: userId,
-        expiresAt: new Date(Date.now() + 45_000),
-        participants: { create: [{ userId }, { userId: targetUserId }] },
-      },
-      select: {
-        id: true, type: true, status: true, roomName: true, expiresAt: true,
-        createdAt: true,
-        startedBy: { select: { id: true, displayName: true, username: true, avatarUrl: true } },
-        participants: { select: { userId: true, response: true } },
-      },
+    const participantIds = [userId, targetUserId].sort();
+
+    // Serialize call creation for both participants. Transaction-scoped advisory
+    // locks close the race where concurrent requests both observe no active call.
+    return this.db.$transaction(async (tx) => {
+      for (const participantId of participantIds) {
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${participantId}, 0))`;
+      }
+
+      const active = await tx.callParticipant.findFirst({
+        where: {
+          userId: { in: participantIds },
+          call: { status: { in: ['RINGING', 'ACCEPTED'] } },
+        },
+        select: { callId: true },
+      });
+      if (active) throw new ForbiddenException('One participant is already in a call');
+
+      return tx.call.create({
+        data: {
+          id, roomName, type, startedById: userId,
+          expiresAt: new Date(Date.now() + 45_000),
+          participants: { create: [{ userId }, { userId: targetUserId }] },
+        },
+        select: {
+          id: true, type: true, status: true, roomName: true, expiresAt: true,
+          createdAt: true,
+          startedBy: { select: { id: true, displayName: true, username: true, avatarUrl: true } },
+          participants: { select: { userId: true, response: true } },
+        },
+      });
     });
-    this.gateway.emitToUser(targetUserId, 'call:incoming', call);
-    this.gateway.emitToUser(userId, 'call:outgoing', { callId: call.id, targetUserId, type: call.type, expiresAt: call.expiresAt });
-    return call;
   }
 
   async respond(userId: string, callId: string, response: 'ACCEPTED' | 'REJECTED') {
