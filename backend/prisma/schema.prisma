@@ -14,10 +14,24 @@ model User {
   email        String   @unique @db.VarChar(320)
   passwordHash String   @map("password_hash") @db.VarChar(255)
   displayName  String   @map("display_name") @db.VarChar(80)
+  username     String?  @unique @db.VarChar(30)
+  phoneNumber  String?  @map("phone_number") @db.VarChar(30)
+  avatarUrl    String?  @map("avatar_url") @db.VarChar(2048)
+  coverUrl     String?  @map("cover_url") @db.VarChar(2048)
+  bio          String   @default("") @db.VarChar(500)
+  region       String?  @db.VarChar(120)
+  isPublic     Boolean  @default(true) @map("is_public")
+  isVerified   Boolean  @default(false) @map("is_verified")
+  language     String   @default("fr") @db.VarChar(10)
+  lastSeen     DateTime? @map("last_seen") @db.Timestamptz(6)
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   sessions UserSession[]
+  following Follow[] @relation("UserFollowing")
+  followers Follow[] @relation("UserFollowers")
+  blocksInitiated UserBlock[] @relation("BlockInitiator")
+  blocksReceived UserBlock[] @relation("BlockedUser")
 
   @@map("users")
 }
@@ -35,4 +49,38 @@ model UserSession {
 
   @@index([userId, expiresAt])
   @@map("user_sessions")
+}
+
+
+enum FollowStatus {
+  PENDING
+  ACCEPTED
+}
+
+model Follow {
+  followerId  String       @map("follower_id") @db.Uuid
+  followingId String       @map("following_id") @db.Uuid
+  status      FollowStatus @default(ACCEPTED)
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  follower  User @relation("UserFollowing", fields: [followerId], references: [id], onDelete: Cascade)
+  following User @relation("UserFollowers", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@id([followerId, followingId])
+  @@index([followingId, status, createdAt])
+  @@index([followerId, status, createdAt])
+  @@map("follows")
+}
+
+model UserBlock {
+  blockerId String   @map("blocker_id") @db.Uuid
+  blockedId String   @map("blocked_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  blocker User @relation("BlockInitiator", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked User @relation("BlockedUser", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@id([blockerId, blockedId])
+  @@index([blockedId])
+  @@map("user_blocks")
 }

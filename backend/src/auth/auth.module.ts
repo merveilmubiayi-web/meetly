@@ -25,6 +25,6 @@ import { AccessTokenGuard } from './access-token.guard';
     AccessTokenGuard,
     { provide: APP_GUARD, useClass: ThrottlerGuard },
   ],
-  exports: [AuthService],
+  exports: [AuthService, AccessTokenGuard, JwtModule],
 })
 export class AuthModule {}
