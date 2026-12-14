@@ -2,7 +2,7 @@ import { isIP } from 'node:net';
 
 function normalizeIpv6Subnet(address: string): string {
   const normalized = address.toLowerCase().split('%')[0];
-  const mappedIpv4 = normalized.match(/^(?:::ffff:|0:0:0:0:0:ffff:)(\\d+\\.\\d+\\.\\d+\\.\\d+)$/);
+  const mappedIpv4 = normalized.match(/^(?:::ffff:|0:0:0:0:0:ffff:)(\d+\\.\d+\\.\d+\\.\d+)$/);
   if (mappedIpv4 && isIP(mappedIpv4[1]) === 4) return mappedIpv4[1];
 
   const [leftPart, rightPart = ''] = normalized.split('::');
