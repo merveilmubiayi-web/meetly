@@ -6,6 +6,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { RedisModule } from '../redis/redis.module';
 import { RedisService } from '../redis/redis.service';
 import { RedisThrottlerStorage } from '../redis/redis-throttler.storage';
+import { getTrustedClientIp } from './client-ip-tracker';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { AccessTokenGuard } from './access-token.guard';
@@ -19,6 +20,7 @@ import { AccessTokenGuard } from './access-token.guard';
       useFactory: (redis: RedisService) => ({
         throttlers: [{ name: 'auth', ttl: 60_000, limit: 5 }],
         storage: new RedisThrottlerStorage(redis),
+        getTracker: getTrustedClientIp,
       }),
     }),
     JwtModule.registerAsync({
