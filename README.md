@@ -1,14 +1,22 @@
 # Meetly
 
-Meetly is a mobile social and communication application. The repository keeps the existing Expo client while introducing the Meetly 2.0 API as a separate NestJS service.
+Meetly is a mobile social and communication application. The existing Expo client is preserved while the Meetly 2.0 API is developed as a separate NestJS service.
 
-## Architecture
+## Target infrastructure
 
-- **Mobile:** Expo + React Native (`src/`, root `package.json`).
-- **API:** Node.js 20.11+ / NestJS 11 / TypeScript (`backend/`).
-- **Database:** PostgreSQL managed by the dedicated Supabase project; Prisma owns the schema and migration history.
-- **Realtime and calls:** Socket.IO for application events and LiveKit for audio/video transport.
-- **Legacy integrations:** the current Expo client still depends on its existing Supabase Auth, Realtime and Edge Functions configuration. Do not replace that client configuration until the mobile migration to the new API and the required data/services have been implemented and tested.
+- **API:** NestJS 11 / Node.js 20.11+ on Render.
+- **Primary database:** Neon PostgreSQL, accessed through Prisma. Use the pooled Neon URL as `DATABASE_URL` at runtime. The protected migration workflow uses a separate direct Neon connection secret.
+- **Redis:** Upstash Redis over TLS (`rediss://`) through `REDIS_URL`, for public-profile caching and distributed HTTP rate limiting.
+- **Calls:** LiveKit Cloud for audio/video media; NestJS issues room tokens and verifies LiveKit webhooks.
+- **Object/file storage:** Cloudflare R2 for images, attachments and other durable objects, using private buckets and short-lived signed uploads/downloads.
+- **Video hosting:** Cloudflare Stream for uploaded and on-demand video; do not store large video files in PostgreSQL or R2 when Stream is the intended delivery service.
+- **Push notifications:** Expo Push Service, with device-token registration, batching, receipts, retries and server-side throttling.
+
+The Neon and Upstash provider cutovers are not considered complete until their real connection endpoints are configured and production readiness is verified. Do not put provider credentials in Git.
+
+## Existing mobile compatibility
+
+The Expo client still contains its legacy Supabase Auth, Realtime and Edge Functions integrations. Keep these intact until the mobile migration to the NestJS API and replacement realtime/push flows have been implemented and tested. The current mobile app uses Supabase Realtime for some messaging and call events; the backend Socket.IO gateways are not a drop-in replacement without a deliberate client migration.
 
 ## Development
 
@@ -20,7 +28,7 @@ npm start
 npm run lint
 ```
 
-The root package is the Expo application. Its Node engine range is declared in the root `package.json`.
+The root package is the Expo application.
 
 ### Backend API
 
@@ -40,20 +48,24 @@ The backend requires Node.js 20.11 or newer. CI currently runs on Node.js 22.
 
 ## Database and migrations
 
-The dedicated Meetly 2.0 Supabase project is configured as the PostgreSQL target. The backend connects through the server-only `DATABASE_URL` environment variable. The project URL and publishable key are not substitutes for a PostgreSQL connection string.
+Prisma owns the PostgreSQL schema and migration history in `backend/prisma/migrations`.
 
-Prisma migration files live in `backend/prisma/migrations`. Apply them through the protected manual GitHub Actions workflow:
+- `DATABASE_URL`: pooled Neon PostgreSQL connection for the running API.
 
-**Actions → Meetly 2.0 — apply Supabase PostgreSQL migrations**
+Apply production migrations only through the protected manual GitHub Actions workflow:
 
-The workflow requires the `MEETLY_DATABASE_URL` secret in the `meetly-production` environment and an explicit confirmation input. Do not apply these SQL files independently through the Supabase SQL editor or Supabase migration API: Prisma must maintain its own `_prisma_migrations` history.
+**Actions → Meetly 2.0 — apply Neon PostgreSQL migrations**
 
-Never commit database URLs, passwords, JWT secrets, LiveKit secrets or Supabase secret keys. The existing mobile Supabase client must remain on its legacy project until its migration is complete.
+The workflow requires the `MEETLY_NEON_DIRECT_URL` secret in the `meetly-production` environment, plus an explicit confirmation input. It passes that direct connection as `DATABASE_URL` only inside the migration job. Do not run it until the Neon project is provisioned and the data migration/cutover is reviewed.
 
-## CI validation
+The legacy mobile Supabase project remains separate until its client migration is complete. Do not delete it or run Prisma migrations against it as part of the Neon cutover.
 
-The backend workflow checks Prisma generation/validation, TypeScript, ESLint, production build and Jest tests on changes to `backend/**`. It also runs on pushes to `main`.
+## CI and production
 
-## Current scope
+The backend workflow validates locked dependencies, production dependency security, Prisma generation/schema, TypeScript, ESLint, build and unit tests. Render deploys the `backend/` directory from `main`.
 
-Meetly 2.0 backend work is being integrated incrementally. Passing unit tests and CI do not by themselves prove physical-device behavior, push notifications in the background, production hosting readiness or end-to-end operation with external LiveKit credentials. Those require separate environment and device validation.
+Passing CI does not prove live provider credentials, mobile-device push delivery, Cloudflare media upload/playback or LiveKit call quality. Those require provider configuration and end-to-end tests.
+
+## Provider rollout checklist
+
+See [backend/docs/infrastructure-providers.md](backend/docs/infrastructure-providers.md) for the service responsibilities, current integration state and safe cutover order.
