@@ -1,0 +1,51 @@
+import { CallsService } from './calls.service';
+
+describe('CallsService accepted call access', () => {
+  it('marks the caller as accepted so both participants can obtain LiveKit tokens', async () => {
+    const callerId = 'caller-1';
+    const calleeId = 'callee-1';
+    const callId = 'call-1';
+    const gateway = { emitToUser: jest.fn() };
+    const tx = {
+      call: {
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        findUnique: jest.fn().mockResolvedValue({
+          id: callId,
+          status: 'ACCEPTED',
+          participants: [{ userId: callerId }, { userId: calleeId }],
+        }),
+      },
+      callParticipant: {
+        update: jest.fn().mockResolvedValue({}),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+    const db = {
+      callParticipant: {
+        findUnique: jest.fn().mockResolvedValue({
+          userId: calleeId,
+          call: {
+            id: callId,
+            status: 'RINGING',
+            expiresAt: new Date(Date.now() + 30_000),
+            startedById: callerId,
+          },
+        }),
+      },
+      userBlock: { findFirst: jest.fn().mockResolvedValue(null) },
+      $transaction: jest.fn(async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx)),
+    };
+    const service = new CallsService(db as never, {} as never, {} as never, gateway as never);
+
+    await service.respond(calleeId, callId, 'ACCEPTED');
+
+    expect(tx.callParticipant.updateMany).toHaveBeenCalledWith({
+      where: { callId, userId: callerId, response: 'PENDING' },
+      data: { response: 'ACCEPTED' },
+    });
+    expect(gateway.emitToUser).toHaveBeenCalledWith(callerId, 'call:accepted', expect.objectContaining({
+      callId,
+      status: 'ACCEPTED',
+    }));
+  });
+});
