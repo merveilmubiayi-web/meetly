@@ -64,7 +64,7 @@ export class MessagingGateway implements OnGatewayConnection, OnGatewayDisconnec
     }
   }
 
-  handleDisconnect(_client: AuthSocket): void {
+  handleDisconnect(): void {
     // Socket.IO automatically removes the socket from all rooms.
   }
 
