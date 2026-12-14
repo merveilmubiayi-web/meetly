@@ -58,6 +58,17 @@ describe('AuthService', () => {
     expect(result.accessToken).toBe('access.jwt.token');
   });
 
+  it('rejects passwords exceeding bcrypt UTF-8 byte limit', async () => {
+    await expect(
+      service.register({
+        email: 'person@example.com',
+        password: 'é'.repeat(37),
+        displayName: 'Person',
+      }),
+    ).rejects.toThrow('72 UTF-8 bytes');
+    expect(database.user.create).not.toHaveBeenCalled();
+  });
+
   it('rejects duplicate email registration', async () => {
     database.user.create.mockRejectedValue({ code: 'P2002' });
     await expect(
