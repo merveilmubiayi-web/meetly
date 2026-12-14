@@ -19,7 +19,8 @@
     "test:cov": "jest --coverage",
     "db:generate": "prisma generate",
     "db:validate": "prisma validate",
-    "db:migrate:deploy": "prisma migrate deploy"
+    "db:migrate:deploy": "prisma migrate deploy",
+    "test:ci": "jest --runInBand --coverage"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.0",
