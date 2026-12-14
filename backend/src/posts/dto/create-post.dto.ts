@@ -7,6 +7,7 @@ import {
   IsString,
   IsUrl,
   MaxLength,
+  Matches,
   ValidateNested,
 } from 'class-validator';
 
@@ -35,4 +36,11 @@ export class CreatePostDto {
   @ValidateNested({ each: true })
   @Type(() => PostMediaDto)
   media?: PostMediaDto[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @IsString({ each: true })
+  @Matches(/^[a-zA-Z0-9_]{1,63}$/, { each: true })
+  hashtags?: string[];
 }
