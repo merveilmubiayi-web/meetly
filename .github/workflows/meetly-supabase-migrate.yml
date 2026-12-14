@@ -1,0 +1,59 @@
+name: Meetly 2.0 — apply Supabase PostgreSQL migrations
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_production:
+        description: "Confirm that the target is the dedicated Meetly 2.0 Supabase project"
+        required: true
+        type: choice
+        options:
+          - "no"
+          - "yes"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: meetly-supabase-production-migrations
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    if: ${{ inputs.confirm_production == 'yes' }}
+    runs-on: ubuntu-latest
+    environment: meetly-production
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DATABASE_URL: ${{ secrets.MEETLY_DATABASE_URL }}
+    steps:
+      - name: Require a database connection secret
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Add MEETLY_DATABASE_URL as an environment secret in the meetly-production GitHub environment."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package.json
+
+      - name: Install backend dependencies
+        run: npm install --no-package-lock
+
+      - name: Generate Prisma client
+        run: npm run db:generate
+
+      - name: Validate Prisma schema
+        run: npm run db:validate
+
+      - name: Apply pending migrations
+        run: npm run db:migrate:deploy
+
+      - name: Verify migration state
+        run: npx prisma migrate status
