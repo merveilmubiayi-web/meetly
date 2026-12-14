@@ -1,7 +1,10 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
+import { DatabaseService } from '../database/database.service';
 
 @Controller('health')
 export class HealthController {
+  constructor(private readonly database: DatabaseService) {}
+
   @Get()
   getHealth(): { status: string; service: string; version: string } {
     return {
@@ -12,16 +15,18 @@ export class HealthController {
   }
 
   @Get('ready')
-  getReadiness(): { status: string; checks: Record<string, string> } {
-    // Database and Redis readiness checks are intentionally not reported
-    // until their clients and connection lifecycle are implemented.
+  async getReadiness(): Promise<{ status: string; checks: Record<string, string> }> {
+    const databaseReady = await this.database.checkConnection();
+    if (!databaseReady) {
+      throw new ServiceUnavailableException({
+        status: 'not_ready',
+        checks: { api: 'ok', database: 'unavailable' },
+      });
+    }
+
     return {
-      status: 'starting',
-      checks: {
-        api: 'ok',
-        database: 'not_configured',
-        redis: 'not_configured',
-      },
+      status: 'ok',
+      checks: { api: 'ok', database: 'ok', redis: 'not_configured' },
     };
   }
 }
