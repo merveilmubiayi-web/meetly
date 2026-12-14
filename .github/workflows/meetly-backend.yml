@@ -40,7 +40,8 @@ jobs:
         shell: bash
         run: |
           npm audit --json > npm-audit.json || true
-          node -e "const a=require('./npm-audit.json'); const v=a.metadata?.vulnerabilities||{}; console.log('Dependency audit:', JSON.stringify(v)); console.log('Full report saved as npm-audit.json');"
+          npm audit --omit=dev --json > npm-audit-production.json || true
+          node -e "for (const f of ['npm-audit.json','npm-audit-production.json']) { const a=require('./'+f); console.log(f, JSON.stringify(a.metadata?.vulnerabilities||{})); }"
 
       - name: Enforce production dependency security
         run: npm audit --omit=dev --audit-level=high
@@ -68,6 +69,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: meetly-backend-npm-audit
-          path: backend/npm-audit.json
+          path: |
+            backend/npm-audit.json
+            backend/npm-audit-production.json
           if-no-files-found: ignore
           retention-days: 14
