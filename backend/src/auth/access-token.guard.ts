@@ -5,6 +5,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { DatabaseService } from '../database/database.service';
 import { Request } from 'express';
 
 export interface AuthenticatedRequest extends Request {
@@ -13,7 +14,10 @@ export interface AuthenticatedRequest extends Request {
 
 @Injectable()
 export class AccessTokenGuard implements CanActivate {
-  constructor(private readonly jwt: JwtService) {}
+  constructor(
+    private readonly jwt: JwtService,
+    private readonly database: DatabaseService,
+  ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
@@ -31,6 +35,16 @@ export class AccessTokenGuard implements CanActivate {
       if (payload.typ !== 'access' || !payload.sub || !payload.sid) {
         throw new UnauthorizedException('Invalid access token');
       }
+      const activeSession = await this.database.userSession.findFirst({
+        where: {
+          id: payload.sid,
+          userId: payload.sub,
+          revokedAt: null,
+          expiresAt: { gt: new Date() },
+        },
+        select: { id: true },
+      });
+      if (!activeSession) throw new UnauthorizedException('Session is no longer active');
       request.authUser = { userId: payload.sub, sessionId: payload.sid };
       return true;
     } catch {
