@@ -42,6 +42,8 @@ model User {
   sentMessages Message[]
   messageReceipts MessageReceipt[]
   createdConversations Conversation[]
+  callsStarted Call[] @relation("CallStarter")
+  callParticipations CallParticipant[]
 
   @@map("users")
 }
@@ -341,4 +343,55 @@ model MessageReceipt {
   @@id([messageId, userId])
   @@index([userId, readAt])
   @@map("message_receipts")
+}
+
+
+enum CallType {
+  AUDIO
+  VIDEO
+}
+
+enum CallStatus {
+  RINGING
+  ACCEPTED
+  REJECTED
+  CANCELLED
+  ENDED
+  MISSED
+}
+
+model Call {
+  id          String     @id @default(uuid()) @db.Uuid
+  roomName    String     @unique @map("room_name") @db.VarChar(80)
+  type        CallType
+  status      CallStatus @default(RINGING)
+  startedById String     @map("started_by_id") @db.Uuid
+  acceptedAt  DateTime?  @map("accepted_at") @db.Timestamptz(6)
+  endedAt     DateTime?  @map("ended_at") @db.Timestamptz(6)
+  expiresAt   DateTime   @map("expires_at") @db.Timestamptz(6)
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  startedBy   User               @relation("CallStarter", fields: [startedById], references: [id], onDelete: Cascade)
+  participants CallParticipant[]
+
+  @@index([status, expiresAt])
+  @@index([startedById, createdAt])
+  @@map("calls")
+}
+
+model CallParticipant {
+  callId      String    @map("call_id") @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  invitedAt   DateTime  @default(now()) @map("invited_at") @db.Timestamptz(6)
+  joinedAt    DateTime? @map("joined_at") @db.Timestamptz(6)
+  leftAt      DateTime? @map("left_at") @db.Timestamptz(6)
+  response    String    @default("PENDING") @db.VarChar(12)
+
+  call Call @relation(fields: [callId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([callId, userId])
+  @@index([userId, invitedAt])
+  @@map("call_participants")
 }
