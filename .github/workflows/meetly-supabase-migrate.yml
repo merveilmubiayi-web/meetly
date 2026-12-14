@@ -40,11 +40,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: backend/package.json
 
-      - name: Install backend dependencies
-        run: npm install --no-package-lock
+      - name: Resolve and lock backend dependencies
+        run: npm install --package-lock-only --ignore-scripts
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
 
       - name: Generate Prisma client
         run: npm run db:generate
@@ -52,8 +56,11 @@ jobs:
       - name: Validate Prisma schema
         run: npm run db:validate
 
+      - name: Check migration state before changes
+        run: npx prisma migrate status
+
       - name: Apply pending migrations
         run: npm run db:migrate:deploy
 
-      - name: Verify migration state
+      - name: Verify migration state after changes
         run: npx prisma migrate status
