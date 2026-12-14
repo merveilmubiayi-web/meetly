@@ -11,7 +11,6 @@ CREATE TABLE "posts" (
   "updated_at" TIMESTAMPTZ(6) NOT NULL,
   "deleted_at" TIMESTAMPTZ(6),
   CONSTRAINT "posts_pkey" PRIMARY KEY ("id"),
-  CONSTRAINT "posts_text_or_media_check" CHECK (length(trim("text")) > 0 OR EXISTS (SELECT 1 FROM "post_media" WHERE "post_id" = "id")),
   CONSTRAINT "posts_author_id_fkey" FOREIGN KEY ("author_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE
 );
 CREATE INDEX "posts_created_at_id_idx" ON "posts"("created_at" DESC, "id" DESC);
