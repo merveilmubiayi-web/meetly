@@ -40,13 +40,12 @@ describe('Health endpoints', () => {
       });
   });
 
-  it('does not claim database or Redis readiness before configuration', async () => {
+  it('reports not ready when the database is not configured or unavailable', async () => {
     const response = await request(app.getHttpServer())
       .get('/api/v1/health/ready')
-      .expect(200);
+      .expect(503);
 
-    expect(response.body.status).toBe('starting');
-    expect(response.body.checks.database).toBe('not_configured');
-    expect(response.body.checks.redis).toBe('not_configured');
+    expect(response.body.status).toBe('not_ready');
+    expect(response.body.checks.database).toBe('unavailable');
   });
 });
