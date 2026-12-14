@@ -56,7 +56,7 @@ Apply production migrations only through the protected manual GitHub Actions wor
 
 **Actions → Meetly 2.0 — apply Neon PostgreSQL migrations**
 
-The workflow requires `MEETLY_NEON_DATABASE_URL` and `MEETLY_NEON_DIRECT_URL` secrets in the `meetly-production` environment, plus an explicit confirmation input. The workflow is prepared for Neon; do not run it until the Neon project is provisioned, the data migration/cutover is reviewed, and both secrets are configured.
+The workflow requires the `MEETLY_NEON_DIRECT_URL` secret in the `meetly-production` environment, plus an explicit confirmation input. It passes that direct connection as `DATABASE_URL` only inside the migration job. Do not run it until the Neon project is provisioned and the data migration/cutover is reviewed.
 
 The legacy mobile Supabase project remains separate until its client migration is complete. Do not delete it or run Prisma migrations against it as part of the Neon cutover.
 
