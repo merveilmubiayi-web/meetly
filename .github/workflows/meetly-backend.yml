@@ -35,6 +35,13 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
 
+      - name: Upload generated dependency lockfile
+        uses: actions/upload-artifact@v4
+        with:
+          name: meetly-backend-package-lock
+          path: backend/package-lock.json
+          retention-days: 14
+
       - name: Audit all backend dependencies
         id: audit
         shell: bash
