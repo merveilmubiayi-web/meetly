@@ -8,6 +8,10 @@
 - The API currently runs as one Render instance. Its default Socket.IO adapter is therefore sufficient today.
 - Redis is already available to the API, but it is currently configured for cache and distributed HTTP throttling.
 
+## Render ingress and client IP
+
+The API runs behind Render's Cloudflare and load-balancer ingress. Rate-limit tracking must use the ingress-provided `CF-Connecting-IP` value, not the caller-controlled leftmost value in `X-Forwarded-For`. The API validates the header as an IP address and groups IPv6 addresses by /64. If the trusted header is missing or invalid, it falls back to the socket/request address; this is safe but may group traffic behind the proxy into one bucket. See Render's guidance on real client IP handling and Express's proxy trust warnings.
+
 ## Mobile-client transport audit
 
 The current React Native app does not declare `socket.io-client` in its root dependencies. The inspected messaging and incoming-call flows use Supabase Realtime channels (`supabase.channel(...)`) and PostgreSQL change subscriptions; calls media uses LiveKit. Therefore, the backend Socket.IO gateways are not currently the app's primary realtime transport. Adding a Redis adapter to those gateways alone would not distribute the mobile app's existing Supabase Realtime traffic.
