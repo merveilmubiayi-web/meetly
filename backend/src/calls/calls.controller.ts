@@ -1,4 +1,4 @@
-import { Body, Controller, Param, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Req, UseGuards } from '@nestjs/common';
 import { AccessTokenGuard, AuthenticatedRequest } from '../auth/access-token.guard';
 import { IsIn, IsUUID } from 'class-validator';
 import { CallsService } from './calls.service';
@@ -15,6 +15,11 @@ class RespondCallDto {
 @UseGuards(AccessTokenGuard)
 export class CallsController {
   constructor(private readonly calls: CallsService) {}
+
+  @Get('incoming')
+  incoming(@Req() req: AuthenticatedRequest) {
+    return this.calls.listIncoming(req.authUser!.userId);
+  }
 
   @Post()
   create(@Req() req: AuthenticatedRequest, @Body() body: CreateCallDto) {
