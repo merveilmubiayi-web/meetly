@@ -14,24 +14,28 @@ import { AccessTokenGuard, AuthenticatedRequest } from './access-token.guard';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { RefreshDto } from './dto/refresh.dto';
+import { Throttle } from '@nestjs/throttler';
 
 @Controller('auth')
 export class AuthController {
   constructor(private readonly auth: AuthService) {}
 
   @Post('register')
+  @Throttle({ auth: { limit: 5, ttl: 60_000 } })
   @HttpCode(HttpStatus.CREATED)
   register(@Body() body: RegisterDto, @Headers('user-agent') deviceLabel?: string) {
     return this.auth.register({ ...body, deviceLabel });
   }
 
   @Post('login')
+  @Throttle({ auth: { limit: 5, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
   login(@Body() body: LoginDto, @Headers('user-agent') deviceLabel?: string) {
     return this.auth.login({ ...body, deviceLabel });
   }
 
   @Post('refresh')
+  @Throttle({ auth: { limit: 10, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
   refresh(@Body() body: RefreshDto) {
     return this.auth.refresh(body.refreshToken);
