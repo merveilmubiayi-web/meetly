@@ -4,11 +4,19 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
+import { RedisService } from '../redis/redis.service';
 import { UpdateProfileDto } from './dto/update-profile.dto';
+
+const PUBLIC_PROFILE_CACHE_TTL_SECONDS = 60;
+const publicProfileCacheKey = (username: string) =>
+  `meetly:cache:public-profile:${username.toLowerCase()}`;
 
 @Injectable()
 export class ProfilesService {
-  constructor(private readonly database: DatabaseService) {}
+  constructor(
+    private readonly database: DatabaseService,
+    private readonly redis: RedisService,
+  ) {}
 
   async getMe(userId: string) {
     const user = await this.database.user.findUnique({
@@ -34,8 +42,16 @@ export class ProfilesService {
   }
 
   async getPublicProfile(username: string) {
+    const normalizedUsername = username.toLowerCase();
+    const cacheKey = publicProfileCacheKey(normalizedUsername);
+    const cached = await this.redis.getJson<{
+      isPublic: boolean;
+      [key: string]: unknown;
+    }>(cacheKey);
+    if (cached?.isPublic) return cached;
+
     const user = await this.database.user.findUnique({
-      where: { username: username.toLowerCase() },
+      where: { username: normalizedUsername },
       select: {
         id: true,
         displayName: true,
@@ -50,10 +66,18 @@ export class ProfilesService {
       },
     });
     if (!user || !user.isPublic) throw new NotFoundException('Profile not found');
+
+    // Only public, explicitly selected fields are cached. Private profiles and
+    // authenticated profile data are never written to Redis.
+    await this.redis.setJson(cacheKey, user, PUBLIC_PROFILE_CACHE_TTL_SECONDS);
     return user;
   }
 
   async update(userId: string, input: UpdateProfileDto) {
+    const previous = await this.database.user.findUnique({
+      where: { id: userId },
+      select: { username: true },
+    });
     const data = {
       ...input,
       ...(input.displayName !== undefined
@@ -88,6 +112,14 @@ export class ProfilesService {
         throw new NotFoundException('Profile not found');
       }
       throw error;
+    }
+
+    if (previous?.username) {
+      await this.redis.deleteKey(publicProfileCacheKey(previous.username));
+    }
+    const nextUsername = data.username ?? previous?.username;
+    if (nextUsername) {
+      await this.redis.deleteKey(publicProfileCacheKey(nextUsername));
     }
     return this.getMe(userId);
   }
