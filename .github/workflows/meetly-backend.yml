@@ -12,6 +12,7 @@ on:
       - feat/meetly-2.0-sprint-3-messaging
       - feat/meetly-2.0-sprint-4-calls
       - feat/meetly-2.0-sprint-4-2-call-events-expiry
+      - feat/meetly-2.0-sprint-4-3-livekit-webhooks
     paths:
       - "backend/**"
       - ".github/workflows/meetly-backend.yml"

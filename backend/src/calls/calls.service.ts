@@ -117,6 +117,16 @@ export class CallsService {
         where: { callId_userId: { callId, userId } },
         data: { response, ...(response === 'ACCEPTED' ? { joinedAt: now } : { leftAt: now }) },
       });
+      if (response === 'ACCEPTED') {
+        await tx.callParticipant.updateMany({
+          where: {
+            callId,
+            userId: member.call.startedById,
+            response: 'PENDING',
+          },
+          data: { response: 'ACCEPTED' },
+        });
+      }
       return tx.call.findUnique({
         where: { id: callId },
         select: { id: true, status: true, acceptedAt: true, endedAt: true, participants: { select: { userId: true } } },

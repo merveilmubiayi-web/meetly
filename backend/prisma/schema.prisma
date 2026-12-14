@@ -395,3 +395,17 @@ model CallParticipant {
   @@index([userId, invitedAt])
   @@map("call_participants")
 }
+
+
+// Durable receipt table makes LiveKit webhook processing idempotent.
+model LiveKitWebhookEvent {
+  id          String    @id @default(uuid()) @db.Uuid
+  eventId     String    @unique @map("event_id") @db.VarChar(128)
+  event       String    @db.VarChar(64)
+  roomName    String?   @map("room_name") @db.VarChar(80)
+  receivedAt  DateTime  @default(now()) @map("received_at") @db.Timestamptz(6)
+  processedAt DateTime? @map("processed_at") @db.Timestamptz(6)
+
+  @@index([roomName, receivedAt])
+  @@map("livekit_webhook_events")
+}
