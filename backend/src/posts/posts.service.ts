@@ -84,6 +84,11 @@ export class PostsService {
             position,
           })),
         },
+        hashtags: {
+          create: [...new Set((input.hashtags ?? []).map((tag) => tag.toLowerCase()))].map((name) => ({
+            hashtag: { connectOrCreate: { where: { name }, create: { name } } },
+          })),
+        },
       },
       select: {
         id: true,
@@ -92,6 +97,7 @@ export class PostsService {
         createdAt: true,
         author: { select: authorFields },
         media: { select: { id: true, url: true, mediaType: true, position: true } },
+        hashtags: { select: { hashtag: { select: { name: true } } } },
         _count: { select: { comments: { where: { deletedAt: null } }, reactions: true } },
       },
     });
