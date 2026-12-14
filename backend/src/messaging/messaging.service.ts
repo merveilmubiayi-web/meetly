@@ -1,0 +1,428 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { DatabaseService } from '../database/database.service';
+import { MessagingGateway } from './messaging.gateway';
+import { CreateGroupConversationDto } from './dto/create-group-conversation.dto';
+import { SendMessageDto } from './dto/send-message.dto';
+
+const safeUser = {
+  id: true,
+  displayName: true,
+  username: true,
+  avatarUrl: true,
+  isVerified: true,
+} as const;
+
+@Injectable()
+export class MessagingService {
+  constructor(
+    private readonly database: DatabaseService,
+    private readonly gateway: MessagingGateway,
+  ) {}
+
+  private parseLimit(rawLimit?: string): number {
+    const limit = rawLimit === undefined ? 30 : Number(rawLimit);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
+      throw new BadRequestException('Limit must be an integer between 1 and 50');
+    }
+    return limit;
+  }
+
+  private async assertNoBlock(userIds: string[]): Promise<void> {
+    const uniqueIds = [...new Set(userIds)];
+    if (uniqueIds.length < 2) return;
+    const blocked = await this.database.userBlock.findFirst({
+      where: {
+        OR: uniqueIds.flatMap((userId, index) =>
+          uniqueIds.slice(index + 1).flatMap((otherId) => [
+            { blockerId: userId, blockedId: otherId },
+            { blockerId: otherId, blockedId: userId },
+          ]),
+        ),
+      },
+      select: { blockerId: true },
+    });
+    if (blocked) throw new NotFoundException('Conversation not found');
+  }
+
+  private async assertMember(userId: string, conversationId: string) {
+    const membership = await this.database.conversationMember.findFirst({
+      where: { userId, conversationId, leftAt: null },
+      select: {
+        role: true,
+        conversation: {
+          select: {
+            id: true,
+            type: true,
+            members: {
+              where: { leftAt: null },
+              select: { userId: true },
+            },
+          },
+        },
+      },
+    });
+    if (!membership) throw new NotFoundException('Conversation not found');
+    if (membership.conversation.type === 'DIRECT') {
+      await this.assertNoBlock(membership.conversation.members.map((member) => member.userId));
+    }
+    return membership;
+  }
+
+  private messageSelect() {
+    return {
+      id: true,
+      conversationId: true,
+      senderId: true,
+      clientMessageId: true,
+      type: true,
+      body: true,
+      replyToId: true,
+      createdAt: true,
+      editedAt: true,
+      deletedAt: true,
+      sender: { select: safeUser },
+      attachments: {
+        select: {
+          id: true,
+          fileName: true,
+          mimeType: true,
+          sizeBytes: true,
+        },
+      },
+      receipts: {
+        select: { userId: true, deliveredAt: true, readAt: true },
+      },
+    } as const;
+  }
+
+  async createDirect(userId: string, targetUserId: string) {
+    if (userId === targetUserId) throw new BadRequestException('Cannot message yourself');
+    const target = await this.database.user.findUnique({
+      where: { id: targetUserId },
+      select: { id: true },
+    });
+    if (!target) throw new NotFoundException('User not found');
+    await this.assertNoBlock([userId, targetUserId]);
+    const directKey = [userId, targetUserId].sort().join(':');
+    return this.database.conversation.upsert({
+      where: { directKey },
+      create: {
+        type: 'DIRECT',
+        directKey,
+        createdById: userId,
+        members: {
+          create: [
+            { userId, role: 'ADMIN' },
+            { userId: targetUserId, role: 'MEMBER' },
+          ],
+        },
+      },
+      update: {},
+      select: {
+        id: true,
+        type: true,
+        createdAt: true,
+        members: {
+          where: { leftAt: null },
+          select: { user: { select: safeUser }, role: true },
+        },
+      },
+    });
+  }
+
+  async createGroup(userId: string, input: CreateGroupConversationDto) {
+    const memberIds = [...new Set([userId, ...input.memberIds])];
+    if (memberIds.length < 3) {
+      throw new BadRequestException('A group must contain at least three members');
+    }
+    if (memberIds.length > 50) throw new BadRequestException('A group cannot exceed 50 members');
+    const users = await this.database.user.findMany({
+      where: { id: { in: memberIds } },
+      select: { id: true },
+    });
+    if (users.length !== memberIds.length) throw new NotFoundException('One or more users were not found');
+    await this.assertNoBlock(memberIds);
+    return this.database.conversation.create({
+      data: {
+        type: 'GROUP',
+        title: input.title.trim(),
+        createdById: userId,
+        members: {
+          create: memberIds.map((memberId) => ({
+            userId: memberId,
+            role: memberId === userId ? 'ADMIN' : 'MEMBER',
+          })),
+        },
+      },
+      select: {
+        id: true,
+        type: true,
+        title: true,
+        createdAt: true,
+        members: {
+          select: { user: { select: safeUser }, role: true },
+        },
+      },
+    });
+  }
+
+  async listConversations(userId: string, cursor?: string, rawLimit?: string) {
+    const limit = this.parseLimit(rawLimit);
+    if (cursor) {
+      const membership = await this.database.conversationMember.findFirst({
+        where: { userId, conversationId: cursor, leftAt: null, archivedAt: null },
+        select: { conversationId: true },
+      });
+      if (!membership) throw new BadRequestException('Invalid conversation cursor');
+    }
+    const rows = await this.database.conversation.findMany({
+      where: {
+        members: { some: { userId, leftAt: null, archivedAt: null } },
+      },
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      take: limit + 1,
+      orderBy: [{ lastMessageAt: 'desc' }, { id: 'desc' }],
+      select: {
+        id: true,
+        type: true,
+        title: true,
+        createdAt: true,
+        lastMessageAt: true,
+        members: {
+          where: { leftAt: null },
+          select: { role: true, user: { select: safeUser } },
+        },
+        messages: {
+          where: { deletedAt: null },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: { id: true, body: true, senderId: true, createdAt: true, type: true },
+        },
+        _count: {
+          select: {
+            messages: {
+              where: {
+                deletedAt: null,
+                senderId: { not: userId },
+                receipts: { some: { userId, readAt: null } },
+              },
+            },
+          },
+        },
+      },
+    });
+    const hasMore = rows.length > limit;
+    const visible = rows.slice(0, limit);
+    const directIds = visible
+      .filter((conversation) => conversation.type === 'DIRECT')
+      .flatMap((conversation) => conversation.members.map((member) => member.user.id));
+    const blocked = directIds.length > 1
+      ? await this.database.userBlock.findMany({
+          where: {
+            OR: [
+              { blockerId: userId, blockedId: { in: directIds.filter((id) => id !== userId) } },
+              { blockedId: userId, blockerId: { in: directIds.filter((id) => id !== userId) } },
+            ],
+          },
+          select: { blockerId: true, blockedId: true },
+        })
+      : [];
+    const blockedIds = new Set(blocked.flatMap((item) => [item.blockerId, item.blockedId]));
+    const items = visible.filter((conversation) =>
+      conversation.type !== 'DIRECT' ||
+      !conversation.members.some((member) => member.user.id !== userId && blockedIds.has(member.user.id)),
+    );
+    return { items, nextCursor: hasMore ? visible[visible.length - 1]?.id ?? null : null };
+  }
+
+  async getConversation(userId: string, conversationId: string) {
+    await this.assertMember(userId, conversationId);
+    return this.database.conversation.findUnique({
+      where: { id: conversationId },
+      select: {
+        id: true,
+        type: true,
+        title: true,
+        createdAt: true,
+        lastMessageAt: true,
+        members: {
+          where: { leftAt: null },
+          select: {
+            role: true,
+            joinedAt: true,
+            lastReadAt: true,
+            user: { select: safeUser },
+          },
+        },
+      },
+    });
+  }
+
+  async listMessages(userId: string, conversationId: string, cursor?: string, rawLimit?: string) {
+    await this.assertMember(userId, conversationId);
+    const limit = this.parseLimit(rawLimit);
+    if (cursor) {
+      const exists = await this.database.message.findFirst({
+        where: { id: cursor, conversationId, deletedAt: null },
+        select: { id: true },
+      });
+      if (!exists) throw new BadRequestException('Invalid message cursor');
+    }
+    const rows = await this.database.message.findMany({
+      where: { conversationId, deletedAt: null },
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      take: limit + 1,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: this.messageSelect(),
+    });
+    const hasMore = rows.length > limit;
+    const items = rows.slice(0, limit);
+    return { items, nextCursor: hasMore ? items[items.length - 1]?.id ?? null : null };
+  }
+
+  async sendMessage(userId: string, conversationId: string, input: SendMessageDto) {
+    await this.assertMember(userId, conversationId);
+    const body = input.body.trim();
+    if (!body) throw new BadRequestException('Message cannot be empty');
+    if (input.clientMessageId) {
+      const existing = await this.database.message.findFirst({
+        where: { senderId: userId, clientMessageId: input.clientMessageId },
+        select: { id: true, conversationId: true },
+      });
+      if (existing) {
+        if (existing.conversationId !== conversationId) {
+          throw new BadRequestException('clientMessageId has already been used');
+        }
+        return this.database.message.findUnique({
+          where: { id: existing.id },
+          select: this.messageSelect(),
+        });
+      }
+    }
+    if (input.replyToId) {
+      const parent = await this.database.message.findFirst({
+        where: { id: input.replyToId, conversationId, deletedAt: null },
+        select: { id: true },
+      });
+      if (!parent) throw new NotFoundException('Reply target not found');
+    }
+    const memberRows = await this.database.conversationMember.findMany({
+      where: { conversationId, leftAt: null, userId: { not: userId } },
+      select: { userId: true },
+    });
+    const message = await this.database.$transaction(async (tx) => {
+      const created = await tx.message.create({
+        data: {
+          conversationId,
+          senderId: userId,
+          body,
+          clientMessageId: input.clientMessageId,
+          replyToId: input.replyToId,
+          receipts: {
+            create: memberRows.map((member) => ({ userId: member.userId })),
+          },
+        },
+        select: this.messageSelect(),
+      });
+      await tx.conversation.update({
+        where: { id: conversationId },
+        data: { lastMessageAt: created.createdAt },
+      });
+      return created;
+    });
+    this.gateway.emitNewMessage(conversationId, message);
+    return message;
+  }
+
+  async editMessage(userId: string, conversationId: string, messageId: string, rawBody: string) {
+    await this.assertMember(userId, conversationId);
+    const body = rawBody?.trim();
+    if (!body || body.length > 5000) throw new BadRequestException('Message must contain 1 to 5000 characters');
+    const result = await this.database.message.updateMany({
+      where: { id: messageId, conversationId, senderId: userId, deletedAt: null },
+      data: { body, editedAt: new Date() },
+    });
+    if (!result.count) throw new NotFoundException('Message not found');
+    const message = await this.database.message.findUnique({
+      where: { id: messageId },
+      select: this.messageSelect(),
+    });
+    this.gateway.emitMessageUpdated(conversationId, message);
+    return message;
+  }
+
+  async deleteMessage(userId: string, conversationId: string, messageId: string) {
+    await this.assertMember(userId, conversationId);
+    const result = await this.database.message.updateMany({
+      where: { id: messageId, conversationId, senderId: userId, deletedAt: null },
+      data: { body: '', deletedAt: new Date() },
+    });
+    if (!result.count) throw new NotFoundException('Message not found');
+    const message = await this.database.message.findUnique({
+      where: { id: messageId },
+      select: this.messageSelect(),
+    });
+    this.gateway.emitMessageUpdated(conversationId, message);
+    return { deleted: true };
+  }
+
+  async markRead(userId: string, conversationId: string) {
+    await this.assertMember(userId, conversationId);
+    const now = new Date();
+    const result = await this.database.$transaction(async (tx) => {
+      const receipts = await tx.messageReceipt.updateMany({
+        where: {
+          userId,
+          readAt: null,
+          message: { conversationId, senderId: { not: userId }, deletedAt: null },
+        },
+        data: { deliveredAt: now, readAt: now },
+      });
+      await tx.conversationMember.update({
+        where: { conversationId_userId: { conversationId, userId } },
+        data: { lastReadAt: now },
+      });
+      return receipts.count;
+    });
+    this.gateway.emitReceipt(conversationId, { userId, readAt: now, updatedCount: result });
+    return { readAt: now, updatedCount: result };
+  }
+
+  async addMember(actorId: string, conversationId: string, newUserId: string) {
+    const membership = await this.assertMember(actorId, conversationId);
+    if (membership.conversation.type !== 'GROUP' || membership.role !== 'ADMIN') {
+      throw new ForbiddenException('Only group admins can add members');
+    }
+    const target = await this.database.user.findUnique({ where: { id: newUserId }, select: { id: true } });
+    if (!target) throw new NotFoundException('User not found');
+    const current = membership.conversation.members.map((member) => member.userId);
+    await this.assertNoBlock([...current, newUserId]);
+    await this.database.conversationMember.upsert({
+      where: { conversationId_userId: { conversationId, userId: newUserId } },
+      create: { conversationId, userId: newUserId },
+      update: { leftAt: null, archivedAt: null, joinedAt: new Date() },
+    });
+    return { added: true };
+  }
+
+  async removeMember(actorId: string, conversationId: string, targetUserId: string) {
+    const membership = await this.assertMember(actorId, conversationId);
+    if (membership.conversation.type !== 'GROUP') {
+      throw new BadRequestException('Direct conversation members cannot be removed');
+    }
+    if (actorId !== targetUserId && membership.role !== 'ADMIN') {
+      throw new ForbiddenException('Only group admins can remove other members');
+    }
+    const target = await this.database.conversationMember.updateMany({
+      where: { conversationId, userId: targetUserId, leftAt: null },
+      data: { leftAt: new Date() },
+    });
+    if (!target.count) throw new NotFoundException('Member not found');
+    return { removed: true };
+  }
+}
