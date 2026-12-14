@@ -36,4 +36,24 @@ describe('RedisThrottlerStorage', () => {
     expect(second.isBlocked).toBe(true);
     expect(second.totalHits).toBe(2);
   });
+  it('keeps the block active beyond the counter window and resets after the block expires', async () => {
+    jest.useFakeTimers();
+    const redis = { incrementRateLimit: jest.fn().mockResolvedValue(null) };
+    const storage = new RedisThrottlerStorage(redis as never);
+
+    await storage.increment('client', 1_000, 1, 5_000, 'auth');
+    const blocked = await storage.increment('client', 1_000, 1, 5_000, 'auth');
+    expect(blocked.isBlocked).toBe(true);
+
+    jest.advanceTimersByTime(1_500);
+    const stillBlocked = await storage.increment('client', 1_000, 1, 5_000, 'auth');
+    expect(stillBlocked.isBlocked).toBe(true);
+
+    jest.advanceTimersByTime(3_500);
+    const afterBlock = await storage.increment('client', 1_000, 1, 5_000, 'auth');
+    expect(afterBlock).toMatchObject({ totalHits: 1, isBlocked: false });
+
+    jest.useRealTimers();
+  });
+
 });
