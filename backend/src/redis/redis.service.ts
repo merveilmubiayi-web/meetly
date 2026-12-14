@@ -67,6 +67,84 @@ export class RedisService implements OnModuleDestroy {
     }
   }
 
+
+  async incrementRateLimit(
+    key: string,
+    ttlMilliseconds: number,
+    limit: number,
+    blockDurationMilliseconds: number,
+  ): Promise<{
+    totalHits: number;
+    timeToExpire: number;
+    isBlocked: boolean;
+    timeToBlockExpire: number;
+  } | null> {
+    if (
+      !this.client ||
+      !Number.isFinite(ttlMilliseconds) ||
+      ttlMilliseconds < 1 ||
+      !Number.isInteger(limit) ||
+      limit < 1 ||
+      !Number.isFinite(blockDurationMilliseconds) ||
+      blockDurationMilliseconds < 1
+    ) {
+      return null;
+    }
+
+    // One Lua transaction keeps hit counting, expiry, and blocking atomic
+    // across every API instance sharing this Redis deployment.
+    const script = `
+      local blockTtl = redis.call('PTTL', KEYS[2])
+      if blockTtl > 0 then
+        local hits = tonumber(redis.call('GET', KEYS[1]) or '0')
+        local counterTtl = redis.call('PTTL', KEYS[1])
+        return { hits, math.max(counterTtl, 0), 1, blockTtl }
+      end
+
+      if redis.call('EXISTS', KEYS[2]) == 1 then
+        redis.call('DEL', KEYS[1], KEYS[2])
+      end
+
+      local hits = redis.call('INCR', KEYS[1])
+      if hits == 1 then
+        redis.call('PEXPIRE', KEYS[1], ARGV[1])
+      end
+
+      local counterTtl = redis.call('PTTL', KEYS[1])
+      local blocked = 0
+      local timeToBlockExpire = 0
+      if hits > tonumber(ARGV[2]) then
+        redis.call('SET', KEYS[2], '1', 'PX', ARGV[3])
+        blocked = 1
+        timeToBlockExpire = tonumber(ARGV[3])
+      end
+
+      return { hits, math.max(counterTtl, 0), blocked, timeToBlockExpire }
+    `;
+
+    try {
+      const result = (await this.client.eval(
+        script,
+        2,
+        `meetly:ratelimit:${key}`,
+        `meetly:ratelimit:${key}:blocked`,
+        String(ttlMilliseconds),
+        String(limit),
+        String(blockDurationMilliseconds),
+      )) as [number, number, number, number];
+      if (!Array.isArray(result) || result.length !== 4) return null;
+      return {
+        totalHits: Number(result[0]),
+        timeToExpire: Math.max(0, Math.ceil(Number(result[1]) / 1_000)),
+        isBlocked: Number(result[2]) === 1,
+        timeToBlockExpire: Math.max(0, Math.ceil(Number(result[3]) / 1_000)),
+      };
+    } catch {
+      // The storage adapter falls back to per-instance memory if Redis is down.
+      return null;
+    }
+  }
+
   async onModuleDestroy(): Promise<void> {
     if (this.client && this.client.status !== 'end') {
       this.client.disconnect();
