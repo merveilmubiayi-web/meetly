@@ -1,0 +1,149 @@
+import {
+  BadRequestException, ForbiddenException, Injectable, NotFoundException,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { JwtService } from '@nestjs/jwt';
+import { randomUUID } from 'crypto';
+import { DatabaseService } from '../database/database.service';
+
+@Injectable()
+export class CallsService {
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly jwt: JwtService,
+    private readonly config: ConfigService,
+  ) {}
+
+  private async participant(userId: string, callId: string) {
+    const row = await this.db.callParticipant.findUnique({
+      where: { callId_userId: { callId, userId } },
+      include: { call: true },
+    });
+    if (!row) throw new NotFoundException('Call not found');
+    return row;
+  }
+
+  private async assertParticipantsNotBlocked(userId: string, otherUserId: string) {
+    const blocked = await this.db.userBlock.findFirst({
+      where: {
+        OR: [
+          { blockerId: userId, blockedId: otherUserId },
+          { blockerId: otherUserId, blockedId: userId },
+        ],
+      },
+      select: { blockerId: true },
+    });
+    if (blocked) throw new ForbiddenException('Calls are unavailable between these users');
+  }
+
+  async create(userId: string, targetUserId: string, type: 'AUDIO' | 'VIDEO') {
+    if (userId === targetUserId) throw new BadRequestException('Cannot call yourself');
+    const target = await this.db.user.findUnique({ where: { id: targetUserId }, select: { id: true } });
+    if (!target) throw new NotFoundException('User not found');
+    await this.assertParticipantsNotBlocked(userId, targetUserId);
+
+    const id = randomUUID();
+    const roomName = `meetly-${id}`;
+    const participantIds = [userId, targetUserId].sort();
+
+    // Serialize call creation for both participants. Transaction-scoped advisory
+    // locks close the race where two concurrent requests both observe no active call.
+    return this.db.$transaction(async (tx) => {
+      for (const participantId of participantIds) {
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${participantId}, 0))`;
+      }
+
+      const active = await tx.callParticipant.findFirst({
+        where: {
+          userId: { in: participantIds },
+          call: { status: { in: ['RINGING', 'ACCEPTED'] } },
+        },
+        select: { callId: true },
+      });
+      if (active) throw new ForbiddenException('One participant is already in a call');
+
+      return tx.call.create({
+        data: {
+          id, roomName, type, startedById: userId,
+          expiresAt: new Date(Date.now() + 45_000),
+          participants: { create: [{ userId }, { userId: targetUserId }] },
+        },
+        select: {
+          id: true, type: true, status: true, roomName: true, expiresAt: true,
+          participants: { select: { userId: true, response: true } },
+        },
+      });
+    });
+  }
+
+  async respond(userId: string, callId: string, response: 'ACCEPTED' | 'REJECTED') {
+    const member = await this.participant(userId, callId);
+    if (member.call.status !== 'RINGING' || member.call.expiresAt <= new Date()) {
+      throw new BadRequestException('Call is no longer available');
+    }
+    if (member.call.startedById === userId) throw new ForbiddenException('Caller cannot accept their own call');
+    await this.assertParticipantsNotBlocked(userId, member.call.startedById);
+    const now = new Date();
+    return this.db.$transaction(async (tx) => {
+      await tx.callParticipant.update({
+        where: { callId_userId: { callId, userId } },
+        data: { response, ...(response === 'ACCEPTED' ? { joinedAt: now } : { leftAt: now }) },
+      });
+      return tx.call.update({
+        where: { id: callId },
+        data: response === 'ACCEPTED'
+          ? { status: 'ACCEPTED', acceptedAt: now }
+          : { status: 'REJECTED', endedAt: now },
+        select: { id: true, status: true, acceptedAt: true, endedAt: true },
+      });
+    });
+  }
+
+  async finish(userId: string, callId: string, status: 'CANCELLED' | 'ENDED') {
+    const member = await this.participant(userId, callId);
+    if (!['RINGING', 'ACCEPTED'].includes(member.call.status)) {
+      throw new BadRequestException('Call is already finished');
+    }
+    if (status === 'CANCELLED' && member.call.startedById !== userId) {
+      throw new ForbiddenException('Only the caller can cancel a ringing call');
+    }
+    return this.db.$transaction(async (tx) => {
+      await tx.callParticipant.updateMany({
+        where: { callId, leftAt: null },
+        data: { leftAt: new Date() },
+      });
+      return tx.call.update({
+        where: { id: callId },
+        data: { status, endedAt: new Date() },
+        select: { id: true, status: true, endedAt: true },
+      });
+    });
+  }
+
+  async token(userId: string, callId: string) {
+    const member = await this.participant(userId, callId);
+    if (member.call.status !== 'ACCEPTED' || member.response !== 'ACCEPTED') {
+      throw new ForbiddenException('Call has not been accepted');
+    }
+    const otherParticipant = await this.db.callParticipant.findFirst({
+      where: { callId, userId: { not: userId } },
+      select: { userId: true },
+    });
+    if (!otherParticipant) throw new NotFoundException('Call participant not found');
+    await this.assertParticipantsNotBlocked(userId, otherParticipant.userId);
+
+    const apiKey = this.config.get<string>('LIVEKIT_API_KEY');
+    const secret = this.config.get<string>('LIVEKIT_API_SECRET');
+    const serverUrl = this.config.get<string>('LIVEKIT_URL');
+    if (!apiKey || !secret || !serverUrl) throw new BadRequestException('LiveKit is not configured');
+    const token = await this.jwt.signAsync({
+      iss: apiKey,
+      sub: userId,
+      video: { roomJoin: true, room: member.call.roomName, canPublish: true, canSubscribe: true },
+    }, {
+      secret, algorithm: 'HS256', expiresIn: '5m',
+      header: { typ: 'JWT', alg: 'HS256' },
+    });
+    return { serverUrl, token, expiresIn: 300 };
+  }
+}

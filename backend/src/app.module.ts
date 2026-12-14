@@ -10,6 +10,7 @@ import { RelationshipsModule } from './relationships/relationships.module';
 import { PostsModule } from './posts/posts.module';
 import { StoriesModule } from './stories/stories.module';
 import { MessagingModule } from './messaging/messaging.module';
+import { CallsModule } from './calls/calls.module';
 
 @Module({
   imports: [
@@ -29,6 +30,9 @@ import { MessagingModule } from './messaging/messaging.module';
           then: Joi.string().min(32).required(),
           otherwise: Joi.string().min(32).default('meetly-development-only-secret-change-before-deploy'),
         }),
+        LIVEKIT_URL: Joi.string().uri().allow('').default(''),
+        LIVEKIT_API_KEY: Joi.string().allow('').default(''),
+        LIVEKIT_API_SECRET: Joi.string().allow('').default(''),
         LOG_LEVEL: Joi.string()
           .valid('error', 'warn', 'log', 'debug', 'verbose')
           .default('log'),
@@ -43,6 +47,7 @@ import { MessagingModule } from './messaging/messaging.module';
     PostsModule,
     StoriesModule,
     MessagingModule,
+    CallsModule,
   ],
 })
 export class AppModule {}
