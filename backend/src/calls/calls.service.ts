@@ -125,7 +125,9 @@ export class CallsService {
     if (!['RINGING', 'ACCEPTED'].includes(member.call.status)) {
       throw new BadRequestException('Call is already finished');
     }
-    if (status === 'CANCELLED' && member.call.status !== 'RINGING') {\n      throw new BadRequestException('Only a ringing call can be cancelled');\n    }\n    if (status === 'CANCELLED' && member.call.startedById !== userId) {
+    if (status === 'CANCELLED' && member.call.status !== 'RINGING') {
+      throw new BadRequestException('Only a ringing call can be cancelled');
+    }\n    if (status === 'CANCELLED' && member.call.startedById !== userId) {
       throw new ForbiddenException('Only the caller can cancel a ringing call');
     }
     const now = new Date();
