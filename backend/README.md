@@ -26,8 +26,8 @@ The mobile client still uses some legacy Supabase Auth/Realtime/Edge Function fl
 
 ## Neon database configuration
 
-- `DATABASE_URL` is the pooled Neon connection string used by the API.
-- `DIRECT_URL` is the direct Neon connection string used by Prisma migrations.
+- `DATABASE_URL` is the pooled Neon connection string used by the running API.
+- The protected migration workflow supplies the direct Neon connection as `DATABASE_URL` only for the migration job, so the application build does not need a second database URL.
 
 The schema and migrations are provider-neutral PostgreSQL. The Neon production cutover remains a separate, explicitly reviewed operation; never apply migrations until the target Neon database and secrets are confirmed.
 
