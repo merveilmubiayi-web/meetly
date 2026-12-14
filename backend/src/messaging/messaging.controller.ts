@@ -14,6 +14,8 @@ import { AccessTokenGuard, AuthenticatedRequest } from '../auth/access-token.gua
 import { CreateDirectConversationDto } from './dto/create-direct-conversation.dto';
 import { CreateGroupConversationDto } from './dto/create-group-conversation.dto';
 import { SendMessageDto } from './dto/send-message.dto';
+import { EditMessageDto } from './dto/edit-message.dto';
+import { AddMemberDto } from './dto/add-member.dto';
 import { MessagingService } from './messaging.service';
 
 @Controller('messaging')
@@ -65,7 +67,7 @@ export class MessagingController {
     @Req() req: AuthenticatedRequest,
     @Param('conversationId') id: string,
     @Param('messageId') messageId: string,
-    @Body() body: Pick<SendMessageDto, 'body'>,
+    @Body() body: EditMessageDto,
   ) {
     return this.messaging.editMessage(req.authUser!.userId, id, messageId, body.body);
   }
@@ -88,7 +90,7 @@ export class MessagingController {
   addMember(
     @Req() req: AuthenticatedRequest,
     @Param('conversationId') id: string,
-    @Body() body: { userId: string },
+    @Body() body: AddMemberDto,
   ) {
     return this.messaging.addMember(req.authUser!.userId, id, body.userId);
   }
