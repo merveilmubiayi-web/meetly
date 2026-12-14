@@ -4,12 +4,10 @@
   "private": true,
   "description": "Meetly 2.0 API — modular NestJS backend",
   "license": "UNLICENSED",
-  "engines": {
-    "node": ">=20.11"
-  },
+  "engines": { "node": ">=20.11" },
   "scripts": {
-    "build": "nest build",
-    "start": "nest start",
+    "build": "nest build --path tsconfig.build.json",
+    "start": "node dist/main.js",
     "start:dev": "nest start --watch",
     "start:prod": "node dist/main.js",
     "lint": "eslint \"src/**/*.ts\"",
@@ -68,27 +66,14 @@
     "@types/bcryptjs": "^2.4.6"
   },
   "jest": {
-    "moduleFileExtensions": [
-      "js",
-      "json",
-      "ts"
-    ],
+    "moduleFileExtensions": ["js", "json", "ts"],
     "rootDir": ".",
     "testRegex": ".*\\.(spec|e2e-spec)\\.ts$",
-    "transform": {
-      "^.+\\.(t|j)s$": "ts-jest"
-    },
-    "collectCoverageFrom": [
-      "src/**/*.(t|j)s"
-    ],
+    "transform": { "^.+\\.(t|j)s$": "ts-jest" },
+    "collectCoverageFrom": ["src/**/*.(t|j)s"],
     "testEnvironment": "node",
     "coverageThreshold": {
-      "global": {
-        "branches": 35,
-        "functions": 40,
-        "lines": 60,
-        "statements": 60
-      }
+      "global": { "branches": 35, "functions": 40, "lines": 60, "statements": 60 }
     }
   },
   "overrides": {
