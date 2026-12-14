@@ -33,9 +33,16 @@ describe('PostsService', () => {
 
   it('creates posts with the authenticated author and normalized text', async () => {
     database.post.create.mockResolvedValue({ id: 'post-1' });
-    await service.create('trusted-user-id', { text: '  Hello  ' });
+    await service.create('trusted-user-id', { text: '  Hello  ', hashtags: ['Meetly', 'KINSHASA', 'meetly'] });
     expect(database.post.create).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ authorId: 'trusted-user-id', text: 'Hello' }),
+      data: expect.objectContaining({
+        authorId: 'trusted-user-id',
+        text: 'Hello',
+        hashtags: { create: [
+          { hashtag: { connectOrCreate: { where: { name: 'meetly' }, create: { name: 'meetly' } } } },
+          { hashtag: { connectOrCreate: { where: { name: 'kinshasa' }, create: { name: 'kinshasa' } } } },
+        ] },
+      }),
     }));
   });
 
