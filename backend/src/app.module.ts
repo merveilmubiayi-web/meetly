@@ -9,6 +9,7 @@ import { ProfilesModule } from './profiles/profiles.module';
 import { RelationshipsModule } from './relationships/relationships.module';
 import { PostsModule } from './posts/posts.module';
 import { StoriesModule } from './stories/stories.module';
+import { MessagingModule } from './messaging/messaging.module';
 
 @Module({
   imports: [
@@ -41,6 +42,7 @@ import { StoriesModule } from './stories/stories.module';
     RelationshipsModule,
     PostsModule,
     StoriesModule,
+    MessagingModule,
   ],
 })
 export class AppModule {}
