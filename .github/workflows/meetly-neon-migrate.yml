@@ -27,16 +27,15 @@ jobs:
       run:
         working-directory: backend
     env:
-      DATABASE_URL: ${{ secrets.MEETLY_NEON_DATABASE_URL }}
-      DIRECT_URL: ${{ secrets.MEETLY_NEON_DIRECT_URL }}
+      DATABASE_URL: ${{ secrets.MEETLY_NEON_DIRECT_URL }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Require both Neon connection secrets
         shell: bash
         run: |
-          if [ -z "$DATABASE_URL" ] || [ -z "$DIRECT_URL" ]; then
-            echo "::error::Add MEETLY_NEON_DATABASE_URL and MEETLY_NEON_DIRECT_URL as secrets in the meetly-production environment."
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Add MEETLY_NEON_DIRECT_URL as a secret in the meetly-production environment."
             exit 1
           fi
 
