@@ -10,6 +10,7 @@ on:
       - feat/meetly-2.0-sprint-2-content-feed
       - feat/meetly-2.0-sprint-2-stories-hashtags
       - feat/meetly-2.0-sprint-3-messaging
+      - feat/meetly-2.0-sprint-4-calls
     paths:
       - "backend/**"
       - ".github/workflows/meetly-backend.yml"
