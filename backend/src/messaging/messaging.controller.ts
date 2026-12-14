@@ -1,0 +1,104 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import { AccessTokenGuard, AuthenticatedRequest } from '../auth/access-token.guard';
+import { CreateDirectConversationDto } from './dto/create-direct-conversation.dto';
+import { CreateGroupConversationDto } from './dto/create-group-conversation.dto';
+import { SendMessageDto } from './dto/send-message.dto';
+import { MessagingService } from './messaging.service';
+
+@Controller('messaging')
+@UseGuards(AccessTokenGuard)
+export class MessagingController {
+  constructor(private readonly messaging: MessagingService) {}
+
+  @Post('direct')
+  createDirect(@Req() req: AuthenticatedRequest, @Body() body: CreateDirectConversationDto) {
+    return this.messaging.createDirect(req.authUser!.userId, body.targetUserId);
+  }
+
+  @Post('groups')
+  createGroup(@Req() req: AuthenticatedRequest, @Body() body: CreateGroupConversationDto) {
+    return this.messaging.createGroup(req.authUser!.userId, body);
+  }
+
+  @Get('conversations')
+  list(@Req() req: AuthenticatedRequest, @Query('cursor') cursor?: string, @Query('limit') limit?: string) {
+    return this.messaging.listConversations(req.authUser!.userId, cursor, limit);
+  }
+
+  @Get('conversations/:conversationId')
+  get(@Req() req: AuthenticatedRequest, @Param('conversationId') id: string) {
+    return this.messaging.getConversation(req.authUser!.userId, id);
+  }
+
+  @Get('conversations/:conversationId/messages')
+  messages(
+    @Req() req: AuthenticatedRequest,
+    @Param('conversationId') id: string,
+    @Query('cursor') cursor?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.messaging.listMessages(req.authUser!.userId, id, cursor, limit);
+  }
+
+  @Post('conversations/:conversationId/messages')
+  send(
+    @Req() req: AuthenticatedRequest,
+    @Param('conversationId') id: string,
+    @Body() body: SendMessageDto,
+  ) {
+    return this.messaging.sendMessage(req.authUser!.userId, id, body);
+  }
+
+  @Patch('conversations/:conversationId/messages/:messageId')
+  edit(
+    @Req() req: AuthenticatedRequest,
+    @Param('conversationId') id: string,
+    @Param('messageId') messageId: string,
+    @Body() body: Pick<SendMessageDto, 'body'>,
+  ) {
+    return this.messaging.editMessage(req.authUser!.userId, id, messageId, body.body);
+  }
+
+  @Delete('conversations/:conversationId/messages/:messageId')
+  delete(
+    @Req() req: AuthenticatedRequest,
+    @Param('conversationId') id: string,
+    @Param('messageId') messageId: string,
+  ) {
+    return this.messaging.deleteMessage(req.authUser!.userId, id, messageId);
+  }
+
+  @Post('conversations/:conversationId/read')
+  markRead(@Req() req: AuthenticatedRequest, @Param('conversationId') id: string) {
+    return this.messaging.markRead(req.authUser!.userId, id);
+  }
+
+  @Post('conversations/:conversationId/members')
+  addMember(
+    @Req() req: AuthenticatedRequest,
+    @Param('conversationId') id: string,
+    @Body() body: { userId: string },
+  ) {
+    return this.messaging.addMember(req.authUser!.userId, id, body.userId);
+  }
+
+  @Delete('conversations/:conversationId/members/:userId')
+  removeMember(
+    @Req() req: AuthenticatedRequest,
+    @Param('conversationId') id: string,
+    @Param('userId') userId: string,
+  ) {
+    return this.messaging.removeMember(req.authUser!.userId, id, userId);
+  }
+}
