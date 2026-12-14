@@ -5,7 +5,7 @@ Meetly is a mobile social and communication application. The existing Expo clien
 ## Target infrastructure
 
 - **API:** NestJS 11 / Node.js 20.11+ on Render.
-- **Primary database:** Neon PostgreSQL, accessed through Prisma. Use the pooled Neon URL as `DATABASE_URL` at runtime and the direct Neon URL as `DIRECT_URL` for Prisma migrations.
+- **Primary database:** Neon PostgreSQL, accessed through Prisma. Use the pooled Neon URL as `DATABASE_URL` at runtime. The protected migration workflow uses a separate direct Neon connection secret.
 - **Redis:** Upstash Redis over TLS (`rediss://`) through `REDIS_URL`, for public-profile caching and distributed HTTP rate limiting.
 - **Calls:** LiveKit Cloud for audio/video media; NestJS issues room tokens and verifies LiveKit webhooks.
 - **Object/file storage:** Cloudflare R2 for images, attachments and other durable objects, using private buckets and short-lived signed uploads/downloads.
@@ -51,7 +51,6 @@ The backend requires Node.js 20.11 or newer. CI currently runs on Node.js 22.
 Prisma owns the PostgreSQL schema and migration history in `backend/prisma/migrations`.
 
 - `DATABASE_URL`: pooled Neon PostgreSQL connection for the running API.
-- `DIRECT_URL`: direct Neon PostgreSQL connection for Prisma CLI migrations.
 
 Apply production migrations only through the protected manual GitHub Actions workflow:
 
