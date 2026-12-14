@@ -17,12 +17,12 @@ This document is the provider checklist for the target Meetly architecture. A pa
 ### Neon PostgreSQL
 
 - Runtime: `DATABASE_URL` should be the pooled Neon connection string.
-- Prisma migrations: `DIRECT_URL` should be the direct (non-pooled) Neon connection string.
-- GitHub production migration secrets: `MEETLY_NEON_DATABASE_URL` and `MEETLY_NEON_DIRECT_URL`.
+- The protected migration workflow uses the direct (non-pooled) Neon connection as `DATABASE_URL` only for the migration job.
+- GitHub production migration secret: `MEETLY_NEON_DIRECT_URL`.
 - Do not switch production until the Neon project exists, the current database has been exported/imported or deliberately recreated, row counts and constraints have been checked, Prisma migration status is clean, and the API readiness endpoint succeeds against Neon.
 - Keep legacy mobile Supabase Auth/Realtime/Edge Functions until the mobile client migration is implemented and tested. The existing Supabase project must not be deleted as part of this backend database cutover.
 
-Neon's pooled endpoints are intended for application connections; direct endpoints are appropriate for migration tooling. See the [Neon Prisma and connection guidance](https://neon.com/docs/guides/prisma).
+Neon's pooled endpoints are intended for application connections; direct endpoints are appropriate for migration tooling. This avoids adding a required `DIRECT_URL` environment variable to the running Render service. See the [Neon Prisma and connection guidance](https://neon.com/docs/guides/prisma).
 
 ### Upstash Redis
 
