@@ -36,6 +36,8 @@ model User {
   comments Comment[]
   reactions PostReaction[]
   bookmarks PostBookmark[]
+  authoredStories Story[] @relation("StoryAuthor")
+  storyViews StoryView[] @relation("StoryViewer")
 
   @@map("users")
 }
@@ -113,6 +115,7 @@ model Post {
   comments  Comment[]
   reactions PostReaction[]
   bookmarks PostBookmark[]
+  hashtags PostHashtag[]
 
   @@index([createdAt, id])
   @@index([authorId, createdAt, id])
@@ -174,4 +177,58 @@ model PostBookmark {
   @@id([postId, userId])
   @@index([userId, createdAt])
   @@map("post_bookmarks")
+}
+
+
+model Hashtag {
+  id        String        @id @default(uuid()) @db.Uuid
+  name      String        @unique @db.VarChar(64)
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  posts     PostHashtag[]
+
+  @@map("hashtags")
+}
+
+model PostHashtag {
+  postId    String   @map("post_id") @db.Uuid
+  hashtagId String   @map("hashtag_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  post    Post    @relation(fields: [postId], references: [id], onDelete: Cascade)
+  hashtag Hashtag @relation(fields: [hashtagId], references: [id], onDelete: Cascade)
+
+  @@id([postId, hashtagId])
+  @@index([hashtagId, createdAt])
+  @@map("post_hashtags")
+}
+
+model Story {
+  id         String         @id @default(uuid()) @db.Uuid
+  authorId   String         @map("author_id") @db.Uuid
+  mediaUrl   String         @map("media_url") @db.VarChar(2048)
+  mediaType  String         @map("media_type") @db.VarChar(10)
+  caption    String         @default("") @db.VarChar(300)
+  visibility PostVisibility @default("PUBLIC")
+  createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt  DateTime       @map("expires_at") @db.Timestamptz(6)
+
+  author User       @relation("StoryAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  views  StoryView[]
+
+  @@index([expiresAt])
+  @@index([authorId, createdAt])
+  @@map("stories")
+}
+
+model StoryView {
+  storyId  String   @map("story_id") @db.Uuid
+  viewerId String   @map("viewer_id") @db.Uuid
+  viewedAt DateTime @default(now()) @map("viewed_at") @db.Timestamptz(6)
+
+  story  Story @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  viewer User  @relation("StoryViewer", fields: [viewerId], references: [id], onDelete: Cascade)
+
+  @@id([storyId, viewerId])
+  @@index([viewerId, viewedAt])
+  @@map("story_views")
 }
