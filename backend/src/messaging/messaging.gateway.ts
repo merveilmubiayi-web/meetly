@@ -76,11 +76,43 @@ export class MessagingGateway implements OnGatewayConnection, OnGatewayDisconnec
     const userId = client.data.userId;
     const conversationId = payload?.conversationId;
     if (!userId || !conversationId) return { joined: false };
+
     const member = await this.database.conversationMember.findFirst({
       where: { conversationId, userId, leftAt: null },
-      select: { conversationId: true },
+      select: {
+        conversationId: true,
+        conversation: {
+          select: {
+            type: true,
+            members: {
+              where: { leftAt: null },
+              select: { userId: true },
+            },
+          },
+        },
+      },
     });
     if (!member) return { joined: false };
+
+    // A direct conversation must stop broadcasting immediately after either
+    // participant blocks the other, including already-authenticated sockets.
+    if (member.conversation.type === 'DIRECT') {
+      const otherIds = member.conversation.members
+        .map((item) => item.userId)
+        .filter((id) => id !== userId);
+      if (otherIds.length !== 1) return { joined: false };
+      const blocked = await this.database.userBlock.findFirst({
+        where: {
+          OR: [
+            { blockerId: userId, blockedId: otherIds[0] },
+            { blockerId: otherIds[0], blockedId: userId },
+          ],
+        },
+        select: { blockerId: true },
+      });
+      if (blocked) return { joined: false };
+    }
+
     await client.join(`conversation:${conversationId}`);
     return { joined: true };
   }
