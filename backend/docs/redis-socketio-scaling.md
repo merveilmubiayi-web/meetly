@@ -46,6 +46,10 @@ The Redis adapter forwards broadcasts between Socket.IO servers; it does not sha
 - The adapter does not provide Socket.IO connection-state recovery. Clients must recover state from the existing API after reconnecting.
 - Redis adapter traffic is trusted infrastructure traffic and is not signed or encrypted by the adapter. Keep Redis private, protect credentials, and do not publish secrets or unnecessary personal data in socket payloads.
 
+## Socket event abuse controls
+
+The NestJS HTTP `ThrottlerGuard` does not automatically limit individual Socket.IO events. If mobile clients are ever migrated to these gateways, add a separate Redis-backed per-user/per-event budget for high-frequency events (typing, join attempts, call signaling), plus payload-size validation and connection limits. Keep message-send authorization and membership checks in the existing services; never rely on room membership alone as an authorization boundary.
+
 ## Required tests before enabling
 
 1. Start two independent Socket.IO server instances connected to the same Redis and verify a message emitted on node A reaches a room member on node B exactly once.
