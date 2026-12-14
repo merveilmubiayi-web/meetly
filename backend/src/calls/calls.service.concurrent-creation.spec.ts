@@ -22,7 +22,7 @@ describe('CallsService concurrent call creation protection', () => {
     tx.callParticipant.findFirst.mockResolvedValue(null);
     tx.call.create.mockResolvedValue({ id: 'call-1' });
     db.$transaction.mockImplementation(async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx));
-    service = new CallsService(db as never, {} as never, {} as never);
+    service = Reflect.construct(CallsService, [db, {}, {}, {}]) as CallsService;
   });
 
   it('locks both users in deterministic order before checking and creating a call', async () => {
