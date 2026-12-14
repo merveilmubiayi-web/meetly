@@ -1,15 +1,17 @@
-import { Injectable, OnApplicationShutdown } from '@nestjs/common';
-import {
-  ThrottlerStorage,
-  ThrottlerStorageRecord,
-  ThrottlerStorageService,
-} from '@nestjs/throttler';
+import { Injectable } from '@nestjs/common';
+import { ThrottlerStorage, ThrottlerStorageRecord } from '@nestjs/throttler';
 import { createHash } from 'node:crypto';
 import { RedisService } from './redis.service';
 
+interface LocalThrottleRecord {
+  totalHits: number;
+  expiresAt: number;
+  blockedUntil: number;
+}
+
 @Injectable()
-export class RedisThrottlerStorage implements ThrottlerStorage, OnApplicationShutdown {
-  private readonly fallback = new ThrottlerStorageService();
+export class RedisThrottlerStorage implements ThrottlerStorage {
+  private readonly fallback = new Map<string, LocalThrottleRecord>();
 
   constructor(private readonly redis: RedisService) {}
 
@@ -34,12 +36,53 @@ export class RedisThrottlerStorage implements ThrottlerStorage, OnApplicationShu
     );
 
     // Redis is optional infrastructure. Preserve rate limiting locally during
-    // a Redis outage instead of failing every HTTP request.
+    // a Redis outage instead of failing every HTTP request. This fallback is
+    // intentionally process-local and is not a distributed guarantee.
     if (distributed) return distributed;
-    return this.fallback.increment(key, ttl, limit, blockDuration, throttlerName);
+    return this.incrementLocally(key, ttl, limit, blockDuration);
   }
 
-  onApplicationShutdown(): void {
-    this.fallback.onApplicationShutdown();
+  private incrementLocally(
+    key: string,
+    ttl: number,
+    limit: number,
+    blockDuration: number,
+  ): ThrottlerStorageRecord {
+    const now = Date.now();
+    let record = this.fallback.get(key);
+
+    if (!record) {
+      record = { totalHits: 0, expiresAt: now + ttl, blockedUntil: 0 };
+      this.fallback.set(key, record);
+    }
+
+    if (record.blockedUntil > now) {
+      if (record.expiresAt <= now) {
+        record.totalHits = 0;
+        record.expiresAt = now + ttl;
+      }
+      return {
+        totalHits: record.totalHits,
+        timeToExpire: Math.max(0, Math.ceil((record.expiresAt - now) / 1_000)),
+        isBlocked: true,
+        timeToBlockExpire: Math.max(0, Math.ceil((record.blockedUntil - now) / 1_000)),
+      };
+    }
+
+    if (record.blockedUntil > 0 || record.expiresAt <= now) {
+      record.totalHits = 0;
+      record.expiresAt = now + ttl;
+      record.blockedUntil = 0;
+    }
+
+    record.totalHits += 1;
+    if (record.totalHits > limit) record.blockedUntil = now + blockDuration;
+
+    return {
+      totalHits: record.totalHits,
+      timeToExpire: Math.max(0, Math.ceil((record.expiresAt - now) / 1_000)),
+      isBlocked: record.blockedUntil > now,
+      timeToBlockExpire: Math.max(0, Math.ceil((record.blockedUntil - now) / 1_000)),
+    };
   }
 }
