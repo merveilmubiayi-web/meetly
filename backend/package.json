@@ -81,5 +81,11 @@
       "src/**/*.(t|j)s"
     ],
     "testEnvironment": "node"
+  },
+  "overrides": {
+    "deepmerge-ts": "^8.0.2",
+    "effect": "^3.22.1",
+    "glob": "^13.0.7",
+    "minimatch": "^11.0.8"
   }
 }
