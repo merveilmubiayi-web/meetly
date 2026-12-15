@@ -62,7 +62,7 @@ export default function AppNavigator() {
       }}
       onStateChange={() => {
         const r = navigationRef.getCurrentRoute();
-        setCurrentRoute(r?.name ?? 'HomeScreen');
+        setCurrentRoute(r?.name ?? 'ChatListScreen');
       }}
     >
       <View style={[styles.appShell, { backgroundColor: theme.background }]}>
@@ -74,7 +74,6 @@ export default function AppNavigator() {
               <Stack.Screen name="ProfileScreen" component={ProfileScreen} />
               <Stack.Screen name="AccountSettingsScreen" component={AccountSettingsScreen} />
               <Stack.Screen name="FriendsScreen" component={FriendsScreen} />
-              <Stack.Screen name="ChatListScreen" component={ChatListScreen} />
               <Stack.Screen name="ChatRoom" component={ChatScreen} />
               <Stack.Screen name="GroupChatScreen" component={GroupChatScreen} />
               <Stack.Screen name="GroupInfoScreen" component={GroupInfoScreen} />
