@@ -380,32 +380,31 @@ export default function HomeScreen({ navigation }) {
     }
   };
 
-  // Écoute de l'utilisateur et de ses favoris locaux
+  // Charger le profil et les données utilisateur selon le schéma Prisma actuel.
   useEffect(() => {
     if (!currentUserId) return;
     let active = true;
     const loadUserData = async () => {
       const [profileResult, savedResult, likesResult] = await Promise.all([
         supabase.from('profiles').select('*').eq('id', currentUserId).maybeSingle(),
-        supabase.from('saved_posts').select('post_id').eq('user_id', currentUserId),
-        supabase.from('post_likes').select('*').eq('user_id', currentUserId),
+        supabase.from('post_bookmarks').select('post_id').eq('user_id', currentUserId),
+        supabase.from('post_reactions').select('post_id,type').eq('user_id', currentUserId),
       ]);
       if (!active) return;
-      if (profileResult.error || savedResult.error) {
-        console.warn('Supabase user data failed:', profileResult.error?.message || savedResult.error?.message);
+      if (profileResult.error) {
+        console.warn('Supabase profile load failed:', profileResult.error.message);
         return;
       }
+      if (savedResult.error) console.warn('Bookmarks load failed:', savedResult.error.message);
+      if (likesResult.error) console.warn('Reactions load failed:', likesResult.error.message);
       const profile = profileResult.data;
       setCurrentUserProfile(profile ? { ...profile, displayName: profile.name, photoURL: profile.avatar_url } : null);
       setSavedPostIds((savedResult.data || []).map((item) => item.post_id));
-
-      const reactionMap = Object.fromEntries((likesResult.data || []).map((item) => [item.post_id, item.reaction || 'love']));
-      setUserReactions(reactionMap);
+      setUserReactions(Object.fromEntries((likesResult.data || []).map((item) => [item.post_id, 'like'])));
     };
     loadUserData();
     const channel = supabase.channel(`user-data-${currentUserId}-${Date.now()}`);
     channel.on('postgres_changes', { event: '*', schema: 'public', table: 'profiles', filter: `id=eq.${currentUserId}` }, loadUserData);
-    channel.on('postgres_changes', { event: '*', schema: 'public', table: 'saved_posts', filter: `user_id=eq.${currentUserId}` }, loadUserData);
     channel.subscribe();
     return () => {
       active = false;
@@ -413,40 +412,60 @@ export default function HomeScreen({ navigation }) {
     };
   }, [currentUserId]);
 
-  // Récupération des posts et des stories depuis Supabase
+  // Le fil lit les tables Prisma (posts + post_media + users) et non l'ancien schéma.
   const loadFeed = async () => {
     const [storiesResult, postsResult] = await Promise.all([
-      supabase.from('stories').select('*').order('created_at', { ascending: false }).limit(50),
-      supabase.from('posts').select('*').eq('is_story', false).order('created_at', { ascending: false }).limit(30),
+      supabase.from('stories').select('*, author:users!stories_author_id_fkey(display_name,avatar_url)').gt('expires_at', new Date().toISOString()).order('created_at', { ascending: false }).limit(50),
+      supabase.from('posts').select('*, author:users!posts_author_id_fkey(display_name,avatar_url), post_media(*)').is('deleted_at', null).order('created_at', { ascending: false }).limit(30),
     ]);
 
     if (storiesResult.error || postsResult.error) {
-      console.warn('Supabase feed failed:', storiesResult.error?.message || postsResult.error?.message);
-      setError('Les tables Supabase posts/stories doivent être créées.');
+      const failure = storiesResult.error || postsResult.error;
+      console.error('Supabase feed query failed:', failure.message, failure.code);
+      setError(`Impossible de charger le fil (${failure.code || 'SUPABASE'}): ${failure.message}`);
       setLoading(false);
       return;
     }
 
-    const mapPost = (item) => ({
-      ...item,
-      authorId: item.author_id,
-      authorName: item.author_name || 'Meetly User',
-      authorAvatar: item.author_avatar,
-      mediaUrl: item.media_url,
-      thumbnailUrl: item.thumbnail_url,
-      likesCount: item.likes_count || 0,
-      likedBy: Array.isArray(item.liked_by) ? item.liked_by : [],
-      commentsCount: item.comments_count || (Array.isArray(item.latest_comments) ? item.latest_comments.length : 0),
-      createdAt: item.created_at,
-      latestComments: Array.isArray(item.latest_comments) ? item.latest_comments : [],
+    const postsList = (postsResult.data || []).map((item) => {
+      const media = [...(item.post_media || [])].sort((a, b) => a.position - b.position);
+      const firstMedia = media[0];
+      const type = firstMedia?.media_type === 'video' ? 'video' : firstMedia ? 'image' : 'text';
+      return {
+        ...item,
+        type,
+        caption: item.text || '',
+        authorId: item.author_id,
+        authorName: item.author?.display_name || 'Meetly User',
+        authorAvatar: item.author?.avatar_url || null,
+        mediaUrl: firstMedia?.url || null,
+        thumbnailUrl: firstMedia?.url || null,
+        likesCount: 0,
+        likedBy: [],
+        commentsCount: 0,
+        createdAt: item.created_at,
+        latestComments: [],
+      };
     });
 
-    const postsList = (postsResult.data || []).map(mapPost).filter((item) => ['text', 'image', 'video'].includes(item.type));
-    const storiesList = (storiesResult.data || []).map(mapPost).filter((item) => isStoryVisible(item.createdAt));
+    const storiesList = (storiesResult.data || []).map((item) => ({
+      ...item,
+      type: item.media_type === 'video' ? 'video' : 'image',
+      caption: item.caption || '',
+      authorId: item.author_id,
+      authorName: item.author?.display_name || 'Meetly User',
+      authorAvatar: item.author?.avatar_url || null,
+      mediaUrl: item.media_url,
+      createdAt: item.created_at,
+      likesCount: 0,
+      likedBy: [],
+      commentsCount: 0,
+      latestComments: [],
+    }));
 
     setStories(storiesList);
     setPosts(postsList);
-    setCommentsByPost(Object.fromEntries(postsList.map((item) => [item.id, item.latestComments || []])));
+    setCommentsByPost(Object.fromEntries(postsList.map((item) => [item.id, []])));
     setLoading(false);
     setError(null);
   };
