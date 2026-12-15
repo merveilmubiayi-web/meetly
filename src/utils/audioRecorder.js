@@ -1,5 +1,5 @@
 import { Platform } from 'react-native';
-import AudioModule from 'expo-audio/build/AudioModule';
+import { AudioModule } from 'expo-audio';
 import { requestRecordingPermissionsAsync, setAudioModeAsync, RecordingPresets } from 'expo-audio';
 
 class UniversalAudioRecorder {
