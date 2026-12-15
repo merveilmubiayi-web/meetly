@@ -43,7 +43,7 @@ export default function AppNavigator() {
   const { unreadCounts } = useApp();
   const { theme } = useThemeMode();
 
-  const [currentRoute, setCurrentRoute] = useState('HomeScreen');
+  const [currentRoute, setCurrentRoute] = useState('ChatListScreen');
 
   if (loading) {
     return (
@@ -58,22 +58,22 @@ export default function AppNavigator() {
       ref={navigationRef}
       onReady={() => {
         const r = navigationRef.getCurrentRoute();
-        setCurrentRoute(r?.name ?? 'HomeScreen');
+        setCurrentRoute(r?.name ?? 'ChatListScreen');
       }}
       onStateChange={() => {
         const r = navigationRef.getCurrentRoute();
-        setCurrentRoute(r?.name ?? 'HomeScreen');
+        setCurrentRoute(r?.name ?? 'ChatListScreen');
       }}
     >
       <View style={[styles.appShell, { backgroundColor: theme.background }]}>
         <View style={[styles.navigatorContainer, { backgroundColor: theme.background }]}>
           {user ? (
-            <Stack.Navigator screenOptions={{ headerShown: false, gestureEnabled: true, gestureDirection: 'horizontal' }}>
+            <Stack.Navigator initialRouteName="ChatListScreen" screenOptions={{ headerShown: false, gestureEnabled: true, gestureDirection: 'horizontal' }}>
+              <Stack.Screen name="ChatListScreen" component={ChatListScreen} />
               <Stack.Screen name="HomeScreen" component={HomeScreen} />
               <Stack.Screen name="ProfileScreen" component={ProfileScreen} />
               <Stack.Screen name="AccountSettingsScreen" component={AccountSettingsScreen} />
               <Stack.Screen name="FriendsScreen" component={FriendsScreen} />
-              <Stack.Screen name="ChatListScreen" component={ChatListScreen} />
               <Stack.Screen name="ChatRoom" component={ChatScreen} />
               <Stack.Screen name="GroupChatScreen" component={GroupChatScreen} />
               <Stack.Screen name="GroupInfoScreen" component={GroupInfoScreen} />

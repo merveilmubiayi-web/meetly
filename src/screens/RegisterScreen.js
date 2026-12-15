@@ -121,11 +121,13 @@ export default function RegisterScreen({ navigation }) {
       });
       if (error) throw error;
       if (data.session) {
+        // AuthProvider switches to the authenticated navigator as soon as the
+        // Supabase auth event arrives. Do not navigate to HomeScreen here:
+        // that route does not exist in the unauthenticated stack.
         localizedAlert(t('auth.register.createdTitle'), t('auth.register.createdBody'));
-        navigation.replace('HomeScreen');
       } else {
         localizedAlert(t('auth.register.verifyTitle'), t('auth.register.verifyBody'));
-        navigation.replace('LoginScreen');
+        navigation.replace('LoginScreen', { email: trimmedEmail });
       }
     } catch (error) {
       console.error('Supabase registration error', error);
