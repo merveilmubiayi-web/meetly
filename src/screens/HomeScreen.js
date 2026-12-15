@@ -14,7 +14,7 @@ import SkeletonLoader from '../components/SkeletonLoader';
 import { getAvatarUri } from '../constants/assets';
 import ActiveLivesBar from './ActiveLivesBar';
 import { supabase } from '../lib/supabase';
-import { uploadToCloudinary } from '../utils/cloudinaryUpload';
+import { uploadToStorage } from '../utils/cloudinaryUpload';
 import {
   MenuIcon,
   SearchIcon,
@@ -115,9 +115,9 @@ export default function HomeScreen({ navigation }) {
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMorePosts, setHasMorePosts] = useState(true);
   const [visibleVideoIds, setVisibleVideoIds] = useState([]);
-  const onFeedViewableItemsChanged = ({ viewableItems }) => {
+  const onFeedViewableItemsChanged = useCallback(({ viewableItems }) => {
     setVisibleVideoIds(viewableItems.filter((entry) => entry.isViewable).map((entry) => entry.item.id));
-  };
+  }, []);
 
   const [drawerVisible, setDrawerVisible] = useState(false);
   const drawerAnim = useMemo(() => new Animated.Value(-320), []);
@@ -219,8 +219,8 @@ export default function HomeScreen({ navigation }) {
     };
   };
 
-  const uploadMediaToCloudinary = async (uri, resourceType = 'auto', fileName = 'upload_audio') => {
-    return uploadToCloudinary(uri, { resourceType, fileName });
+  const uploadMediaToStorage = async (uri, resourceType = 'audio', fileName = 'upload_audio') => {
+    return uploadToStorage(uri, { resourceType, fileName });
   };
 
   const submitComment = async (postId, { text, mediaType = 'text', mediaUrl = '', replyToId = null, replyToName = null }) => {
@@ -343,7 +343,7 @@ export default function HomeScreen({ navigation }) {
       }
 
       setModalAudioUploading(true);
-      const uploadedUrl = await uploadMediaToCloudinary(uri, 'auto', `comment_${activePost.id}_${Date.now()}.mp3`);
+      const uploadedUrl = await uploadMediaToStorage(uri, 'audio', `comment_${activePost.id}_${Date.now()}.m4a`);
       await submitComment(activePost.id, {
         text: 'Note vocale',
         mediaType: 'audio',
