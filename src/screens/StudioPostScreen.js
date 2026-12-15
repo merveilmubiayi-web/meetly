@@ -6,7 +6,7 @@ import { I18nText as Text, I18nTextInput as TextInput, I18nTouchableOpacity as T
 import GlassIconBadge from '../components/GlassIconBadge';
 import { useThemeStyles } from '../constants/themeStyles';
 import { supabase } from '../lib/supabase';
-import { uploadToCloudinary } from '../utils/cloudinaryUpload';
+import { uploadToStorage } from '../utils/cloudinaryUpload';
 
 export default function StudioPostScreen({ navigation, route }) {
   const localizedAlert = useI18nAlert();
@@ -45,8 +45,8 @@ export default function StudioPostScreen({ navigation, route }) {
     }
   };
 
-  const uploadImageToCloudinary = async (uri) => {
-    return uploadToCloudinary(uri, {
+  const uploadImageToStorage = async (uri) => {
+    return uploadToStorage(uri, {
       resourceType: isVideo ? 'video' : 'image',
       fileName: `${isStory ? 'story' : isVideo ? 'video' : 'post'}_${Date.now()}.${isVideo ? 'mp4' : 'jpg'}`,
     });
@@ -76,7 +76,7 @@ export default function StudioPostScreen({ navigation, route }) {
       let type = contentType === 'video' ? 'video' : 'text';
 
       if (selectedImage) {
-        mediaUrl = await uploadImageToCloudinary(selectedImage);
+        mediaUrl = await uploadImageToStorage(selectedImage);
         type = isVideo ? 'video' : 'image';
       }
 
@@ -98,8 +98,8 @@ export default function StudioPostScreen({ navigation, route }) {
     } catch (error) {
       console.error('Erreur publication:', error);
       const msg = error?.message || '';
-      if (msg.includes('Cloudinary') || msg.includes('signature') || msg.includes('503')) {
-        localizedAlert('Erreur d’envoi de média', 'Le service de stockage Cloudinary ou l’Edge Function Supabase n’est pas configuré.');
+      if (msg.toLowerCase().includes('storage') || msg.toLowerCase().includes('bucket') || msg.toLowerCase().includes('media')) {
+        localizedAlert('Erreur d’envoi de média', 'Le stockage Supabase n’a pas pu recevoir le fichier. Vérifie le bucket « media » et ses règles d’accès.');
       } else {
         localizedAlert('Erreur', error.message || 'La publication n’a pas pu être envoyée.');
       }
