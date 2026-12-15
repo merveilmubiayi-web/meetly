@@ -1,70 +1,42 @@
 import { supabase } from '../lib/supabase';
 
-export async function uploadToCloudinary(uri, { resourceType = 'image', fileName = 'upload' } = {}) {
+// Cloudinary is temporarily disabled. Media uploads go directly to Supabase Storage.
+export async function uploadToStorage(uri, { resourceType = 'image', fileName = 'upload' } = {}) {
   if (!uri) return '';
 
   try {
-    const { data: signature, error: signatureError } = await supabase.functions.invoke('cloudinary-signature', {
-      body: { resourceType },
-    });
-
-    if (!signatureError && signature?.cloudName && signature?.signature) {
-      const formData = new FormData();
-      if (uri.startsWith('blob:') || uri.startsWith('data:')) {
-        const response = await fetch(uri);
-        const blob = await response.blob();
-        formData.append('file', blob, fileName);
-      } else {
-        formData.append('file', {
-          uri,
-          name: fileName,
-          type: resourceType === 'audio' ? 'audio/m4a' : resourceType === 'video' ? 'video/mp4' : 'image/jpeg',
-        });
-      }
-      formData.append('api_key', signature.apiKey);
-      formData.append('timestamp', String(signature.timestamp));
-      formData.append('signature', signature.signature);
-      if (signature.uploadPreset) formData.append('upload_preset', signature.uploadPreset);
-      if (signature.folder) formData.append('folder', signature.folder);
-
-      const uploadResponse = await fetch(
-        `https://api.cloudinary.com/v1_1/${signature.cloudName}/${signature.resourceType || resourceType}/upload`,
-        { method: 'POST', body: formData }
-      );
-      const result = await uploadResponse.json().catch(() => ({}));
-      if (uploadResponse.ok && (result.secure_url || result.url)) {
-        return result.secure_url || result.url;
-      }
-    }
-  } catch (cloudinaryErr) {
-    console.warn('Cloudinary upload fallback to Supabase Storage / Local URI:', cloudinaryErr?.message || cloudinaryErr);
-  }
-
-  // Fallback 1: Try Supabase Storage bucket 'media'
-  try {
     let fileBody = uri;
     if (uri.startsWith('blob:') || uri.startsWith('data:') || typeof window !== 'undefined') {
-      const resp = await fetch(uri);
-      fileBody = await resp.blob();
+      const response = await fetch(uri);
+      if (!response.ok) throw new Error(`Impossible de lire le média (${response.status}).`);
+      fileBody = await response.blob();
     }
-    const cleanFileName = `${resourceType}_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
-    const { data: storageData, error: storageErr } = await supabase.storage
+
+    const extension = fileName.includes('.') ? fileName.split('.').pop() : (
+      resourceType === 'audio' ? 'm4a' : resourceType === 'video' ? 'mp4' : 'jpg'
+    );
+    const cleanFileName = `${resourceType}_${Date.now()}_${Math.random().toString(36).substring(2, 8)}.${extension}`;
+    const contentType = resourceType === 'audio'
+      ? 'audio/mp4'
+      : resourceType === 'video'
+        ? 'video/mp4'
+        : 'image/jpeg';
+
+    const { data, error } = await supabase.storage
       .from('media')
       .upload(`public/${cleanFileName}`, fileBody, {
-        upsert: true,
-        contentType: resourceType === 'audio' ? 'audio/m4a' : resourceType === 'video' ? 'video/mp4' : 'image/jpeg',
+        upsert: false,
+        contentType,
       });
 
-    if (!storageErr && storageData?.path) {
-      const { data: publicUrlData } = supabase.storage.from('media').getPublicUrl(storageData.path);
-      if (publicUrlData?.publicUrl) {
-        return publicUrlData.publicUrl;
-      }
-    }
-  } catch (storageException) {
-    console.warn('Supabase storage fallback failed, retaining local URI:', storageException?.message || storageException);
-  }
+    if (error) throw error;
+    if (!data?.path) throw new Error('Supabase Storage n’a retourné aucun chemin de fichier.');
 
-  // Fallback 2: Return local URI so that media preview/playback works immediately offline/in dev
-  return uri;
+    const { data: publicData } = supabase.storage.from('media').getPublicUrl(data.path);
+    if (!publicData?.publicUrl) throw new Error('Impossible de générer l’URL publique du média.');
+    return publicData.publicUrl;
+  } catch (error) {
+    console.error('Supabase Storage upload failed:', error?.message || error);
+    throw error;
+  }
 }
