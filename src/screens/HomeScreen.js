@@ -2,7 +2,7 @@ import AudioModule from 'expo-audio/build/AudioModule';
 import { requestRecordingPermissionsAsync, setAudioModeAsync, RecordingPresets } from 'expo-audio';
 import * as Clipboard from 'expo-clipboard';
 import { useFocusEffect } from '@react-navigation/native';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, FlatList, Image, KeyboardAvoidingView, Modal, Platform, ScrollView, Share, StatusBar, StyleSheet, View } from 'react-native';
 import VideoPreview from '../components/VideoPreview';
 import { useI18n } from '../i18n/I18nContext';
@@ -133,9 +133,11 @@ export default function HomeScreen({ navigation }) {
     navigation.navigate('SearchResults', { query: trimmed });
   };
 
-  useFocusEffect(() => {
-    setReloadKey((value) => value + 1);
-  }, [setReloadKey]);
+  useFocusEffect(
+    useCallback(() => {
+      setReloadKey((value) => value + 1);
+    }, [])
+  );
 
   useEffect(() => {
     return () => {
