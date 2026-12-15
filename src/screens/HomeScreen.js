@@ -1,5 +1,4 @@
-import AudioModule from 'expo-audio/build/AudioModule';
-import { requestRecordingPermissionsAsync, setAudioModeAsync, RecordingPresets } from 'expo-audio';
+import { AudioModule, createAudioPlayer, requestRecordingPermissionsAsync, setAudioModeAsync, RecordingPresets } from 'expo-audio';
 import * as Clipboard from 'expo-clipboard';
 import { useFocusEffect } from '@react-navigation/native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -367,7 +366,7 @@ export default function HomeScreen({ navigation }) {
 
     try {
       await stopAudioPlayback();
-      const player = new AudioModule.AudioPlayer({ uri: comment.mediaUrl }, 500, false, 0);
+      const player = createAudioPlayer({ uri: comment.mediaUrl }, { updateInterval: 500 });
       audioSubscriptionRef.current = player.addListener('playbackStatusUpdate', (status) => {
         if (status.didJustFinish) {
           stopAudioPlayback();
