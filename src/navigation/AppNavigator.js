@@ -1,6 +1,5 @@
-import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
+import { NavigationContainer } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
-import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { useAuth } from '../contexts/AuthContext';
 import { useThemeMode } from '../contexts/ThemeContext';
@@ -13,8 +12,6 @@ import MeetlyPlaceholderScreen from '../screens/MeetlyPlaceholderScreen';
 import MeetlySearchScreen from '../screens/MeetlySearchScreen';
 
 const Stack = createStackNavigator();
-const navigationRef = createNavigationContainerRef();
-
 const EMPTY_DESTINATIONS = [
   'MeetlyMessages', 'MeetlyFriends', 'MeetlyNotifications', 'MeetlyProfile',
   'MeetlyWallet', 'MeetlyVerification', 'MeetlyPrivacy', 'MeetlySaved',
@@ -27,8 +24,6 @@ const EMPTY_DESTINATIONS = [
 export default function AppNavigator() {
   const { user, loading } = useAuth();
   const { theme } = useThemeMode();
-  const [currentRoute, setCurrentRoute] = useState('HomeScreen');
-
   if (loading) {
     return (
       <View style={[styles.loader, { backgroundColor: theme.background }]}>
@@ -38,11 +33,7 @@ export default function AppNavigator() {
   }
 
   return (
-    <NavigationContainer
-      ref={navigationRef}
-      onReady={() => setCurrentRoute(navigationRef.getCurrentRoute()?.name || 'HomeScreen')}
-      onStateChange={() => setCurrentRoute(navigationRef.getCurrentRoute()?.name || 'HomeScreen')}
-    >
+    <NavigationContainer>
       <View style={[styles.shell, { backgroundColor: theme.background }]}>
         <View style={styles.navigator}>
           {user ? (
