@@ -25,42 +25,16 @@ async function persistSession(session) {
   return session;
 }
 
-export async function registerNeonIdentity({ userId, email, password, displayName, username, phoneNumber }) {
-  const session = await request('/auth/register', {
-    userId,
-    email,
+export async function syncNeonIdentity({ supabaseAccessToken, password, displayName, username, phoneNumber }) {
+  if (!supabaseAccessToken) throw new Error('Session Supabase absente. Reconnectez-vous.');
+  const session = await request('/auth/sync-supabase', {
+    supabaseAccessToken,
     password,
     displayName,
     username: username || undefined,
     phoneNumber: phoneNumber || undefined,
-    deviceLabel: 'MEETLY mobile',
   });
   return persistSession(session);
-}
-
-export async function loginNeonIdentity({ email, password, user }) {
-  try {
-    const session = await request('/auth/login', {
-      email,
-      password,
-      deviceLabel: 'MEETLY mobile',
-    });
-    return persistSession(session);
-  } catch (loginError) {
-    // Supabase has already verified this password. On the first migrated login,
-    // create the corresponding Neon record with the exact same UUID.
-    if (!user?.id || !/incorrect|unauthorized|401/i.test(loginError.message)) throw loginError;
-    const session = await request('/auth/register', {
-      userId: user.id,
-      email,
-      password,
-      displayName: user.user_metadata?.name || email.split('@')[0],
-      username: user.user_metadata?.username || undefined,
-      phoneNumber: user.user_metadata?.phoneNumber || undefined,
-      deviceLabel: 'MEETLY mobile',
-    });
-    return persistSession(session);
-  }
 }
 
 export async function logoutNeonIdentity() {
