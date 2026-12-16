@@ -155,29 +155,12 @@ export default function MeetlyDrawerContent({ navigation, onClose }) {
           </View>
         )}
 
-        {/* ⚙️ SECTION 4 & 5 : PARAMÈTRES & CONFIG COMPTE */}
-        <TouchableOpacity style={styles.dropdownHeader} onPress={() => toggleSection('settings')}>
+        {/* ⚙️ PARAMÈTRES DU COMPTE : une seule entrée vers la page complète */}
+        <TouchableOpacity style={styles.menuItem} onPress={() => goTo('MeetlySettings')}>
           <GlassIconBadge icon={<SettingsIcon size={18} color="#ffffff" />} size={34} />
           <Text style={styles.menuLabel}>Paramètres du Compte</Text>
-          {openSection === 'settings' ? <ChevronDownIcon size={16} color="#8a8a9a" /> : <ChevronRightIcon size={16} color="#8a8a9a" />}
+          <ChevronRightIcon size={16} color="#8a8a9a" />
         </TouchableOpacity>
-
-        {openSection === 'settings' && (
-          <View style={styles.dropdownChild}> 
-            <TouchableOpacity style={styles.subMenuItem} onPress={() => goTo('MeetlySettings', { section: 'email' })}>
-              <Text style={styles.subMenuLabel}>Email et Région / Pays</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.subMenuItem} onPress={() => goTo('MeetlySettings', { section: 'password' })}>
-              <Text style={styles.subMenuLabel}>Mot de passe & Clé secrète</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.subMenuItem} onPress={() => goTo('MeetlySettings', { section: 'algorithm' })}>
-              <Text style={styles.subMenuLabel}>Préférences de l&apos;Algorithme</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.subMenuItem} onPress={() => goTo('MeetlySettings', { section: 'notifications' })}>
-              <Text style={styles.subMenuLabel}>Gestion des Notifications</Text>
-            </TouchableOpacity>
-          </View>
-        )}
 
         {/* 🚀 SECTION 6 & 7 : OPTIMISATION & PERFORMANCE */}
         <TouchableOpacity style={styles.menuItem} onPress={() => goTo('MeetlyStorage')}>
@@ -272,7 +255,7 @@ const styles = StyleSheet.create({
     height: 54,
     borderRadius: 27,
     borderWidth: 2,
-    borderColor: '#a613c4',
+    borderColor: '#ffffff',
   },
   profileInfo: {
     marginLeft: 14,
@@ -283,14 +266,14 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   badgeContainer: {
-    backgroundColor: 'rgba(166, 19, 196, 0.15)',
+    backgroundColor: 'rgba(255, 255, 255, 0.10)',
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 8,
     marginTop: 4,
   },
   badgeText: {
-    color: '#a613c4',
+    color: '#ffffff',
     fontSize: 11,
     fontWeight: '600',
   },
@@ -348,7 +331,7 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   languageName: {
-    color: '#c77be0',
+    color: '#ffffff',
     fontSize: 13,
     fontWeight: '700',
     marginRight: 8,
