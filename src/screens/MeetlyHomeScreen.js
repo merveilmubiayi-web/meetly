@@ -8,12 +8,10 @@ import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../lib/supabase';
 import { getAvatarUri } from '../constants/assets';
 import GlassIconButton from '../components/GlassIconButton';
-import GlassIconBadge from '../components/GlassIconBadge';
+import MeetlyDrawerContent from '../components/MeetlyDrawerContent';
 import {
   MenuIcon, SearchIcon, HomeIcon, FriendsIcon, PlusButtonIcon,
-  MessagesIcon, BellIcon, ProfileIcon, SettingsIcon, ShieldIcon,
-  BookmarkIcon, CoinsIcon, VerifiedIcon, ChevronRightIcon,
-  EyeIcon, SparklesIcon, TrashIcon, LogoutIcon,
+  MessagesIcon, BellIcon, BookmarkIcon,
   HeartIcon, CommentIcon, ShareIcon,
 } from '../components/icons';
 
@@ -24,16 +22,6 @@ const C = {
 
 function Avatar({ uri, name, size = 40, style }) {
   return <Image source={{ uri: getAvatarUri(uri, name) }} style={[{ width: size, height: size, borderRadius: size / 2, backgroundColor: C.card }, style]} />;
-}
-
-function MenuRow({ icon, label, onPress, danger = false }) {
-  return (
-    <Pressable style={styles.menuRow} onPress={onPress}>
-      <GlassIconBadge icon={icon} size={36} />
-      <Text style={[styles.menuLabel, danger && { color: '#ff625b' }]}>{label}</Text>
-      <ChevronRightIcon size={17} color={C.muted} />
-    </Pressable>
-  );
 }
 
 export default function MeetlyHomeScreen({ navigation }) {
@@ -101,19 +89,6 @@ export default function MeetlyHomeScreen({ navigation }) {
     const query = searchQuery.trim();
     if (query) navigation.navigate('MeetlySearch', { query });
   };
-
-  const menuSections = [
-    { icon: <ProfileIcon size={18} color="#fff" />, label: 'Mon profil', route: 'MeetlyProfile' },
-    { icon: <FriendsIcon size={18} color="#fff" />, label: 'Amis', route: 'MeetlyFriends' },
-    { icon: <MessagesIcon size={18} color="#fff" />, label: 'Messages', route: 'MeetlyMessages' },
-    { icon: <BellIcon size={18} color="#fff" />, label: 'Notifications', route: 'MeetlyNotifications' },
-    { icon: <CoinsIcon size={18} color="#fff" />, label: 'Portefeuille Meetly', route: 'MeetlyWallet' },
-    { icon: <VerifiedIcon size={18} color={C.accent} />, label: 'Badge de vérification', route: 'MeetlyVerification' },
-    { icon: <ShieldIcon size={18} color="#fff" />, label: 'Confidentialité et sécurité', route: 'MeetlyPrivacy' },
-    { icon: <BookmarkIcon size={18} color="#fff" />, label: 'Publications enregistrées', route: 'MeetlySaved' },
-    { icon: <SettingsIcon size={18} color="#fff" />, label: 'Paramètres', route: 'MeetlySettings' },
-    { icon: <SparklesIcon size={18} color="#fff" />, label: 'Centre d’aide', route: 'MeetlyHelp' },
-  ];
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
@@ -233,29 +208,8 @@ export default function MeetlyHomeScreen({ navigation }) {
       <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
         <View style={styles.drawerRoot}>
           <Pressable style={styles.drawerBackdrop} onPress={() => setMenuOpen(false)} />
-          <View style={[styles.drawer, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 12 }]}>
-            <View style={styles.drawerHeader}>
-              <Text style={styles.drawerLogo}>MEETLY</Text>
-              <Pressable onPress={() => setMenuOpen(false)}><Text style={styles.drawerClose}>×</Text></Pressable>
-            </View>
-            <View style={styles.drawerProfile}>
-              <Avatar uri={avatarUrl} name={displayName} size={54} style={styles.profileAvatar} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.drawerName}>{displayName}</Text>
-                <Text style={styles.drawerEmail}>{user?.email || 'Compte Meetly'}</Text>
-              </View>
-            </View>
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.drawerList}>
-              {menuSections.map((item) => (
-                <MenuRow key={item.route} icon={item.icon} label={item.label} onPress={() => openPlaceholder(item.route, item.label)} />
-              ))}
-              <View style={styles.drawerDivider} />
-              <MenuRow icon={<EyeIcon size={18} color="#fff" />} label="Économiseur de données" onPress={() => openPlaceholder('MeetlyDataSaver', 'Économiseur de données')} />
-              <MenuRow icon={<TrashIcon size={18} color={C.muted} />} label="Libérer de l’espace" onPress={() => openPlaceholder('MeetlyStorage', 'Stockage')} />
-              <MenuRow icon={<ShieldIcon size={18} color="#fff" />} label="Politique de confidentialité" onPress={() => openPlaceholder('MeetlyPrivacy', 'Confidentialité')} />
-              <MenuRow icon={<LogoutIcon size={18} color="#ff625b" />} label="Déconnexion" danger onPress={async () => { setMenuOpen(false); await signOut(); }} />
-              <Text style={styles.drawerFooter}>MEETLY · Ta communauté, en mouvement.</Text>
-            </ScrollView>
+          <View style={[styles.drawer, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+            <MeetlyDrawerContent navigation={navigation} onClose={() => setMenuOpen(false)} />
           </View>
         </View>
       </Modal>
@@ -311,7 +265,7 @@ const styles = StyleSheet.create({
   plusTab: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', marginTop: -10 },
   drawerRoot: { flex: 1, flexDirection: 'row' },
   drawerBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.65)' },
-  drawer: { width: '84%', maxWidth: 340, height: '100%', backgroundColor: '#101014', paddingHorizontal: 17, borderRightWidth: 1, borderRightColor: C.line },
+  drawer: { width: '84%', maxWidth: 340, height: '100%', backgroundColor: '#0a0a0c', borderRightWidth: 1, borderRightColor: C.line },
   drawerHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 5, marginBottom: 22 },
   drawerLogo: { color: '#fff', fontSize: 22, fontWeight: '900', letterSpacing: 1.4 },
   drawerClose: { color: C.muted, fontSize: 30, paddingHorizontal: 7 },
