@@ -6,6 +6,7 @@ import { I18nText as Text, I18nTextInput as TextInput, I18nTouchableOpacity as T
 import { completeNativeGoogleSession, getGoogleRedirectUri } from '../config/auth';
 import { useThemeStyles } from '../constants/themeStyles';
 import { supabase } from '../lib/supabase';
+import { registerNeonIdentity } from '../services/neonAuth';
 import { useI18n } from '../i18n/I18nContext';
 
 export default function RegisterScreen({ navigation }) {
@@ -92,7 +93,7 @@ export default function RegisterScreen({ navigation }) {
       return;
     }
 
-    const passwordHasRequiredFormat = password.length >= 8
+    const passwordHasRequiredFormat = password.length >= 10
       && /[A-Z]/.test(password)
       && /[^A-Za-z0-9]/.test(password);
     if (!passwordHasRequiredFormat) {
@@ -120,6 +121,25 @@ export default function RegisterScreen({ navigation }) {
         },
       });
       if (error) throw error;
+      if (!data?.user?.id) throw new Error("L'identifiant du compte n'a pas été retourné.");
+
+      try {
+        await registerNeonIdentity({
+          userId: data.user.id,
+          email: trimmedEmail,
+          password,
+          displayName: name.trim(),
+          username: formattedUsername,
+          phoneNumber: trimmedPhone,
+        });
+      } catch (syncError) {
+        console.error('Neon account synchronization failed:', syncError);
+        localizedAlert(
+          'Compte créé, synchronisation en attente',
+          "Le compte de connexion a été créé, mais le serveur MEETLY n'a pas encore synchronisé le compte. Connectez-vous avec le même mot de passe pour relancer automatiquement la synchronisation. Détail : " + syncError.message
+        );
+      }
+
       if (data.session) {
         // AuthProvider switches to the authenticated navigator as soon as the
         // Supabase auth event arrives. Do not navigate to HomeScreen here:
