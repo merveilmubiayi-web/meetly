@@ -6,7 +6,7 @@ import { I18nText as Text, I18nTextInput as TextInput, I18nTouchableOpacity as T
 import { completeNativeGoogleSession, getGoogleRedirectUri } from '../config/auth';
 import { useThemeStyles } from '../constants/themeStyles';
 import { supabase } from '../lib/supabase';
-import { loginNeonIdentity } from '../services/neonAuth';
+import { syncNeonIdentity } from '../services/neonAuth';
 import { useI18n } from '../i18n/I18nContext';
 import { checkLoginLock, formatCountdown, registerLoginFailure, registerLoginSuccess } from '../utils/loginLock';
 
@@ -130,7 +130,13 @@ export default function LoginScreen({ navigation }) {
       if (error) throw error;
 
       try {
-        await loginNeonIdentity({ email: normalizedEmail, password, user: data?.user || data?.session?.user });
+        await syncNeonIdentity({
+          supabaseAccessToken: data?.session?.access_token,
+          password,
+          displayName: data?.user?.user_metadata?.name || normalizedEmail.split('@')[0],
+          username: data?.user?.user_metadata?.username,
+          phoneNumber: data?.user?.user_metadata?.phoneNumber,
+        });
       } catch (neonError) {
         await supabase.auth.signOut();
         throw new Error(`Connexion Neon impossible : ${neonError.message}`);
