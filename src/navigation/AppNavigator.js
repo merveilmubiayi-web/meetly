@@ -16,6 +16,7 @@ const EMPTY_DESTINATIONS = [
   'MeetlyMessages', 'MeetlyFriends', 'MeetlyNotifications', 'MeetlyProfile',
   'MeetlyWallet', 'MeetlyVerification', 'MeetlyPrivacy', 'MeetlySaved',
   'MeetlySettings', 'MeetlyHelp', 'MeetlyDataSaver', 'MeetlyStorage',
+  'MeetlyBlockedUsers', 'MeetlyProfileVisibility',
   'MeetlyCreateStory', 'MeetlyStoryViewer', 'MeetlyCreatePost',
   'MeetlyPostOptions', 'MeetlyReactions', 'MeetlyComments', 'MeetlyShare',
   'MeetlySavePost',
