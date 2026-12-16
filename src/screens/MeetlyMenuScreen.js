@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Image, Pressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Switch, Text, TextInput, View, ActivityIndicator } from 'react-native';
+import { Alert, Pressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Switch, Text, TextInput, View, ActivityIndicator } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../lib/supabase';
 import { appCache } from '../utils/cache';
@@ -40,7 +40,6 @@ export default function MeetlyMenuScreen({navigation, route}) {
   const [saving,setSaving]=useState(false);
   const [dataSaver,setDataSaver]=useState(false);
   const [ghost,setGhost]=useState(false);
-  const [cacheSize,setCacheSize]=useState('—');
   const settingsSection = route?.params?.section || 'email';
   const [localPreferences,setLocalPreferences] = useState({boostFriends:true,showNewPostsFirst:true,reduceSponsored:false,likes:true,comments:true,newFollowers:true,liveFriends:true});
 
