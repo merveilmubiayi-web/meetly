@@ -26,8 +26,7 @@ import {
 export default function MeetlyDrawerContent({ navigation, onClose }) {
   const { signOut } = useAuth();
   const goTo = (route, params) => { navigation.navigate(route, params); };
-  const [openSection, setOpenSection] = useState(null);
-  const [userData, setUserData] = useState(null);
+    const [userData, setUserData] = useState(null);
   const [languageModalVisible, setLanguageModalVisible] = useState(false);
   const [savingLanguage, setSavingLanguage] = useState(false);
   const { language, setLanguage } = useI18n();
@@ -46,10 +45,6 @@ export default function MeetlyDrawerContent({ navigation, onClose }) {
     loadProfile();
     return () => { active = false; };
   }, []);
-
-  const toggleSection = (sectionName) => {
-    setOpenSection(openSection === sectionName ? null : sectionName);
-  };
 
   // Choix de la langue directement depuis le menu : l'app est traduite tout de suite,
   // puis la langue est enregistrée sur le profil (retour en arrière si l'enregistrement échoue).
@@ -105,6 +100,8 @@ export default function MeetlyDrawerContent({ navigation, onClose }) {
         contentContainerStyle={styles.menuListContent}
         scrollEventThrottle={16}
         decelerationRate="normal"
+        nestedScrollEnabled
+        alwaysBounceVertical
       >
         
         {/* 📌 SECTION 1 : COMPTE & PORTEFEUILLE */}
@@ -119,41 +116,18 @@ export default function MeetlyDrawerContent({ navigation, onClose }) {
         </TouchableOpacity>
 
         {/* 🔒 SECTION 2 : CONFIDENTIALITÉ & SÉCURITÉ */}
-        <TouchableOpacity style={styles.dropdownHeader} onPress={() => toggleSection('privacy')}>
+        <TouchableOpacity style={styles.menuItem} onPress={() => goTo('MeetlyPrivacy')}>
           <GlassIconBadge icon={<ShieldIcon size={18} color="#ffffff" />} size={34} />
           <Text style={styles.menuLabel}>Confidentialité & Sécurité</Text>
-          {openSection === 'privacy' ? <ChevronDownIcon size={16} color="#8a8a9a" /> : <ChevronRightIcon size={16} color="#8a8a9a" />}
+          <ChevronRightIcon size={16} color="#8a8a9a" />
         </TouchableOpacity>
-        
-        {openSection === 'privacy' && (
-          <View style={styles.dropdownChild}> 
-            <TouchableOpacity style={styles.subMenuItem} onPress={() => goTo('MeetlyPrivacy')}><Text style={styles.subMenuLabel}>Mode Fantôme et confidentialité</Text></TouchableOpacity>
-            <TouchableOpacity style={styles.subMenuItem} onPress={() => goTo('MeetlyBlockedUsers')}>
-              <Text style={styles.subMenuLabel}>Utilisateurs Bloqués</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.subMenuItem} onPress={() => goTo('MeetlyProfileVisibility')}>
-              <Text style={styles.subMenuLabel}>Visibilité du Profil</Text>
-            </TouchableOpacity>
-          </View>
-        )}
 
         {/* 📝 SECTION 3 : GÉRER LES PUBLICATIONS & LIKES */}
-        <TouchableOpacity style={styles.dropdownHeader} onPress={() => toggleSection('posts')}>
+        <TouchableOpacity style={styles.menuItem} onPress={() => goTo('MeetlyContentManagement')}>
           <GlassIconBadge icon={<BookmarkIcon size={18} color="#ffffff" />} size={34} />
           <Text style={styles.menuLabel}>Gestion du Contenu</Text>
-          {openSection === 'posts' ? <ChevronDownIcon size={16} color="#8a8a9a" /> : <ChevronRightIcon size={16} color="#8a8a9a" />}
+          <ChevronRightIcon size={16} color="#8a8a9a" />
         </TouchableOpacity>
-
-        {openSection === 'posts' && (
-          <View style={styles.dropdownChild}> 
-            <TouchableOpacity style={styles.subMenuItem} onPress={() => goTo('MeetlyModeration')}><Text style={styles.subMenuLabel}>Suppression / Modération</Text></TouchableOpacity>
-            <TouchableOpacity style={styles.subMenuItem} onPress={() => goTo('MeetlyCommentPermissions')}><Text style={styles.subMenuLabel}>Autorisations des Commentaires</Text></TouchableOpacity>
-            <TouchableOpacity style={styles.subMenuItem} onPress={() => goTo('MeetlySaved')}>
-              <Text style={styles.subMenuLabel}>Enregistrements (Signets)</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.subMenuItem} onPress={() => goTo('MeetlyLikesHistory')}><Text style={styles.subMenuLabel}>Historique des Likes</Text></TouchableOpacity>
-          </View>
-        )}
 
         {/* ⚙️ PARAMÈTRES DU COMPTE : une seule entrée vers la page complète */}
         <TouchableOpacity style={styles.menuItem} onPress={() => goTo('MeetlySettings')}>
@@ -177,27 +151,11 @@ export default function MeetlyDrawerContent({ navigation, onClose }) {
         </TouchableOpacity>
 
         {/* 🔒 SECTION 8 : CENTRE DE CONFIDENTIALITÉ */}
-        <TouchableOpacity style={styles.dropdownHeader} onPress={() => toggleSection('privacyCenter')}>
+        <TouchableOpacity style={styles.menuItem} onPress={() => goTo('MeetlyPrivacyPolicy')}>
           <GlassIconBadge icon={<SparklesIcon size={18} color="#ffffff" />} size={34} />
           <Text style={styles.menuLabel}>Centre de confidentialité</Text>
-          {openSection === 'privacyCenter' ? <ChevronDownIcon size={16} color="#8a8a9a" /> : <ChevronRightIcon size={16} color="#8a8a9a" />}
+          <ChevronRightIcon size={16} color="#8a8a9a" />
         </TouchableOpacity>
-
-        {openSection === 'privacyCenter' && (
-          <View style={styles.privacyCard}> 
-            <Text style={styles.privacyTitle}>Meetly protège ta vie privée 👇</Text>
-            <Text style={styles.privacyText}>
-              Chez Meetly, ta vie privée est une priorité absolue. Que nous introduisions de nouvelles fonctionnalités ou que nous améliorions les produits que tu aimes, nous veillons à sécuriser tes données.
-            </Text>
-            <TouchableOpacity
-              style={styles.privacyAction}
-              onPress={() => goTo('MeetlyPrivacyPolicy')}
-            >
-              <Text style={styles.privacyActionText}>Politique de confidentialité</Text>
-              <ChevronRightIcon size={16} color="#8a8a9a" />
-            </TouchableOpacity>
-          </View>
-        )}
 
         <View style={styles.divider} />
 
