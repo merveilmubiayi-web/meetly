@@ -9,7 +9,7 @@ import RegisterScreen from '../screens/RegisterScreen';
 import RecentAccountsScreen from '../screens/RecentAccountsScreen';
 import MeetlyHomeScreen from '../screens/MeetlyHomeScreen';
 import MeetlyPlaceholderScreen from '../screens/MeetlyPlaceholderScreen';
-import MeetlySearchScreen from '../screens/MeetlySearchScreen';
+import MeetlySearchScreen from '../screens/MeetlySearchScreen';\nimport MeetlyMenuScreen from '../screens/MeetlyMenuScreen';
 
 const Stack = createStackNavigator();
 const EMPTY_DESTINATIONS = [
