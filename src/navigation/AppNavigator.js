@@ -16,7 +16,7 @@ import CallScreen from '../screens/CallScreen';
 import CreateGroupScreen from '../screens/CreateGroupScreen';
 import FriendsScreen from '../screens/FriendsScreen';
 import HelpScreen from '../screens/HelpScreen';
-import HomeScreen from '../screens/HomeScreen';
+import MidlayHomeScreen from '../screens/MidlayHomeScreen';
 import GroupChatScreen from '../screens/GroupChatScreen';
 import GroupInfoScreen from '../screens/GroupInfoScreen';
 import LiveCallScreen from '../screens/LiveCallScreen';
@@ -43,7 +43,7 @@ export default function AppNavigator() {
   const { unreadCounts } = useApp();
   const { theme } = useThemeMode();
 
-  const [currentRoute, setCurrentRoute] = useState('ChatListScreen');
+  const [currentRoute, setCurrentRoute] = useState('HomeScreen');
 
   if (loading) {
     return (
@@ -58,19 +58,19 @@ export default function AppNavigator() {
       ref={navigationRef}
       onReady={() => {
         const r = navigationRef.getCurrentRoute();
-        setCurrentRoute(r?.name ?? 'ChatListScreen');
+        setCurrentRoute(r?.name ?? 'HomeScreen');
       }}
       onStateChange={() => {
         const r = navigationRef.getCurrentRoute();
-        setCurrentRoute(r?.name ?? 'ChatListScreen');
+        setCurrentRoute(r?.name ?? 'HomeScreen');
       }}
     >
       <View style={[styles.appShell, { backgroundColor: theme.background }]}>
         <View style={[styles.navigatorContainer, { backgroundColor: theme.background }]}>
           {user ? (
-            <Stack.Navigator initialRouteName="ChatListScreen" screenOptions={{ headerShown: false, gestureEnabled: true, gestureDirection: 'horizontal' }}>
+            <Stack.Navigator initialRouteName="HomeScreen" screenOptions={{ headerShown: false, gestureEnabled: true, gestureDirection: 'horizontal' }}>
               <Stack.Screen name="ChatListScreen" component={ChatListScreen} />
-              <Stack.Screen name="HomeScreen" component={HomeScreen} />
+              <Stack.Screen name="HomeScreen" component={MidlayHomeScreen} />
               <Stack.Screen name="ProfileScreen" component={ProfileScreen} />
               <Stack.Screen name="AccountSettingsScreen" component={AccountSettingsScreen} />
               <Stack.Screen name="FriendsScreen" component={FriendsScreen} />
@@ -103,7 +103,7 @@ export default function AppNavigator() {
           )}
         </View>
 
-        {user && ['HomeScreen', 'ChatListScreen', 'NotificationScreen', 'ProfileScreen'].includes(currentRoute) && (
+        {user && ['ChatListScreen', 'NotificationScreen', 'ProfileScreen'].includes(currentRoute) && (
           <BottomTabBar
             navigation={{
               navigate: (name, params) => navigationRef.current?.navigate(name, params),
