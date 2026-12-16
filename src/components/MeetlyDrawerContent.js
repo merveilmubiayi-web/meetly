@@ -25,7 +25,7 @@ import {
 
 export default function MeetlyDrawerContent({ navigation, onClose }) {
   const { signOut } = useAuth();
-  const goTo = (route, params) => { onClose?.(); navigation.navigate(route, params); };
+  const goTo = (route, params) => { navigation.navigate(route, params); };
   const [openSection, setOpenSection] = useState(null);
   const [userData, setUserData] = useState(null);
   const [languageModalVisible, setLanguageModalVisible] = useState(false);
