@@ -1,5 +1,5 @@
  import React, { useEffect, useState } from 'react';
-import { Image, SafeAreaView, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Image, SafeAreaView, ScrollView, StyleSheet, View } from 'react-native';
 import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from "./I18nText";
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
@@ -27,8 +27,6 @@ export default function MeetlyDrawerContent({ navigation, onClose }) {
   const { signOut } = useAuth();
   const goTo = (route, params) => { onClose?.(); navigation.navigate(route, params); };
   const [openSection, setOpenSection] = useState(null);
-  const [ghostMode, setGhostMode] = useState(false);
-  const [dataSaver, setDataSaver] = useState(false);
   const [userData, setUserData] = useState(null);
   const [languageModalVisible, setLanguageModalVisible] = useState(false);
   const [savingLanguage, setSavingLanguage] = useState(false);
@@ -194,12 +192,6 @@ export default function MeetlyDrawerContent({ navigation, onClose }) {
           </View>
           <ChevronRightIcon size={16} color="#8a8a9a" />
         </TouchableOpacity>
-          <Switch 
-            value={dataSaver} 
-            onValueChange={(val) => setDataSaver(val)}
-            trackColor={{ false: '#24242b', true: '#a613c4' }}
-          />
-        </View>
 
         {/* 🔒 SECTION 8 : CENTRE DE CONFIDENTIALITÉ */}
         <TouchableOpacity style={styles.dropdownHeader} onPress={() => toggleSection('privacyCenter')}>
