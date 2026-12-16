@@ -39,7 +39,7 @@ export default function BottomTabBar({ navigation, activeTab, onPlusPress, unrea
         borderColor: 'rgba(255, 255, 255, 0.08)',
       }
     ]}> 
-      {renderTab('HomeScreen', 'Accueil', HomeIcon, () => navigation.replace('HomeScreen'))}
+      {renderTab('HomeScreen', 'Accueil', HomeIcon, () => navigation.navigate('HomeScreen'))}
       {renderTab('FriendsScreen', 'Amis', FriendsIcon, () => navigation.navigate('FriendsScreen'))}
 
       <TouchableOpacity style={styles.tabItemPlus} onPress={onPlusPress} activeOpacity={0.85}>
