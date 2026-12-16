@@ -153,6 +153,9 @@ export default function MeetlyHomeScreen({ navigation }) {
             </View>
             <Pressable onPress={refresh} style={styles.refreshButton} accessibilityLabel="Actualiser le fil"><Text style={styles.refreshGlyph}>{refreshing ? "…" : "↻"}</Text></Pressable>
           </View>
+          <View style={styles.refreshStatus} accessibilityLiveRegion="polite">
+            {refreshing ? <><ActivityIndicator size="small" color="#ffffff" /><Text style={styles.refreshStatusText}>Actualisation du fil en cours…</Text></> : lastUpdated ? <Text style={styles.refreshStatusText}>Fil actualisé à {lastUpdated.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</Text> : null}
+          </View>
 
           {loading ? (
             <View style={styles.loading}><ActivityIndicator color={C.accent} size="large" /></View>
@@ -242,7 +245,9 @@ const styles = StyleSheet.create({
   clearSearch: { color: C.muted, fontSize: 24, paddingHorizontal: 3 },
   feedHeading: { paddingHorizontal: 16, paddingTop: 20, paddingBottom: 14, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   refreshButton: { width: 35, height: 35, borderRadius: 12, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center' },
-  refreshGlyph: { color: '#ffffff', fontSize: 24 },\n  refreshStatus: { minHeight: 22, paddingHorizontal: 16, paddingBottom: 8, flexDirection: 'row', alignItems: 'center', gap: 8 },\n  refreshStatusText: { color: '#b8b8c2', fontSize: 11 },
+  refreshGlyph: { color: '#ffffff', fontSize: 24 },
+  refreshStatus: { minHeight: 22, paddingHorizontal: 16, paddingBottom: 8, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  refreshStatusText: { color: '#b8b8c2', fontSize: 11 },
   loading: { paddingVertical: 65, alignItems: 'center' },
   emptyFeed: { marginHorizontal: 15, padding: 25, borderRadius: 18, backgroundColor: C.card, borderWidth: 1, borderColor: C.line, alignItems: 'center' },
   emptyIcon: { width: 52, height: 52, borderRadius: 18, backgroundColor: 'rgba(166,19,196,0.12)', alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
