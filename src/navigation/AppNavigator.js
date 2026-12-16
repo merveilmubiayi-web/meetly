@@ -7,6 +7,7 @@ import LoginScreen from '../screens/LoginScreen';
 import RegisterScreen from '../screens/RegisterScreen';
 import RecentAccountsScreen from '../screens/RecentAccountsScreen';
 import MeetlyHomeScreen from '../screens/MeetlyHomeScreen';
+import MeetlyAccountMenuScreen from '../screens/MeetlyAccountMenuScreen';
 import MeetlyPlaceholderScreen from '../screens/MeetlyPlaceholderScreen';
 import MeetlySearchScreen from '../screens/MeetlySearchScreen';
 import MeetlyMenuScreen from '../screens/MeetlyMenuScreen';
@@ -31,6 +32,7 @@ export default function AppNavigator() {
     {user ? <Stack.Navigator initialRouteName="HomeScreen" screenOptions={{headerShown:false,gestureEnabled:true,gestureDirection:'horizontal'}}>
       <Stack.Screen name="HomeScreen" component={MeetlyHomeScreen}/>
       <Stack.Screen name="MeetlySearch" component={MeetlySearchScreen}/>
+      <Stack.Screen name="MeetlyAccountMenu" component={MeetlyAccountMenuScreen}/>
       {MENU_DESTINATIONS.map(name=><Stack.Screen key={name} name={name} component={MeetlyMenuScreen}/>)}
       {EMPTY_DESTINATIONS.map(name=><Stack.Screen key={name} name={name} component={MeetlyPlaceholderScreen}/>)}
     </Stack.Navigator> : <Stack.Navigator initialRouteName="RecentAccounts" screenOptions={{headerShown:false,gestureEnabled:true,gestureDirection:'horizontal'}}>
