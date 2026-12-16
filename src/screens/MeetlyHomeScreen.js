@@ -84,7 +84,10 @@ export default function MeetlyHomeScreen({ navigation }) {
     setRefreshing(true);
     setRefreshError(null);
     refreshRotation.setValue(0);
-    Animated.timing(refreshRotation, { toValue: 1, duration: 850, useNativeDriver: true }).start();
+    const spin = Animated.loop(
+      Animated.timing(refreshRotation, { toValue: 1, duration: 800, useNativeDriver: true })
+    );
+    spin.start();
     try {
       await loadFeed();
       setLastUpdated(new Date());
@@ -92,6 +95,8 @@ export default function MeetlyHomeScreen({ navigation }) {
       setRefreshError(error?.message || 'Impossible d’actualiser le fil.');
       console.warn('Meetly refresh failed:', error?.message || error);
     } finally {
+      spin.stop();
+      refreshRotation.setValue(0);
       setRefreshing(false);
     }
   };
