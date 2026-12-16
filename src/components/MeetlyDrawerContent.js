@@ -182,9 +182,18 @@ export default function MeetlyDrawerContent({ navigation, onClose }) {
         )}
 
         {/* 🚀 SECTION 6 & 7 : OPTIMISATION & PERFORMANCE */}
-        <TouchableOpacity style={styles.menuItem} onPress={() => goTo('MeetlyStorage')}>\n          <GlassIconBadge icon={<TrashIcon size={18} color="#8a8a9a" />} size={34} />\n          <Text style={styles.menuLabel}>Libérer de l&apos;espace (Cache)</Text>\n        </TouchableOpacity>
+        <TouchableOpacity style={styles.menuItem} onPress={() => goTo('MeetlyStorage')}>
+          <GlassIconBadge icon={<TrashIcon size={18} color="#8a8a9a" />} size={34} />
+          <Text style={styles.menuLabel}>Libérer de l&apos;espace (Cache)</Text>
+        </TouchableOpacity>
 
-        <TouchableOpacity style={styles.menuItem} onPress={() => goTo('MeetlyDataSaver')}>\n          <View style={{flexDirection: 'row', alignItems: 'center'}}>\n            <GlassIconBadge icon={<EyeIcon size={18} color="#ffffff" />} size={34} />\n            <Text style={styles.menuLabel}>Économiseur de données</Text>\n          </View>\n          <ChevronRightIcon size={16} color="#8a8a9a" />\n        </TouchableOpacity>
+        <TouchableOpacity style={styles.menuItem} onPress={() => goTo('MeetlyDataSaver')}>
+          <View style={{flexDirection: 'row', alignItems: 'center'}}>
+            <GlassIconBadge icon={<EyeIcon size={18} color="#ffffff" />} size={34} />
+            <Text style={styles.menuLabel}>Économiseur de données</Text>
+          </View>
+          <ChevronRightIcon size={16} color="#8a8a9a" />
+        </TouchableOpacity>
           <Switch 
             value={dataSaver} 
             onValueChange={(val) => setDataSaver(val)}
