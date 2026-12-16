@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator, Image, Modal, Pressable, RefreshControl, ScrollView,
-  StatusBar, StyleSheet, Text, View,
+  StatusBar, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../contexts/AuthContext';
@@ -13,7 +13,7 @@ import {
   MenuIcon, SearchIcon, HomeIcon, FriendsIcon, PlusButtonIcon,
   MessagesIcon, BellIcon, ProfileIcon, SettingsIcon, ShieldIcon,
   BookmarkIcon, CoinsIcon, VerifiedIcon, ChevronRightIcon,
-  ChevronDownIcon, EyeIcon, SparklesIcon, TrashIcon, LogoutIcon,
+  EyeIcon, SparklesIcon, TrashIcon, LogoutIcon,
   HeartIcon, CommentIcon, ShareIcon,
 } from '../components/icons';
 
@@ -21,12 +21,6 @@ const C = {
   bg: '#0a0a0c', card: '#141418', line: 'rgba(255,255,255,0.07)',
   text: '#f5f5f7', muted: '#8a8a9a', accent: '#a613c4', pink: '#f72585',
 };
-
-const REACTIONS = [
-  { key: 'like', emoji: '👍' }, { key: 'love', emoji: '❤️' },
-  { key: 'haha', emoji: '😂' }, { key: 'wow', emoji: '😮' },
-  { key: 'sad', emoji: '😢' }, { key: 'angry', emoji: '😡' },
-];
 
 function Avatar({ uri, name, size = 40, style }) {
   return <Image source={{ uri: getAvatarUri(uri, name) }} style={[{ width: size, height: size, borderRadius: size / 2, backgroundColor: C.card }, style]} />;
@@ -165,7 +159,7 @@ export default function MeetlyHomeScreen({ navigation }) {
 
           <View style={styles.searchBar}>
             <SearchIcon size={19} color={C.muted} />
-            <TextInputShim
+            <TextInput
               value={searchQuery}
               onChangeText={setSearchQuery}
               onSubmitEditing={submitSearch}
@@ -267,11 +261,6 @@ export default function MeetlyHomeScreen({ navigation }) {
       </Modal>
     </SafeAreaView>
   );
-}
-
-function TextInputShim(props) {
-  const { TextInput } = require('react-native');
-  return <TextInput style={styles.searchInput} {...props} />;
 }
 
 const styles = StyleSheet.create({
