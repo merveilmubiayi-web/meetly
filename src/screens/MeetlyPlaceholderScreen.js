@@ -6,6 +6,15 @@ export default function MeetlyPlaceholderScreen({ navigation, route }) {
   const title = route?.params?.title || ({
     MeetlyMessages: 'Messages', MeetlyFriends: 'Amis',
     MeetlyNotifications: 'Notifications', MeetlyProfile: 'Mon profil',
+    MeetlyWallet: 'Portefeuille Meetly', MeetlyVerification: 'Badge de vérification',
+    MeetlyPrivacy: 'Confidentialité et sécurité', MeetlySaved: 'Publications enregistrées',
+    MeetlySettings: 'Paramètres', MeetlyHelp: 'Centre d’aide',
+    MeetlyDataSaver: 'Économiseur de données', MeetlyStorage: 'Stockage',
+    MeetlyCreateStory: 'Créer une story', MeetlyStoryViewer: 'Story',
+    MeetlyCreatePost: 'Créer une publication', MeetlyPostOptions: 'Options de publication',
+    MeetlyReactions: 'Réactions', MeetlyComments: 'Commentaires',
+    MeetlyShare: 'Partager', MeetlySavePost: 'Enregistrer',
+    MeetlyBlockedUsers: 'Utilisateurs bloqués', MeetlyProfileVisibility: 'Visibilité du profil',
   }[route?.name] || 'MEETLY');
   return (
     <SafeAreaView style={styles.safe}>
@@ -17,7 +26,7 @@ export default function MeetlyPlaceholderScreen({ navigation, route }) {
       </View>
       <View style={styles.content}>
         <Text style={styles.title}>{title}</Text>
-        <Text style={styles.note}>Cette page sera construite et connectée dans une prochaine étape.</Text>
+
       </View>
     </SafeAreaView>
   );
@@ -29,5 +38,4 @@ const styles = StyleSheet.create({
   brand: { color: '#fff', fontSize: 21, fontWeight: '900', letterSpacing: 1.3 },
   content: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 30 },
   title: { color: '#fff', fontSize: 24, fontWeight: '800', marginBottom: 10 },
-  note: { color: '#8a8a9a', fontSize: 13, textAlign: 'center', lineHeight: 20 },
 });
