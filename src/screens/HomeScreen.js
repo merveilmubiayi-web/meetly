@@ -1,6 +1,5 @@
 import { AudioModule, createAudioPlayer, requestRecordingPermissionsAsync, setAudioModeAsync, RecordingPresets } from 'expo-audio';
 import * as Clipboard from 'expo-clipboard';
-import { useFocusEffect } from '@react-navigation/native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, FlatList, Image, KeyboardAvoidingView, Modal, Platform, ScrollView, Share, StatusBar, StyleSheet, View } from 'react-native';
 import VideoPreview from '../components/VideoPreview';
@@ -132,12 +131,9 @@ export default function HomeScreen({ navigation }) {
     navigation.navigate('SearchResults', { query: trimmed });
   };
 
-  useFocusEffect(
-    useCallback(() => {
-      setReloadKey((value) => value + 1);
-    }, [])
-  );
-
+  // Keep the already-loaded Home feed mounted when returning from another screen.
+  // Refresh remains available through pull-to-refresh; avoid an automatic refetch
+  // on every focus, which was triggering the Home screen failure on return.
   useEffect(() => {
     return () => {
       if (commentsListenerRef.current) {
