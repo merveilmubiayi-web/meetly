@@ -200,7 +200,7 @@ export default function MeetlyDrawerContent({ navigation, onClose }) {
           <Text style={styles.menuLabel}>Libérer de l&apos;espace (Cache)</Text>
         </TouchableOpacity>
 
-        <View style={styles.menuItemRow}> 
+        <TouchableOpacity style={styles.menuItem} onPress={() => goTo('MeetlyDataSaver')}> 
           <View style={{flexDirection: 'row', alignItems: 'center'}}>
             <GlassIconBadge icon={<EyeIcon size={18} color="#ffffff" />} size={34} />
             <Text style={styles.menuLabel}>Économiseur de données</Text>
