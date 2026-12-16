@@ -123,6 +123,7 @@ export default function RegisterScreen({ navigation }) {
       if (error) throw error;
       if (!data?.user?.id) throw new Error("L'identifiant du compte n'a pas été retourné.");
 
+      let neonSyncSucceeded = !data.session;
       if (data.session?.access_token) {
         try {
           await syncNeonIdentity({
@@ -132,6 +133,7 @@ export default function RegisterScreen({ navigation }) {
             username: formattedUsername,
             phoneNumber: trimmedPhone,
           });
+          neonSyncSucceeded = true;
         } catch (syncError) {
           console.error('Neon account synchronization failed:', syncError);
           await supabase.auth.signOut();
@@ -142,12 +144,12 @@ export default function RegisterScreen({ navigation }) {
         }
       }
 
-      if (data.session) {
+      if (data.session && neonSyncSucceeded) {
         // AuthProvider switches to the authenticated navigator as soon as the
         // Supabase auth event arrives. Do not navigate to HomeScreen here:
         // that route does not exist in the unauthenticated stack.
         localizedAlert(t('auth.register.createdTitle'), t('auth.register.createdBody'));
-      } else {
+      } else if (!data.session) {
         localizedAlert(t('auth.register.verifyTitle'), t('auth.register.verifyBody'));
         navigation.replace('LoginScreen', { email: trimmedEmail });
       }
