@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Image, Modal, Pressable, RefreshControl, ScrollView,
+  ActivityIndicator, Animated, Image, Pressable, RefreshControl, ScrollView,
   StatusBar, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,7 +8,6 @@ import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../lib/supabase';
 import { getAvatarUri } from '../constants/assets';
 import GlassIconButton from '../components/GlassIconButton';
-import MeetlyDrawerContent from '../components/MeetlyDrawerContent';
 import {
   MenuIcon, SearchIcon, HomeIcon, FriendsIcon, PlusButtonIcon,
   MessagesIcon, BellIcon, BookmarkIcon,
