@@ -31,6 +31,7 @@ export default function MeetlyHomeScreen({ navigation }) {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [lastUpdated, setLastUpdated] = useState(null);
+  const [refreshError, setRefreshError] = useState(null);
   const refreshRotation = useRef(new Animated.Value(0)).current;
   const [searchQuery, setSearchQuery] = useState('');
   const displayName = profile?.name || user?.user_metadata?.name || user?.email?.split('@')[0] || 'Meetly';
@@ -47,8 +48,11 @@ export default function MeetlyHomeScreen({ navigation }) {
         .is('deleted_at', null).order('created_at', { ascending: false }).limit(30),
     ]);
 
-    if (storiesResult.error) console.warn('Meetly stories:', storiesResult.error.message);
-    if (postsResult.error) console.warn('Meetly feed:', postsResult.error.message);
+    if (storiesResult.error || postsResult.error) {
+      const error = storiesResult.error || postsResult.error;
+      console.warn('Meetly feed refresh:', error.message);
+      throw error;
+    }
 
     setStories((storiesResult.data || []).map((story) => ({
       ...story,
@@ -71,19 +75,21 @@ export default function MeetlyHomeScreen({ navigation }) {
 
   useEffect(() => {
     let mounted = true;
-    loadFeed().finally(() => { if (mounted) { setLoading(false); setLastUpdated(new Date()); } });
+    loadFeed().then(() => { if (mounted) { setLastUpdated(new Date()); setRefreshError(null); } }).catch((error) => { if (mounted) setRefreshError(error?.message || 'Impossible de charger le fil.'); }).finally(() => { if (mounted) setLoading(false); });
     return () => { mounted = false; };
   }, [loadFeed]);
 
   const refresh = async () => {
     if (refreshing) return;
     setRefreshing(true);
+    setRefreshError(null);
     refreshRotation.setValue(0);
     Animated.timing(refreshRotation, { toValue: 1, duration: 850, useNativeDriver: true }).start();
     try {
       await loadFeed();
       setLastUpdated(new Date());
     } catch (error) {
+      setRefreshError(error?.message || 'Impossible d’actualiser le fil.');
       console.warn('Meetly refresh failed:', error?.message || error);
     } finally {
       setRefreshing(false);
@@ -160,7 +166,7 @@ export default function MeetlyHomeScreen({ navigation }) {
             <Pressable onPress={refresh} style={styles.refreshButton} accessibilityLabel="Actualiser le fil"><Animated.Text style={[styles.refreshGlyph,{transform:[{rotate:refreshRotation.interpolate({inputRange:[0,1],outputRange:["0deg","360deg"]})}]}]}>↻</Animated.Text></Pressable>
           </View>
           <View style={styles.refreshStatus} accessibilityLiveRegion="polite">
-            {refreshing ? <><ActivityIndicator size="small" color="#ffffff" /><Text style={styles.refreshStatusText}>Actualisation du fil en cours…</Text></> : lastUpdated ? <Text style={styles.refreshStatusText}>Fil actualisé à {lastUpdated.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</Text> : null}
+            {refreshing ? <><ActivityIndicator size="small" color="#ffffff" /><Text style={styles.refreshStatusText}>Actualisation du fil en cours…</Text></> : refreshError ? <Text style={styles.refreshErrorText}>Échec de l’actualisation. Vérifie ta connexion et réessaie.</Text> : lastUpdated ? <Text style={styles.refreshStatusText}>Fil actualisé à {lastUpdated.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</Text> : null}
           </View>
 
           {loading ? (
@@ -246,6 +252,7 @@ const styles = StyleSheet.create({
   refreshGlyph: { color: '#ffffff', fontSize: 24 },
   refreshStatus: { minHeight: 22, paddingHorizontal: 16, paddingBottom: 8, flexDirection: 'row', alignItems: 'center', gap: 8 },
   refreshStatusText: { color: '#b8b8c2', fontSize: 11 },
+  refreshErrorText: { color: '#ff8b8b', fontSize: 11 },
   loading: { paddingVertical: 65, alignItems: 'center' },
   emptyFeed: { marginHorizontal: 15, padding: 25, borderRadius: 18, backgroundColor: C.card, borderWidth: 1, borderColor: C.line, alignItems: 'center' },
   emptyIcon: { width: 52, height: 52, borderRadius: 18, backgroundColor: 'rgba(166,19,196,0.12)', alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
