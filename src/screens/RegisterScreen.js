@@ -6,7 +6,7 @@ import { I18nText as Text, I18nTextInput as TextInput, I18nTouchableOpacity as T
 import { completeNativeGoogleSession, getGoogleRedirectUri } from '../config/auth';
 import { useThemeStyles } from '../constants/themeStyles';
 import { supabase } from '../lib/supabase';
-import { registerNeonIdentity } from '../services/neonAuth';
+import { syncNeonIdentity } from '../services/neonAuth';
 import { useI18n } from '../i18n/I18nContext';
 
 export default function RegisterScreen({ navigation }) {
@@ -123,21 +123,23 @@ export default function RegisterScreen({ navigation }) {
       if (error) throw error;
       if (!data?.user?.id) throw new Error("L'identifiant du compte n'a pas été retourné.");
 
-      try {
-        await registerNeonIdentity({
-          userId: data.user.id,
-          email: trimmedEmail,
-          password,
-          displayName: name.trim(),
-          username: formattedUsername,
-          phoneNumber: trimmedPhone,
-        });
-      } catch (syncError) {
-        console.error('Neon account synchronization failed:', syncError);
-        localizedAlert(
-          'Compte créé, synchronisation en attente',
-          "Le compte de connexion a été créé, mais le serveur MEETLY n'a pas encore synchronisé le compte. Connectez-vous avec le même mot de passe pour relancer automatiquement la synchronisation. Détail : " + syncError.message
-        );
+      if (data.session?.access_token) {
+        try {
+          await syncNeonIdentity({
+            supabaseAccessToken: data.session.access_token,
+            password,
+            displayName: name.trim(),
+            username: formattedUsername,
+            phoneNumber: trimmedPhone,
+          });
+        } catch (syncError) {
+          console.error('Neon account synchronization failed:', syncError);
+          await supabase.auth.signOut();
+          localizedAlert(
+            'Synchronisation impossible',
+            "Le compte a été créé, mais le serveur MEETLY n'a pas pu vérifier la session. Réessayez de vous connecter. Détail : " + syncError.message
+          );
+        }
       }
 
       if (data.session) {
