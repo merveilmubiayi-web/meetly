@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, Image, Pressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Switch, Text, TextInput, View, ActivityIndicator } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../lib/supabase';
+import { appCache } from '../utils/cache';
 import { useAuth } from '../contexts/AuthContext';
 import { BackIcon } from '../components/icons';
 
@@ -40,6 +41,8 @@ export default function MeetlyMenuScreen({navigation, route}) {
   const [dataSaver,setDataSaver]=useState(false);
   const [ghost,setGhost]=useState(false);
   const [cacheSize,setCacheSize]=useState('—');
+  const settingsSection = route?.params?.section || 'email';
+  const [localPreferences,setLocalPreferences] = useState({boostFriends:true,showNewPostsFirst:true,reduceSponsored:false,likes:true,comments:true,newFollowers:true,liveFriends:true});
 
   const load = useCallback(async()=>{
     if(!user?.id){setLoading(false);return;}
@@ -52,6 +55,7 @@ export default function MeetlyMenuScreen({navigation, route}) {
       setProfile(p||null); setEmail(u?.user?.email||''); setRegion(p?.region||'');
       const localSaver=await AsyncStorage.getItem('meetly:data-saver'); setDataSaver(localSaver==='true');
       const localGhost=await AsyncStorage.getItem('meetly:ghost-mode'); setGhost(localGhost==='true');
+      const storedPrefs=await AsyncStorage.getItem('meetly:settings-preferences'); if(storedPrefs) setLocalPreferences(p=>({...p,...JSON.parse(storedPrefs)}));
       if(page==='MeetlyBlockedUsers'){
         const {data}=await supabase.from('user_blocks').select('blocked_id, users!user_blocks_blocked_id_fkey(id,display_name,username,avatar_url)').eq('blocker_id',user.id);
         setBlocked(data||[]);
@@ -138,18 +142,18 @@ export default function MeetlyMenuScreen({navigation, route}) {
     ]);
   };
   const clearCache=async()=>{
-    // Only clear Meetly-owned local preference/cache keys; never clear authentication.
-    const keys=await AsyncStorage.getAllKeys();
-    const own=keys.filter(k=>k.startsWith('meetly:cache:'));
-    if(own.length) await AsyncStorage.multiRemove(own);
-    alert('Nettoyage terminé','Les fichiers temporaires Meetly identifiés ont été supprimés. La session reste intacte.');
+    appCache.clear();
+    alert('Nettoyage terminé','Le cache temporaire en mémoire a été vidé. La session et les données du compte sont conservées.');
   };
   const toggleLocal=async(key,value,setter)=>{setter(value);await AsyncStorage.setItem(key,String(value));};
+  const togglePreference=async(key)=>{const next={...localPreferences,[key]:!localPreferences[key]};setLocalPreferences(next);await AsyncStorage.setItem('meetly:settings-preferences',JSON.stringify(next));};
 
   const title=TITLES[page]||'MEETLY';
   const isLoading=loading;
   const body=()=>{
     if(isLoading) return <View style={s.center}><ActivityIndicator color={C.accent}/></View>;
+    if(page==='MeetlySettings' && settingsSection==='algorithm') return <Card><Text style={s.section}>Préférences de l’algorithme</Text><Row label="Prioriser les publications des amis" right={<Switch value={localPreferences.boostFriends} onValueChange={()=>togglePreference('boostFriends')} trackColor={{true:C.accent,false:'#333'}}/>}/><Row label="Afficher les nouvelles publications en premier" right={<Switch value={localPreferences.showNewPostsFirst} onValueChange={()=>togglePreference('showNewPostsFirst')} trackColor={{true:C.accent,false:'#333'}}/>}/><Row label="Réduire le contenu sponsorisé" right={<Switch value={localPreferences.reduceSponsored} onValueChange={()=>togglePreference('reduceSponsored')} trackColor={{true:C.accent,false:'#333'}}/>}/><Notice>Ces préférences sont enregistrées sur cet appareil. Elles ne modifient pas encore le classement du fil côté serveur.</Notice></Card>;
+    if(page==='MeetlySettings' && settingsSection==='notifications') return <Card><Text style={s.section}>Gestion des notifications</Text><Row label="Mentions J’aime" right={<Switch value={localPreferences.likes} onValueChange={()=>togglePreference('likes')} trackColor={{true:C.accent,false:'#333'}}/>}/><Row label="Commentaires" right={<Switch value={localPreferences.comments} onValueChange={()=>togglePreference('comments')} trackColor={{true:C.accent,false:'#333'}}/>}/><Row label="Nouveaux abonnés" right={<Switch value={localPreferences.newFollowers} onValueChange={()=>togglePreference('newFollowers')} trackColor={{true:C.accent,false:'#333'}}/>}/><Row label="Amis en direct" right={<Switch value={localPreferences.liveFriends} onValueChange={()=>togglePreference('liveFriends')} trackColor={{true:C.accent,false:'#333'}}/>}/><Notice>Les préférences sont conservées localement. Le service de notifications doit encore les appliquer aux événements envoyés par le serveur.</Notice></Card>;
     switch(page){
       case 'MeetlyWallet': return <><Card><Text style={s.big}>Meetly Coins</Text><Text style={s.muted}>Le portefeuille est préparé, mais aucun registre de solde ou de transactions n’est encore connecté à ton compte.</Text><View style={s.pill}><Text style={s.pillText}>Paiements non activés</Text></View></Card><Notice>Aucun solde fictif n’est affiché. Les achats, transferts et historiques seront activés après la mise en place du service de portefeuille.</Notice></>;
       case 'MeetlyVerification': return <><Card><Text style={s.big}>{profile?.is_verified?'Compte vérifié':'Compte non vérifié'}</Text><Text style={s.muted}>Le statut affiché provient directement du profil MEETLY.</Text></Card><Notice>La demande de badge nécessite un processus de vérification et une table de demandes qui ne sont pas encore disponibles. Aucun badge ne sera attribué automatiquement.</Notice></>;
