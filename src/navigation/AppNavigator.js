@@ -107,7 +107,7 @@ export default function AppNavigator() {
           )}
         </View>
 
-        {user && ['HomeScreen', 'ChatListScreen', 'NotificationScreen', 'ProfileScreen'].includes(currentRoute) && (
+        {(user || previewHome) && ['HomeScreen', 'ChatListScreen', 'NotificationScreen', 'ProfileScreen', 'FriendsScreen'].includes(currentRoute) && (
           <BottomTabBar
             navigation={{
               navigate: (name, params) => navigationRef.current?.navigate(name, params),
