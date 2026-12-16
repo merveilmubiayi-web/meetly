@@ -216,7 +216,7 @@ export default function MeetlyDrawerContent({ navigation, onClose }) {
             </Text>
             <TouchableOpacity
               style={styles.privacyAction}
-              onPress={() => goTo('MeetlyPrivacy')}
+              onPress={() => goTo('MeetlyPrivacyPolicy')}
             >
               <Text style={styles.privacyActionText}>Politique de confidentialité</Text>
               <ChevronRightIcon size={16} color="#8a8a9a" />
