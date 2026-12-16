@@ -1,7 +1,7 @@
 import { createNavigationContainerRef, NavigationContainer, StackActions } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
 import { useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 import BottomTabBar from '../components/BottomTabBar';
 import { useAuth } from '../contexts/AuthContext';
 import { useApp } from '../contexts/AppContext';
@@ -44,6 +44,10 @@ export default function AppNavigator() {
   const { theme } = useThemeMode();
 
   const [currentRoute, setCurrentRoute] = useState('ChatListScreen');
+  // Preview-only entry point: ?previewHome=1 opens Home without creating or bypassing an auth session.
+  const previewHome = Platform.OS === 'web'
+    && typeof window !== 'undefined'
+    && new URLSearchParams(window.location.search).get('previewHome') === '1';
 
   if (loading) {
     return (
@@ -67,8 +71,8 @@ export default function AppNavigator() {
     >
       <View style={[styles.appShell, { backgroundColor: theme.background }]}>
         <View style={[styles.navigatorContainer, { backgroundColor: theme.background }]}>
-          {user ? (
-            <Stack.Navigator initialRouteName="ChatListScreen" screenOptions={{ headerShown: false, gestureEnabled: true, gestureDirection: 'horizontal' }}>
+          {user || previewHome ? (
+            <Stack.Navigator initialRouteName={previewHome && !user ? 'HomeScreen' : 'ChatListScreen'} screenOptions={{ headerShown: false, gestureEnabled: true, gestureDirection: 'horizontal' }}>
               <Stack.Screen name="ChatListScreen" component={ChatListScreen} />
               <Stack.Screen name="HomeScreen" component={HomeScreen} />
               <Stack.Screen name="ProfileScreen" component={ProfileScreen} />
