@@ -6,6 +6,7 @@ import { I18nText as Text, I18nTextInput as TextInput, I18nTouchableOpacity as T
 import { completeNativeGoogleSession, getGoogleRedirectUri } from '../config/auth';
 import { useThemeStyles } from '../constants/themeStyles';
 import { supabase } from '../lib/supabase';
+import { syncNeonIdentity } from '../services/neonAuth';
 import { useI18n } from '../i18n/I18nContext';
 import { checkLoginLock, formatCountdown, registerLoginFailure, registerLoginSuccess } from '../utils/loginLock';
 
@@ -125,8 +126,21 @@ export default function LoginScreen({ navigation }) {
       if (applyLock(await checkLoginLock(normalizedEmail))) return;
 
       // 2) Tentative de connexion
-      const { error } = await supabase.auth.signInWithPassword({ email: normalizedEmail, password });
+      const { data, error } = await supabase.auth.signInWithPassword({ email: normalizedEmail, password });
       if (error) throw error;
+
+      try {
+        await syncNeonIdentity({
+          supabaseAccessToken: data?.session?.access_token,
+          password,
+          displayName: data?.user?.user_metadata?.name || normalizedEmail.split('@')[0],
+          username: data?.user?.user_metadata?.username,
+          phoneNumber: data?.user?.user_metadata?.phoneNumber,
+        });
+      } catch (neonError) {
+        await supabase.auth.signOut();
+        throw new Error(`Connexion Neon impossible : ${neonError.message}`);
+      }
 
       await registerLoginSuccess(normalizedEmail);
       // AppNavigator bascule tout seul vers HomeScreen dès que la session existe
@@ -145,6 +159,8 @@ export default function LoginScreen({ navigation }) {
         }
       } else if (error?.code === 'email_not_confirmed') {
         setErrorText('Adresse e-mail non confirmée. Vérifiez votre boîte mail.');
+      } else if (/Connexion Neon impossible/i.test(error?.message || '')) {
+        setErrorText(error.message);
       } else if (/network|fetch/i.test(error?.message || '')) {
         setErrorText('Connexion internet indisponible. Réessayez.');
       } else {

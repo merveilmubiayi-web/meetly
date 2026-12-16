@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../lib/supabase';
+import { logoutNeonIdentity } from '../services/neonAuth';
 import { presenceManager } from '../utils/presenceManager';
 import { unregisterPush } from '../utils/pushNotifications';
 
@@ -119,7 +120,7 @@ export function AuthProvider({ children }) {
       profile,
       loading,
       isAuthenticated: Boolean(user),
-      signOut: async () => { await unregisterPush(); return supabase.auth.signOut(); },
+      signOut: async () => { await unregisterPush(); await logoutNeonIdentity(); return supabase.auth.signOut(); },
       refreshProfile: async () => {
         if (!user) return null;
         const nextProfile = await ensureProfile(user);

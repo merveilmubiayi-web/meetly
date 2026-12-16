@@ -6,6 +6,7 @@ import { I18nText as Text, I18nTextInput as TextInput, I18nTouchableOpacity as T
 import { completeNativeGoogleSession, getGoogleRedirectUri } from '../config/auth';
 import { useThemeStyles } from '../constants/themeStyles';
 import { supabase } from '../lib/supabase';
+import { syncNeonIdentity } from '../services/neonAuth';
 import { useI18n } from '../i18n/I18nContext';
 
 export default function RegisterScreen({ navigation }) {
@@ -92,7 +93,7 @@ export default function RegisterScreen({ navigation }) {
       return;
     }
 
-    const passwordHasRequiredFormat = password.length >= 8
+    const passwordHasRequiredFormat = password.length >= 10
       && /[A-Z]/.test(password)
       && /[^A-Za-z0-9]/.test(password);
     if (!passwordHasRequiredFormat) {
@@ -120,12 +121,35 @@ export default function RegisterScreen({ navigation }) {
         },
       });
       if (error) throw error;
-      if (data.session) {
+      if (!data?.user?.id) throw new Error("L'identifiant du compte n'a pas été retourné.");
+
+      let neonSyncSucceeded = !data.session;
+      if (data.session?.access_token) {
+        try {
+          await syncNeonIdentity({
+            supabaseAccessToken: data.session.access_token,
+            password,
+            displayName: name.trim(),
+            username: formattedUsername,
+            phoneNumber: trimmedPhone,
+          });
+          neonSyncSucceeded = true;
+        } catch (syncError) {
+          console.error('Neon account synchronization failed:', syncError);
+          await supabase.auth.signOut();
+          localizedAlert(
+            'Synchronisation impossible',
+            "Le compte a été créé, mais le serveur MEETLY n'a pas pu vérifier la session. Réessayez de vous connecter. Détail : " + syncError.message
+          );
+        }
+      }
+
+      if (data.session && neonSyncSucceeded) {
         // AuthProvider switches to the authenticated navigator as soon as the
         // Supabase auth event arrives. Do not navigate to HomeScreen here:
         // that route does not exist in the unauthenticated stack.
         localizedAlert(t('auth.register.createdTitle'), t('auth.register.createdBody'));
-      } else {
+      } else if (!data.session) {
         localizedAlert(t('auth.register.verifyTitle'), t('auth.register.verifyBody'));
         navigation.replace('LoginScreen', { email: trimmedEmail });
       }
