@@ -31,6 +31,7 @@ export default function MeetlyHomeScreen({ navigation }) {
   const [stories, setStories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const displayName = profile?.name || user?.user_metadata?.name || user?.email?.split('@')[0] || 'Meetly';
@@ -71,13 +72,13 @@ export default function MeetlyHomeScreen({ navigation }) {
 
   useEffect(() => {
     let mounted = true;
-    loadFeed().finally(() => { if (mounted) setLoading(false); });
+    loadFeed().finally(() => { if (mounted) { setLoading(false); setLastUpdated(new Date()); } });
     return () => { mounted = false; };
   }, [loadFeed]);
 
   const refresh = async () => {
     setRefreshing(true);
-    try { await loadFeed(); } finally { setRefreshing(false); }
+    try { await loadFeed(); setLastUpdated(new Date()); } finally { setRefreshing(false); }
   };
 
   const openPlaceholder = (route, title) => {
@@ -108,7 +109,7 @@ export default function MeetlyHomeScreen({ navigation }) {
           style={styles.feed}
           contentContainerStyle={{ paddingBottom: 18 }}
           showsVerticalScrollIndicator={false}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={C.accent} />}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor="#ffffff" colors={["#ffffff"]} progressBackgroundColor="#24242a" />}
         >
           <View style={styles.storiesSection}>
             <View style={styles.sectionHeading}>
@@ -150,7 +151,7 @@ export default function MeetlyHomeScreen({ navigation }) {
               <Text style={styles.sectionTitle}>Fil d’actualité</Text>
               <Text style={styles.sectionHint}>Les dernières publications</Text>
             </View>
-            <Pressable onPress={refresh} style={styles.refreshButton}><Text style={styles.refreshGlyph}>↻</Text></Pressable>
+            <Pressable onPress={refresh} style={styles.refreshButton} accessibilityLabel="Actualiser le fil"><Text style={styles.refreshGlyph}>{refreshing ? "…" : "↻"}</Text></Pressable>
           </View>
 
           {loading ? (
@@ -241,7 +242,7 @@ const styles = StyleSheet.create({
   clearSearch: { color: C.muted, fontSize: 24, paddingHorizontal: 3 },
   feedHeading: { paddingHorizontal: 16, paddingTop: 20, paddingBottom: 14, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   refreshButton: { width: 35, height: 35, borderRadius: 12, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center' },
-  refreshGlyph: { color: C.accent, fontSize: 24 },
+  refreshGlyph: { color: '#ffffff', fontSize: 24 },\n  refreshStatus: { minHeight: 22, paddingHorizontal: 16, paddingBottom: 8, flexDirection: 'row', alignItems: 'center', gap: 8 },\n  refreshStatusText: { color: '#b8b8c2', fontSize: 11 },
   loading: { paddingVertical: 65, alignItems: 'center' },
   emptyFeed: { marginHorizontal: 15, padding: 25, borderRadius: 18, backgroundColor: C.card, borderWidth: 1, borderColor: C.line, alignItems: 'center' },
   emptyIcon: { width: 52, height: 52, borderRadius: 18, backgroundColor: 'rgba(166,19,196,0.12)', alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
