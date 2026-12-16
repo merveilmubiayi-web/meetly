@@ -19,7 +19,7 @@ import {
 
 const C = {
   bg: '#0a0a0c', card: '#141418', line: 'rgba(255,255,255,0.07)',
-  text: '#f5f5f7', muted: '#8a8a9a', accent: '#a613c4', pink: '#f72585',
+  text: '#f5f5f7', muted: '#8a8a9a', accent: '#a613c4',
 };
 
 function Avatar({ uri, name, size = 40, style }) {
