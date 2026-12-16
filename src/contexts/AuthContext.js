@@ -53,6 +53,7 @@ export function AuthProvider({ children }) {
     let mounted = true;
     let authEventReceived = false;
     let sessionRevision = 0;
+    let sessionEffectsTimer = null;
 
     // Never let a slow profile/database request keep the whole app behind
     // the initial loading screen. Navigation only needs the auth session.
@@ -65,22 +66,29 @@ export function AuthProvider({ children }) {
       setUser(nextUser);
       setLoading(false);
 
-      if (nextUser) {
-        rememberAccount(nextUser);
-        presenceManager.initialize(nextUser.id).catch(() => {});
-        // Profile hydration is deliberately non-blocking for app startup.
-        ensureProfile(nextUser)
-          .then((nextProfile) => {
-            if (mounted && revision === sessionRevision) setProfile(nextProfile);
-          })
-          .catch((error) => {
-            console.warn('Profile initialization failed:', error.message);
-            if (mounted && revision === sessionRevision) setProfile(null);
-          });
-      } else {
-        setProfile(null);
-        presenceManager.destroy().catch(() => {});
-      }
+      // Do not call Supabase data/realtime APIs from inside onAuthStateChange.
+      // Supabase Auth holds an internal lock while notifying listeners; starting
+      // another Supabase request synchronously here can stall session restoration.
+      setProfile(null);
+      if (sessionEffectsTimer) clearTimeout(sessionEffectsTimer);
+      sessionEffectsTimer = setTimeout(() => {
+        if (!mounted || revision !== sessionRevision) return;
+        if (nextUser) {
+          rememberAccount(nextUser);
+          presenceManager.initialize(nextUser.id).catch(() => {});
+          // Profile hydration is deliberately non-blocking for app startup.
+          ensureProfile(nextUser)
+            .then((nextProfile) => {
+              if (mounted && revision === sessionRevision) setProfile(nextProfile);
+            })
+            .catch((error) => {
+              console.warn('Profile initialization failed:', error.message);
+              if (mounted && revision === sessionRevision) setProfile(null);
+            });
+        } else {
+          presenceManager.destroy().catch(() => {});
+        }
+      }, 0);
     };
 
     const loadingFallback = setTimeout(() => {
@@ -108,6 +116,7 @@ export function AuthProvider({ children }) {
     return () => {
       mounted = false;
       clearTimeout(loadingFallback);
+      if (sessionEffectsTimer) clearTimeout(sessionEffectsTimer);
       listener.subscription.unsubscribe();
     };
   }, []);
