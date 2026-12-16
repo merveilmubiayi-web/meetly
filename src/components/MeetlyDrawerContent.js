@@ -1,5 +1,5 @@
  import React, { useEffect, useState } from 'react';
-import { Image, SafeAreaView, ScrollView, StyleSheet, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, View } from 'react-native';
 import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from "./I18nText";
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
@@ -79,7 +79,7 @@ export default function MeetlyDrawerContent({ navigation, onClose }) {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <View style={styles.container}>
       {/* 👤 HEADER PROFILE (Section 1) */}
       <View style={styles.profileHeader}> 
         <Image 
@@ -193,7 +193,7 @@ export default function MeetlyDrawerContent({ navigation, onClose }) {
         onSelect={handleSelectLanguage}
         onClose={() => setLanguageModalVisible(false)}
       />
-    </SafeAreaView>
+    </View>
   );
 }
 
