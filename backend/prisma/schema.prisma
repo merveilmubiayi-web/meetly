@@ -7,8 +7,6 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// Initial identity model only. Social, chat, calls and media models will be
-// introduced in reviewed domain migrations after their contracts are defined.
 model User {
   id           String   @id @default(uuid()) @db.Uuid
   email        String   @unique @db.VarChar(320)
@@ -123,7 +121,7 @@ model Post {
   bookmarks PostBookmark[]
   hashtags PostHashtag[]
 
-  @@index([createdAt, id])
+  @@index([createdAt(sort: Desc), id(sort: Desc)])
   @@index([authorId, createdAt, id])
   @@map("posts")
 }
@@ -269,7 +267,7 @@ model Conversation {
   members   ConversationMember[]
   messages  Message[]
 
-  @@index([lastMessageAt, id])
+  @@index([lastMessageAt(sort: Desc), id(sort: Desc)])
   @@map("conversations")
 }
 
