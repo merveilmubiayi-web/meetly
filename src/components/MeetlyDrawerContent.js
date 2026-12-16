@@ -110,7 +110,7 @@ export default function MeetlyDrawerContent({ navigation, onClose }) {
       >
         
         {/* 📌 SECTION 1 : COMPTE & PORTEFEUILLE */}
-        <TouchableOpacity style={styles.menuItem} onPress={() => goTo('MeetlyProfile')}>
+        <TouchableOpacity style={styles.menuItem} onPress={() => goTo('MeetlyWallet')}>
           <GlassIconBadge icon={<CoinsIcon size={18} color="#ffffff" />} size={34} />
           <Text style={styles.menuLabel}>Portefeuille (Meetly Coins)</Text>
         </TouchableOpacity>
