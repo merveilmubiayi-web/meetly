@@ -195,7 +195,7 @@ export default function MeetlyHomeScreen({ navigation }) {
         </ScrollView>
 
         <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, 8) }]}>
-          <GlassIconButton icon={<HomeIcon size={22} color="#fff" filled />} label="Accueil" active onPress={() => {}} style={styles.tabButton} />
+          <GlassIconButton icon={<HomeIcon size={22} color="#fff" filled />} label="Accueil" active onPress={refresh} style={styles.tabButton} />
           <GlassIconButton icon={<FriendsIcon size={22} color={C.muted} />} label="Amis" onPress={() => openPlaceholder('MeetlyFriends', 'Amis')} style={styles.tabButton} />
           <Pressable style={styles.plusTab} onPress={() => openPlaceholder('MeetlyCreatePost', 'Créer une publication')}>
             <PlusButtonIcon size={46} variant="gradient" />
