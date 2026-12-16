@@ -32,7 +32,7 @@ export default function MeetlyHomeScreen({ navigation }) {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [lastUpdated, setLastUpdated] = useState(null);
-  const [menuOpen, setMenuOpen] = useState(false);
+  const refreshRotation = useRef(new Animated.Value(0)).current;
   const [searchQuery, setSearchQuery] = useState('');
   const displayName = profile?.name || user?.user_metadata?.name || user?.email?.split('@')[0] || 'Meetly';
   const avatarUrl = profile?.avatar_url || user?.user_metadata?.avatar_url || null;
@@ -77,14 +77,21 @@ export default function MeetlyHomeScreen({ navigation }) {
   }, [loadFeed]);
 
   const refresh = async () => {
+    if (refreshing) return;
     setRefreshing(true);
-    try { await loadFeed(); setLastUpdated(new Date()); } finally { setRefreshing(false); }
+    refreshRotation.setValue(0);
+    Animated.timing(refreshRotation, { toValue: 1, duration: 850, useNativeDriver: true }).start();
+    try {
+      await loadFeed();
+      setLastUpdated(new Date());
+    } catch (error) {
+      console.warn('Meetly refresh failed:', error?.message || error);
+    } finally {
+      setRefreshing(false);
+    }
   };
 
-  const openPlaceholder = (route, title) => {
-    setMenuOpen(false);
-    navigation.navigate(route, { title });
-  };
+  const openPlaceholder = (route, title) => { navigation.navigate(route, { title }); };
 
   const submitSearch = () => {
     const query = searchQuery.trim();
@@ -96,7 +103,7 @@ export default function MeetlyHomeScreen({ navigation }) {
       <StatusBar barStyle="light-content" backgroundColor={C.bg} />
       <View style={styles.screen}>
         <View style={styles.header}>
-          <Pressable onPress={() => setMenuOpen(true)} hitSlop={12} style={styles.headerIcon}>
+          <Pressable onPress={() => navigation.navigate('MeetlyAccountMenu')} hitSlop={12} style={styles.headerIcon}>
             <MenuIcon size={23} color="#fff" />
           </Pressable>
           <Text style={styles.logo}>MEETLY</Text>
@@ -151,7 +158,7 @@ export default function MeetlyHomeScreen({ navigation }) {
               <Text style={styles.sectionTitle}>Fil d’actualité</Text>
               <Text style={styles.sectionHint}>Les dernières publications</Text>
             </View>
-            <Pressable onPress={refresh} style={styles.refreshButton} accessibilityLabel="Actualiser le fil"><Text style={styles.refreshGlyph}>{refreshing ? "…" : "↻"}</Text></Pressable>
+            <Pressable onPress={refresh} style={styles.refreshButton} accessibilityLabel="Actualiser le fil"><Animated.Text style={[styles.refreshGlyph,{transform:[{rotate:refreshRotation.interpolate({inputRange:[0,1],outputRange:["0deg","360deg"]})}]}]}>↻</Animated.Text></Pressable>
           </View>
           <View style={styles.refreshStatus} accessibilityLiveRegion="polite">
             {refreshing ? <><ActivityIndicator size="small" color="#ffffff" /><Text style={styles.refreshStatusText}>Actualisation du fil en cours…</Text></> : lastUpdated ? <Text style={styles.refreshStatusText}>Fil actualisé à {lastUpdated.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</Text> : null}
@@ -209,14 +216,6 @@ export default function MeetlyHomeScreen({ navigation }) {
         </View>
       </View>
 
-      <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
-        <View style={styles.drawerRoot}>
-          <Pressable style={styles.drawerBackdrop} onPress={() => setMenuOpen(false)} />
-          <View style={[styles.drawer, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
-            <MeetlyDrawerContent navigation={navigation} onClose={() => setMenuOpen(false)} />
-          </View>
-        </View>
-      </Modal>
     </SafeAreaView>
   );
 }
