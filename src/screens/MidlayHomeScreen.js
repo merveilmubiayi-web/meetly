@@ -129,8 +129,8 @@ export default function MidlayHomeScreen({ navigation }) {
               </View>
               <Text numberOfLines={1} style={styles.storyName}>Votre story</Text>
             </Pressable>
-            {stories.map((story) => (
-              <Pressable key={story.id} style={styles.storyItem} onPress={() => navigation.navigate('StoryViewer', { story })}>
+            {stories.map((story, index) => (
+              <Pressable key={story.id} style={styles.storyItem} onPress={() => navigation.navigate('StoryViewer', { startIndex: index })}>
                 <Avatar uri={story.author?.avatar_url} name={story.author?.display_name} size={54} ring />
                 <Text numberOfLines={1} style={styles.storyName}>{story.author?.display_name || 'Membre'}</Text>
               </Pressable>
