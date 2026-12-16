@@ -95,14 +95,17 @@ export default function MeetlyDrawerContent({ navigation, onClose }) {
       </View>
 
       <ScrollView
-        showsVerticalScrollIndicator={true}
         style={styles.menuList}
         contentContainerStyle={styles.menuListContent}
+        showsVerticalScrollIndicator={true}
         scrollEventThrottle={16}
         decelerationRate="normal"
         nestedScrollEnabled
-        alwaysBounceVertical
+        bounces={true}
+        alwaysBounceVertical={true}
+        overScrollMode="always"
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
       >
         
         {/* 📌 SECTION 1 : COMPTE & PORTEFEUILLE */}
@@ -171,8 +174,6 @@ export default function MeetlyDrawerContent({ navigation, onClose }) {
           <Text style={[styles.menuLabel, styles.logoutText]}>Déconnexion</Text>
         </TouchableOpacity>
 
-      </ScrollView>
-      <View style={styles.languageFooter}>
         <TouchableOpacity
           style={styles.menuItem}
           onPress={() => setLanguageModalVisible(true)}
@@ -185,7 +186,7 @@ export default function MeetlyDrawerContent({ navigation, onClose }) {
           <Text style={styles.languageName} translate={false}>{savingLanguage ? '…' : currentLanguage.name}</Text>
           <ChevronRightIcon size={16} color="#8a8a9a" />
         </TouchableOpacity>
-      </View>
+      </ScrollView>
 
       <LanguagePickerModal
         visible={languageModalVisible}
@@ -238,17 +239,13 @@ const styles = StyleSheet.create({
   },
   menuList: {
     flex: 1,
+    minHeight: 0,
     paddingHorizontal: 12,
   },
   menuListContent: {
-    paddingBottom: 28,
+    flexGrow: 1,
+    paddingBottom: 36,
     paddingTop: 8,
-  },
-  languageFooter: {
-    paddingHorizontal: 12,
-    borderTopWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    backgroundColor: '#0a0a0c',
   },
   menuItem: {
     flexDirection: 'row',
