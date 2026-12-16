@@ -25,7 +25,7 @@ import {
 
 export default function MeetlyDrawerContent({ navigation, onClose }) {
   const { signOut } = useAuth();
-  const goTo = (route, params) => { navigation.navigate(route, params); };
+  const goTo = (route, params) => { onClose?.(); navigation.navigate(route, params); };
     const [userData, setUserData] = useState(null);
   const [languageModalVisible, setLanguageModalVisible] = useState(false);
   const [savingLanguage, setSavingLanguage] = useState(false);
@@ -95,13 +95,14 @@ export default function MeetlyDrawerContent({ navigation, onClose }) {
       </View>
 
       <ScrollView
-        showsVerticalScrollIndicator={false}
+        showsVerticalScrollIndicator={true}
         style={styles.menuList}
         contentContainerStyle={styles.menuListContent}
         scrollEventThrottle={16}
         decelerationRate="normal"
         nestedScrollEnabled
         alwaysBounceVertical
+        keyboardShouldPersistTaps="handled"
       >
         
         {/* 📌 SECTION 1 : COMPTE & PORTEFEUILLE */}
