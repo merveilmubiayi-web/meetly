@@ -1,4 +1,4 @@
-import { Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BackIcon } from '../components/icons';
 
@@ -24,10 +24,9 @@ export default function MeetlyPlaceholderScreen({ navigation, route }) {
         <Text style={styles.brand}>MEETLY</Text>
         <View style={{ width: 40 }} />
       </View>
-      <View style={styles.content}>
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <Text style={styles.title}>{title}</Text>
-
-      </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -36,6 +35,7 @@ const styles = StyleSheet.create({
   header: { height: 58, paddingHorizontal: 17, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.07)' },
   back: { width: 40, height: 40, justifyContent: 'center' },
   brand: { color: '#fff', fontSize: 21, fontWeight: '900', letterSpacing: 1.3 },
-  content: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 30 },
+  scroll: { flex: 1 },
+  content: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 30, paddingVertical: 24 },
   title: { color: '#fff', fontSize: 24, fontWeight: '800', marginBottom: 10 },
 });
