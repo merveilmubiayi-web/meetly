@@ -1,5 +1,5 @@
 import { Video } from 'expo-video';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Dimensions, Image, PanResponder, Platform, StatusBar, StyleSheet, View } from 'react-native';
 import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
 import { supabase } from '../lib/supabase';
@@ -13,7 +13,7 @@ export default function StoryViewer({ navigation, route }) {
 
   const [stories, setStories] = useState([]);
   const [index, setIndex] = useState(startIndex);
-  const progress = useRef(new Animated.Value(0)).current;
+  const [progress] = useState(() => new Animated.Value(0));
   const timerRef = useRef(null);
   const videoRef = useRef(null);
   const [paused, setPaused] = useState(false);
@@ -177,7 +177,7 @@ export default function StoryViewer({ navigation, route }) {
   };
 
   // Transition animation
-  const fadeAnim = useRef(new Animated.Value(1)).current;
+  const [fadeAnim] = useState(() => new Animated.Value(1));
   const fadeOutCurrent = (cb) => {
     Animated.timing(fadeAnim, { toValue: 0, duration: 220, useNativeDriver: Platform.OS !== 'web' }).start(() => {
       fadeAnim.setValue(1);
@@ -185,17 +185,12 @@ export default function StoryViewer({ navigation, route }) {
     });
   };
 
-  const pan = useRef({ dy: 0 }).current;
-
-  const panResponder = useRef(
-    PanResponder.create({
-      onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dy) > 10,
-      onPanResponderMove: (_, gesture) => { pan.dy = gesture.dy; },
-      onPanResponderRelease: (_, gesture) => {
-        if (gesture.dy > 120) navigation.goBack();
-      }
-    })
-  ).current;
+  const panResponder = useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dy) > 10,
+    onPanResponderRelease: (_, gesture) => {
+      if (gesture.dy > 120) navigation.goBack();
+    },
+  }), [navigation]);
 
   const story = stories[index];
   const progressWidth = progress.interpolate({ inputRange: [0, 1], outputRange: [0, width] });
