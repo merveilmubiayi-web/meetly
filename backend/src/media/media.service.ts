@@ -187,7 +187,7 @@ export class MediaService {
   }
 
   async createDownloadUrl(userId: string, key: string, supabaseAccessToken?: string) {
-    if (!key.startsWith('users/') || key.includes('..') || key.includes('\\\\') || key.length > 512) {
+    if (!key.startsWith('users/') || key.includes('..') || key.includes('\\') || key.length > 512) {
       throw new NotFoundException('Media object not found');
     }
     const asset = await this.database.mediaAsset.findFirst({
