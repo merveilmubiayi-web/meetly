@@ -1,4 +1,4 @@
-import React, { createElement, useCallback, useEffect, useState } from 'react';
+import React, { createElement, useCallback, useEffect, useRef, useState } from 'react';
 import { SafeAreaView, StyleSheet, View } from 'react-native';
 import { Room, RoomEvent, Track } from 'livekit-client';
 import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from '../components/I18nText';
