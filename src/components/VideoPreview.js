@@ -1,4 +1,4 @@
-import { createElement, useCallback, useEffect, useRef, useState } from 'react';
+import { createElement, useCallback, useEffect, useState } from 'react';
 import { Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Video from 'react-native-video';
 import { useI18n } from '../i18n/I18nContext';
@@ -25,13 +25,13 @@ export default function VideoPreview({ post, active, onOpen }) {
   const [playing, setPlaying] = useState(false);
   const [duration, setDuration] = useState(0);
   const { tText } = useI18n();
-  const webVideoRef = useRef(null);
-  const setWebVideoRef = useCallback((node) => { webVideoRef.current = node; }, []);
+  const [webVideoElement, setWebVideoElement] = useState(null);
+  const setWebVideoRef = useCallback((node) => setWebVideoElement(node), []);
   const thumb = thumbFailed ? null : getVideoThumbnailUri(post);
 
   useEffect(() => {
     if (Platform.OS !== 'web') return;
-    const el = webVideoRef.current;
+    const el = webVideoElement;
     if (!el) return;
     if (active) {
       const attempt = el.play();
@@ -39,7 +39,7 @@ export default function VideoPreview({ post, active, onOpen }) {
     } else {
       el.pause();
     }
-  }, [active]);
+  }, [active, webVideoElement]);
 
   return (
     <Pressable onPress={onOpen} style={styles.container} accessibilityRole="button" accessibilityLabel={tText('Ouvrir la vidéo en plein écran')}>
