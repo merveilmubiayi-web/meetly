@@ -18,6 +18,10 @@ The current NestJS modules cover authentication and refresh-token sessions, prof
 
 The mobile app still contains legacy Supabase Auth, Realtime and Edge Function integrations. They must remain until each corresponding NestJS endpoint and mobile workflow has been migrated and verified. Do not remove existing identity or data paths prematurely.
 
+The transitional `POST /api/v1/auth/sync-supabase` endpoint verifies the supplied Supabase access token against Supabase Auth, reuses the exact Supabase UUID as the Neon user ID, and issues a Meetly API session. It never accepts a client-supplied password and never overwrites an existing password hash. A new bridged account receives an unusable random password hash until a dedicated password-reset flow is available. The mobile client still needs to call this endpoint after a successful Supabase sign-in; this backend endpoint alone does not switch the app over.
+
+Authenticated session management is also available through `GET /api/v1/auth/sessions` and `DELETE /api/v1/auth/sessions/:sessionId`; session queries and revocations are scoped to the authenticated user.
+
 ## Neon and Prisma migrations
 
 Prisma is the sole schema and migration authority. The checked-in schema and eight ordered migrations describe the existing identity, profile, social, feed, stories, messaging, calls and LiveKit webhook tables.
