@@ -574,6 +574,7 @@ export default function ChatScreen({ navigation, route }) {
       navigation.navigate('LiveCallScreen', {
         room: call.roomName,
         callId: call.id,
+        expiresAt: call.expiresAt,
         conversationId: chatId,
         mode,
         autoJoin: false,
