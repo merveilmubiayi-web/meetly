@@ -10,6 +10,7 @@ import { getAvatarUri } from '../constants/assets';
 import { useThemeStyles } from '../constants/themeStyles';
 import { appCache, CACHE_KEYS, CACHE_TTL } from '../utils/cache';
 import { supabase } from '../lib/supabase';
+import { resolveMediaReference } from '../services/privateMedia';
 import { uniqueChannelName } from '../utils/realtime';
 
 // ──────────────────────────────────────────────────────────────
@@ -140,7 +141,11 @@ export default function NotificationScreen() {
       const cacheKey = CACHE_KEYS.notifications(user.id);
       const cachedItems = appCache.get(cacheKey);
       if (cachedItems) {
-        setItems(cachedItems);
+        const cachedResolved = await Promise.all(cachedItems.map(async (item) => ({
+          ...item,
+          sender: item.sender ? { ...item.sender, avatar_url: await resolveMediaReference(item.sender.avatar_url || null).catch(() => null) } : null,
+        })));
+        if (active) setItems(cachedResolved);
         setLoading(false);
         return;
       }
@@ -165,11 +170,16 @@ export default function NotificationScreen() {
           .eq('recipient_id', user.id)
           .order('created_at', { ascending: false })
           .limit(60);
-        setItems(fallback || []);
-        appCache.set(cacheKey, fallback || [], CACHE_TTL.notifications);
+        const resolvedFallback = await Promise.all((fallback || []).map(async (item) => ({ ...item, sender: null })));
+        setItems(resolvedFallback);
+        appCache.set(cacheKey, resolvedFallback, CACHE_TTL.notifications);
       } else {
-        setItems(data || []);
-        appCache.set(cacheKey, data || [], CACHE_TTL.notifications);
+        const resolved = await Promise.all((data || []).map(async (item) => ({
+          ...item,
+          sender: item.sender ? { ...item.sender, avatar_url: await resolveMediaReference(item.sender.avatar_url || null).catch(() => null) } : null,
+        })));
+        setItems(resolved);
+        appCache.set(cacheKey, resolved, CACHE_TTL.notifications);
       }
       setLoading(false);
     };
@@ -197,7 +207,7 @@ export default function NotificationScreen() {
               .select('id, name, username, avatar_url')
               .eq('id', payload.new.sender_id)
               .maybeSingle();
-            sender = data;
+            sender = data ? { ...data, avatar_url: await resolveMediaReference(data.avatar_url || null).catch(() => null) } : null;
           }
           setItems((prev) => {
             const nextItems = [{ ...payload.new, sender }, ...prev];
