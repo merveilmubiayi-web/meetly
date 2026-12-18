@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Animated, Dimensions, Image, PanResponder, Platform, StatusBar, StyleSheet, View } from 'react-native';
 import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
 import { supabase } from '../lib/supabase';
+import { uniqueChannelName } from '../utils/realtime';
 
 const { width } = Dimensions.get('window');
 const DEFAULT_ADVANCE_MS = 5000;
@@ -103,7 +104,7 @@ export default function StoryViewer({ navigation, route }) {
         })));
       };
       loadComments();
-      const channel = supabase.channel(`story-comments-${s.id}`).on('postgres_changes', { event: '*', schema: 'public', table: 'story_comments', filter: `story_id=eq.${s.id}` }, loadComments).subscribe();
+      const channel = supabase.channel(uniqueChannelName(`story-comments-${s.id}`)).on('postgres_changes', { event: '*', schema: 'public', table: 'story_comments', filter: `story_id=eq.${s.id}` }, loadComments).subscribe();
       commentsListenerRef.current = () => {
         active = false;
         supabase.removeChannel(channel);
