@@ -51,6 +51,7 @@ export default function CallAndPushHost({ navigationRef, userId }) {
         callId: call.id,
         mode: fresh.call_type,
         token: tokenResponse.token,
+        serverUrl: tokenResponse.serverUrl,
         autoJoin: true,
         recipientId: fresh.initiated_by,
         recipientName: fresh.callerName,
