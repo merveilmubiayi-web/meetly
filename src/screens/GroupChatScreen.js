@@ -143,6 +143,9 @@ export default function GroupChatScreen({ navigation, route }) {
             if (incoming.sender_id !== uid) markRead();
           });
         })
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'message_attachments', filter: `conversation_id=eq.${conversationId}` }, () => {
+          loadMessages();
+        })
         .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages', filter: `conversation_id=eq.${conversationId}` }, (payload) => {
           const updated = payload.new;
           if (!updated) return;
