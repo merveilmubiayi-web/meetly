@@ -56,8 +56,10 @@ export default function SearchResultsScreen({ navigation, route }) {
         mediaUrl: post.media_url,
         createdAt: post.created_at,
       })));
-      if (active) setPosts(nextPosts);
-      setLoading(false);
+      if (active) {
+        setPosts(nextPosts);
+        setLoading(false);
+      }
     };
     loadPosts();
     return () => { active = false; };
