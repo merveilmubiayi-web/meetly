@@ -64,24 +64,16 @@ export default function ProfileScreen() {
   const loadProfile = useCallback(async () => {
     if (!userId) return;
     setLoading(true);
-    const profileCacheKey = CACHE_KEYS.profile(userId);
-    const postsCacheKey = CACHE_KEYS.posts(userId);
-    const cachedProfile = appCache.get(profileCacheKey);
-    const cachedPosts = appCache.get(postsCacheKey);
     const [profileResult, postsResult, followersResult, followingResult] = await Promise.all([
-      cachedProfile
-        ? Promise.resolve({ data: cachedProfile, error: null })
-        : supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
-      cachedPosts
-        ? Promise.resolve({ data: cachedPosts, error: null })
-        : supabase
-          .from('posts')
-          .select('id, type, caption, media_url, liked_by, is_pinned, created_at, likes_count')
-          .eq('author_id', userId)
-          .in('type', ['text', 'image'])
-          .order('created_at', { ascending: false }),
-      supabase.from('follows').select('id', { count: 'exact' }).eq('following_id', userId),
-      supabase.from('follows').select('id', { count: 'exact' }).eq('follower_id', userId),
+      supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
+      supabase
+        .from('posts')
+        .select('id, author_id, text, visibility, created_at, post_media(url, media_type, position)')
+        .eq('author_id', userId)
+        .is('deleted_at', null)
+        .order('created_at', { ascending: false }),
+      supabase.from('follows').select('follower_id', { count: 'exact', head: true }).eq('following_id', userId).eq('status', 'ACCEPTED'),
+      supabase.from('follows').select('following_id', { count: 'exact', head: true }).eq('follower_id', userId).eq('status', 'ACCEPTED'),
     ]);
 
     if (profileResult.error) {
@@ -89,50 +81,81 @@ export default function ProfileScreen() {
       setLoading(false);
       return;
     }
+    if (postsResult.error) {
+      console.error('Erreur publications:', postsResult.error.message);
+    }
 
     const profile = profileResult.data;
-    if (!cachedProfile && profile) appCache.set(profileCacheKey, profile, CACHE_TTL.profile);
-    setUserData(
-      profile
-        ? {
-            ...profile,
-            displayName: profile.name,
-            username: profile.username?.replace(/^@/, ''),
-            phoneNumber: profile.phone_number,
-            photoURL: profile.avatar_url,
-            coverUrl: profile.cover_url,
-          }
-        : null
-    );
+    if (!profile) {
+      setUserData(null);
+      setUserPosts([]);
+      setLoading(false);
+      return;
+    }
 
-    const posts = (postsResult.data || []).map((post) => ({
-      ...post,
-      authorId: post.author_id,
-      mediaUrl: post.media_url,
-      likedBy: post.liked_by,
-      isPinned: post.is_pinned,
-      likesCount: post.likes_count || 0,
-    }));
-    if (!cachedPosts) appCache.set(postsCacheKey, postsResult.data || [], CACHE_TTL.posts);
+    const resolveProfileImage = async (value) => {
+      if (typeof value !== 'string' || !value.startsWith('tigris://')) return value;
+      try {
+        return await getPrivateMediaDownloadUrl(value.slice('tigris://'.length));
+      } catch (error) {
+        // The current backend grants private media reads to the owner only.
+        console.warn('Profile media is not authorized for this viewer yet:', error?.message || error);
+        return null;
+      }
+    };
+    const [avatarUrl, coverUrl] = await Promise.all([
+      resolveProfileImage(profile.avatar_url),
+      resolveProfileImage(profile.cover_url),
+    ]);
+
+    setUserData({
+      ...profile,
+      displayName: profile.name,
+      username: profile.username?.replace(/^@/, ''),
+      phoneNumber: profile.phone_number,
+      photoURL: avatarUrl,
+      coverUrl,
+    });
+
+    const rows = postsResult.data || [];
+    const postIds = rows.map((post) => post.id);
+    const { data: reactions, error: reactionsError } = postIds.length
+      ? await supabase.from('post_reactions').select('post_id, user_id, type').in('post_id', postIds).eq('type', 'LIKE')
+      : { data: [], error: null };
+    if (reactionsError) console.warn('Likes could not be loaded:', reactionsError.message);
+
+    const reactionRows = reactions || [];
+    const posts = rows.map((post) => {
+      const postReactions = reactionRows.filter((reaction) => reaction.post_id === post.id);
+      const media = (post.post_media || []).sort((a, b) => a.position - b.position)[0];
+      return {
+        ...post,
+        authorId: post.author_id,
+        author_name: profile.name,
+        author_avatar: avatarUrl,
+        caption: post.text,
+        type: media?.media_type || 'text',
+        media_url: media?.url || null,
+        mediaUrl: media?.url || null,
+        likedBy: postReactions.map((reaction) => reaction.user_id),
+        isPinned: false,
+        likesCount: postReactions.length,
+      };
+    });
     setUserPosts(posts);
-
-    // Calcul des likes total depuis les posts
-    const computed = posts.reduce((sum, p) => sum + (p.likesCount || 0), 0);
-    setTotalLikes(computed);
-
-    // Compteurs abonnés / abonnements depuis table follows
+    setTotalLikes(reactionRows.length);
     setFollowersCount(followersResult.count || 0);
     setFollowingCount(followingResult.count || 0);
-
     setLoading(false);
   }, [userId]);
+
 
   // Vérifier si l'utilisateur courant suit ce profil
   const checkFollowStatus = useCallback(async () => {
     if (!sessionUser?.id || !userId || isOwnProfile) return;
     const { data } = await supabase
       .from('follows')
-      .select('id')
+      .select('status')
       .eq('follower_id', sessionUser.id)
       .eq('following_id', userId)
       .maybeSingle();
@@ -145,35 +168,6 @@ export default function ProfileScreen() {
       checkFollowStatus();
     }, [loadProfile, checkFollowStatus])
   );
-
-  // Abonnement Realtime pour les likes sur les posts
-  useEffect(() => {
-    if (!userId) return;
-    let active = true;
-    const channel = supabase
-      .channel(uniqueChannelName(`profile-posts-${userId}`))
-      .on(
-        'postgres_changes',
-        { event: 'UPDATE', schema: 'public', table: 'posts', filter: `author_id=eq.${userId}` },
-        (payload) => {
-          if (!active) return;
-          setUserPosts((prev) => {
-            const updated = prev.map((p) =>
-              p.id === payload.new.id
-                ? { ...p, likesCount: payload.new.likes_count || 0, likedBy: payload.new.liked_by }
-                : p
-            );
-            setTotalLikes(updated.reduce((sum, p) => sum + (p.likesCount || 0), 0));
-            return updated;
-          });
-        }
-      )
-      .subscribe();
-    return () => {
-      active = false;
-      supabase.removeChannel(channel);
-    };
-  }, [userId]);
 
   // Abonnement Realtime pour les abonnés
   useEffect(() => {
@@ -188,8 +182,9 @@ export default function ProfileScreen() {
           if (!active) return;
           const { count } = await supabase
             .from('follows')
-            .select('id', { count: 'exact' })
-            .eq('following_id', userId);
+            .select('follower_id', { count: 'exact', head: true })
+            .eq('following_id', userId)
+            .eq('status', 'ACCEPTED');
           setFollowersCount(count || 0);
         }
       )
@@ -217,7 +212,7 @@ export default function ProfileScreen() {
       } else {
         await supabase
           .from('follows')
-          .insert({ follower_id: sessionUser.id, following_id: userId });
+          .insert({ follower_id: sessionUser.id, following_id: userId, status: userData?.is_public ? 'ACCEPTED' : 'PENDING' });
         setIsFollowing(true);
         setFollowersCount((c) => c + 1);
         // Créer une notification pour la personne suivie
@@ -250,7 +245,7 @@ export default function ProfileScreen() {
       quality: 0.7,
     });
     if (!result.canceled && result.assets?.[0]?.uri) {
-      await uploadToCloudinaryAndSupabase(result.assets[0].uri, 'photoURL');
+      await uploadProfileMediaToTigris(result.assets[0].uri, 'photoURL');
     }
   };
 
@@ -268,11 +263,11 @@ export default function ProfileScreen() {
       quality: 0.7,
     });
     if (!result.canceled && result.assets?.[0]?.uri) {
-      await uploadToCloudinaryAndSupabase(result.assets[0].uri, 'coverUrl');
+      await uploadProfileMediaToTigris(result.assets[0].uri, 'coverUrl');
     }
   };
 
-  const uploadToCloudinaryAndSupabase = async (localUri, field) => {
+  const uploadProfileMediaToTigris = async (localUri, field) => {
     if (!sessionUser?.id) {
       localizedAlert('Connexion requise', 'Reconnecte-toi avant de modifier ton profil.');
       return;
@@ -284,14 +279,11 @@ export default function ProfileScreen() {
         fileName,
         mimeType: 'image/jpeg',
       });
-      // Persist the stable asset reference separately from its expiring read URL.
-      const secureUrl = await getPrivateMediaDownloadUrl(uploadedMedia.key);
-      if (!/^https:\/\//i.test(secureUrl || '')) {
-        throw new Error('Le service de stockage n’a pas retourné une adresse HTTPS valide.');
-      }
+      // Store the stable object key, never a short-lived signed download URL.
+      const stableReference = `tigris://${uploadedMedia.key}`;
       const updateData = field === 'coverUrl'
-        ? { cover_url: secureUrl, cover_media_asset_id: uploadedMedia.mediaAssetId }
-        : { avatar_url: secureUrl, avatar_media_asset_id: uploadedMedia.mediaAssetId };
+        ? { cover_url: stableReference }
+        : { avatar_url: stableReference };
       const { data: updatedProfileRow, error } = await supabase
         .from('profiles')
         .update(updateData)
@@ -299,37 +291,20 @@ export default function ProfileScreen() {
         .select('id')
         .maybeSingle();
       if (error) throw error;
-      if (!updatedProfileRow) {
-        throw new Error('Le profil n’a pas été mis à jour. Vérifie les droits de modification et réessaie.');
-      }
+      if (!updatedProfileRow) throw new Error('Le profil n’a pas été mis à jour.');
 
-      // Keep the local profile and shared cache in sync only after the database confirms the change.
       appCache.invalidate(CACHE_KEYS.profile(sessionUser.id));
-      const { data: refreshedProfile, error: refreshError } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', sessionUser.id)
-        .maybeSingle();
-      if (refreshError) throw refreshError;
-      const nextProfile = refreshedProfile || { ...userData, ...updateData };
-      setUserData({
-        ...nextProfile,
-        displayName: nextProfile.name,
-        username: nextProfile.username?.replace(/^@/, ''),
-        photoURL: nextProfile.avatar_url,
-        coverUrl: nextProfile.cover_url,
-      });
-      if (field !== 'coverUrl') {
-        const { error: metadataError } = await supabase.auth.updateUser({ data: { avatar_url: secureUrl } });
-        if (metadataError) console.warn('Avatar saved in profile, but auth metadata could not be refreshed:', metadataError.message);
-      }
-      localizedAlert(
-        'Succès',
-        field === 'coverUrl' ? 'Couverture mise à jour !' : 'Photo de profil mise à jour !'
-      );
+      const signedUrl = await getPrivateMediaDownloadUrl(uploadedMedia.key);
+      setUserData((prev) => ({
+        ...prev,
+        ...updateData,
+        photoURL: field === 'coverUrl' ? prev?.photoURL : signedUrl,
+        coverUrl: field === 'coverUrl' ? signedUrl : prev?.coverUrl,
+      }));
+      localizedAlert('Succès', field === 'coverUrl' ? 'Couverture mise à jour !' : 'Photo de profil mise à jour !');
     } catch (error) {
       console.error('Erreur téléversement profil:', error);
-      localizedAlert('Erreur', error.message || 'Le téléversement a échoué.');
+      localizedAlert('Erreur', error.message || 'Le téléversement Tigris a échoué.');
     } finally {
       setUploading(false);
     }
