@@ -14,6 +14,7 @@ export default function PostCard({ post, onComment, onOpenProfile }) {
   const [saved, setSaved] = useState(false);
   const [likes, setLikes] = useState(Number(post.likes_count || 0));
   const [mediaUrl, setMediaUrl] = useState(null);
+  const [authorAvatar, setAuthorAvatar] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -35,6 +36,18 @@ export default function PostCard({ post, onComment, onOpenProfile }) {
       setSaved(Boolean(bookmarkResult.data));
       if (typeof countResult.count === 'number') setLikes(countResult.count);
 
+      const avatarReference = post.author_avatar || post.profile?.avatar_url || null;
+      if (typeof avatarReference === 'string' && avatarReference.startsWith('tigris://')) {
+        try {
+          const signedAvatar = await getPrivateMediaDownloadUrl(avatarReference.slice('tigris://'.length));
+          if (active) setAuthorAvatar(signedAvatar);
+        } catch (error) {
+          console.warn('Post author avatar is not authorized for this viewer:', error?.message || error);
+        }
+      } else if (avatarReference) {
+        setAuthorAvatar(avatarReference);
+      }
+
       const storedUrl = mediaResult.data?.[0]?.url || post.media_url || null;
       if (!storedUrl) return;
       if (/^https:\/\//i.test(storedUrl)) {
@@ -52,7 +65,7 @@ export default function PostCard({ post, onComment, onOpenProfile }) {
     };
     loadPostState().catch((error) => console.warn('Post state could not be loaded:', error?.message || error));
     return () => { active = false; };
-  }, [post.id, post.media_url]);
+  }, [post.id, post.media_url, post.author_avatar, post.profile?.avatar_url]);
 
   const requireUser = async () => {
     const { data } = await supabase.auth.getUser();
@@ -109,7 +122,7 @@ export default function PostCard({ post, onComment, onOpenProfile }) {
   return (
     <View style={styles.card}>
       <TouchableOpacity style={styles.authorRow} onPress={() => onOpenProfile?.(post.author_id)}>
-        <Image source={{ uri: getAvatarUri(post.author_avatar || post.profile?.avatar_url, authorName) }} style={styles.avatar} />
+        <Image source={{ uri: authorAvatar || getAvatarUri(post.author_avatar || post.profile?.avatar_url, authorName) }} style={styles.avatar} />
         <View>
           <Text translate={false} style={styles.author}>{authorName}</Text>
           <Text style={styles.date} translate={false}>{new Date(post.created_at).toLocaleDateString(language)}</Text>
