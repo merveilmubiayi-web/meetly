@@ -287,11 +287,16 @@ export default function ProfileScreen() {
       const updateData = field === 'coverUrl'
         ? { cover_url: secureUrl }
         : { avatar_url: secureUrl };
-      const { error } = await supabase
+      const { data: updatedProfileRow, error } = await supabase
         .from('profiles')
         .update(updateData)
-        .eq('id', sessionUser.id);
+        .eq('id', sessionUser.id)
+        .select('id')
+        .maybeSingle();
       if (error) throw error;
+      if (!updatedProfileRow) {
+        throw new Error('Le profil n’a pas été mis à jour. Vérifie les droits de modification et réessaie.');
+      }
 
       // Keep the local profile and shared cache in sync only after the database confirms the change.
       appCache.invalidate(CACHE_KEYS.profile(sessionUser.id));
