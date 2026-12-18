@@ -1,20 +1,10 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../lib/supabase';
 
 const API_BASE_URL = (
   process.env.EXPO_PUBLIC_BACKEND_API_URL || 'https://meetly-rbqt.onrender.com/api/v1'
 ).replace(/\/+$/, '');
-const SESSION_KEY = '@meetly/backend-session-v1';
+let backendSession = null;
 let sessionPromise = null;
-
-async function readStoredSession() {
-  try {
-    const raw = await AsyncStorage.getItem(SESSION_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-}
 
 async function saveSession(userId, payload) {
   const stored = {
@@ -23,7 +13,7 @@ async function saveSession(userId, payload) {
     refreshToken: payload.refreshToken,
     expiresAt: Date.now() + Number(payload.expiresIn || 900) * 1000,
   };
-  await AsyncStorage.setItem(SESSION_KEY, JSON.stringify(stored));
+  backendSession = stored;
   return stored;
 }
 
@@ -81,7 +71,7 @@ export async function getBackendAccessToken({ forceRefresh = false } = {}) {
       throw new Error('Connexion requise pour accéder au stockage Meetly.');
     }
 
-    const stored = await readStoredSession();
+    const stored = backendSession;
     if (!forceRefresh && stored?.userId === userId &&
         stored.accessToken && stored.expiresAt > Date.now() + 60_000) {
       return stored.accessToken;
@@ -118,5 +108,5 @@ export async function backendPost(path, body, { retryUnauthorized = true } = {})
 }
 
 export async function clearBackendSession() {
-  await AsyncStorage.removeItem(SESSION_KEY);
+  backendSession = null;
 }
