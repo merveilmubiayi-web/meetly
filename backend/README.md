@@ -62,7 +62,7 @@ npm test -- --runInBand
 ## Security
 
 - Keep CORS origins explicit; do not use wildcard origins with credentials.
-- Keep private media in private buckets and issue short-lived signed URLs.
+- Keep private media in private buckets and issue short-lived signed URLs. Tigris configuration uses `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3=https://t3.storage.dev`, `AWS_REGION=auto` and `AWS_S3_BUCKET=meetly-media`. Never put these credentials in the mobile app. The client must upload the file directly to the returned `uploadUrl` using the returned method and headers, then retain the returned `key`; request a fresh download URL when it needs to display the file. Signed URLs expire after five minutes.
 - PostgreSQL remains authoritative; Redis is a cache/rate-limit accelerator, not durable message/session storage.
 - Verify provider webhooks and make processing idempotent.
 - Test authorization with separate accounts before any production rollout.
