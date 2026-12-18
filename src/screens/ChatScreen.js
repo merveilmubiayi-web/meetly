@@ -33,7 +33,7 @@ import { getAvatarUri } from '../constants/assets';
 import { supabase } from '../lib/supabase';
 import { createAudioRecorder } from '../utils/audioRecorder';
 import { usePresence } from '../utils/presenceManager';
-import { uploadPrivateMedia, getPrivateMediaDownloadUrl } from '../services/privateMedia';
+import { uploadPrivateMedia, getPrivateMediaDownloadUrl, resolveMediaReference } from '../services/privateMedia';
 import { uniqueChannelName } from '../utils/realtime';
 
 const formatMessageTime = (dateStr, language) => {
@@ -120,8 +120,10 @@ export default function ChatScreen({ navigation, route }) {
       .select('*')
       .eq('id', recipientId)
       .maybeSingle()
-      .then(({ data }) => {
-        if (active && data) setRecipientProfile(data);
+      .then(async ({ data }) => {
+        if (!active || !data) return;
+        const avatar = await resolveMediaReference(data.avatar_url || null).catch(() => null);
+        if (active) setRecipientProfile({ ...data, avatar_url: avatar, photoURL: avatar });
       });
     return () => {
       active = false;
