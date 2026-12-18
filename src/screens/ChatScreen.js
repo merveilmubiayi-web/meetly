@@ -221,7 +221,13 @@ export default function ChatScreen({ navigation, route }) {
       const lastIncoming = [...serverMessages].reverse().find((m) => m.senderId !== currentUser?.id);
       if (currentUser?.id && lastIncoming && lastIncoming.id !== lastMarkedReadRef.current) {
         lastMarkedReadRef.current = lastIncoming.id;
-        supabase.from('message_receipts').upsert({ message_id: lastIncoming.id, user_id: currentUser.id, read_at: new Date().toISOString() }).then(({ error: receiptError }) => { if (receiptError) console.warn('Read receipt failed:', receiptError.message); });
+        Promise.all([
+          supabase.from('message_receipts').upsert({ message_id: lastIncoming.id, user_id: currentUser.id, read_at: new Date().toISOString() }),
+          supabase.rpc('mark_conversation_read', { p_conversation_id: chatId }),
+        ]).then(([receiptResult, readResult]) => {
+          if (receiptResult.error) console.warn('Read receipt failed:', receiptResult.error.message);
+          if (readResult.error) console.warn('Conversation read marker failed:', readResult.error.message);
+        });
       }
 
       setTimeout(() => {
