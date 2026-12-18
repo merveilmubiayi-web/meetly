@@ -17,13 +17,14 @@ async function saveSession(userId, payload) {
   return stored;
 }
 
-async function postJson(path, body, accessToken) {
+async function postJson(path, body, accessToken, supabaseAccessToken) {
   const response = await fetch(API_BASE_URL + path, {
     method: 'POST',
     headers: {
       Accept: 'application/json',
       'Content-Type': 'application/json',
       ...(accessToken ? { Authorization: 'Bearer ' + accessToken } : {}),
+      ...(supabaseAccessToken ? { 'X-Supabase-Access-Token': supabaseAccessToken } : {}),
     },
     body: JSON.stringify(body),
   });
@@ -36,12 +37,13 @@ async function postJson(path, body, accessToken) {
   return payload;
 }
 
-async function getJson(path, accessToken) {
+async function getJson(path, accessToken, supabaseAccessToken) {
   const response = await fetch(API_BASE_URL + path, {
     method: 'GET',
     headers: {
       Accept: 'application/json',
       ...(accessToken ? { Authorization: 'Bearer ' + accessToken } : {}),
+      ...(supabaseAccessToken ? { 'X-Supabase-Access-Token': supabaseAccessToken } : {}),
     },
   });
   const payload = await response.json().catch(() => ({}));
@@ -113,25 +115,35 @@ export async function getBackendAccessToken({ forceRefresh = false } = {}) {
   }
 }
 
+async function getCurrentSupabaseAccessToken() {
+  const { data, error } = await supabase.auth.getSession();
+  if (error) throw error;
+  return data.session?.access_token || null;
+}
+
 export async function backendPost(path, body, { retryUnauthorized = true } = {}) {
   let token = await getBackendAccessToken();
+  let supabaseToken = await getCurrentSupabaseAccessToken();
   try {
-    return await postJson(path, body, token);
+    return await postJson(path, body, token, supabaseToken);
   } catch (error) {
     if (!retryUnauthorized || (error.status !== 401 && error.status !== 403)) throw error;
     token = await getBackendAccessToken({ forceRefresh: true });
-    return postJson(path, body, token);
+    supabaseToken = await getCurrentSupabaseAccessToken();
+    return postJson(path, body, token, supabaseToken);
   }
 }
 
 export async function backendGet(path, { retryUnauthorized = true } = {}) {
   let token = await getBackendAccessToken();
+  let supabaseToken = await getCurrentSupabaseAccessToken();
   try {
-    return await getJson(path, token);
+    return await getJson(path, token, supabaseToken);
   } catch (error) {
     if (!retryUnauthorized || (error.status !== 401 && error.status !== 403)) throw error;
     token = await getBackendAccessToken({ forceRefresh: true });
-    return getJson(path, token);
+    supabaseToken = await getCurrentSupabaseAccessToken();
+    return getJson(path, token, supabaseToken);
   }
 }
 
