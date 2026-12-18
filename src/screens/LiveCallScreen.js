@@ -12,6 +12,7 @@ import { livekitConfig } from '../config/livekit';
 import { supabase } from '../lib/supabase';
 import { usePresence } from '../utils/presenceManager';
 
+const CALL_MAX_AGE_MS = 45000;
 const CALL_STATUS = { IDLE: 'idle', RINGING: 'ringing', CONNECTING: 'connecting', CONNECTED: 'connected', ENDED: 'ended' };
 const formatTimer = (seconds) => `${Math.floor(seconds / 60) < 10 ? '0' : ''}${Math.floor(seconds / 60)}:${seconds % 60 < 10 ? '0' : ''}${seconds % 60}`;
 
@@ -132,7 +133,10 @@ export default function LiveCallScreen({ navigation, route }) {
     try {
       if (!(await ensureMicrophone())) {
         localizedAlert('Microphone requis', 'Autorisez l’accès au microphone pour démarrer un appel.');
-        setCallStatus(CALL_STATUS.RINGING);
+        // Le correspondant a déjà accepté : libérer la session si le micro
+        // est refusé, afin que l'appelant ne reste pas bloqué en sonnerie.
+        if (autoJoin) await closeCallSession('rejected');
+        setCallStatus(CALL_STATUS.ENDED);
         return;
       }
       if (!callSessionIdRef.current && conversationId) {
@@ -227,13 +231,24 @@ export default function LiveCallScreen({ navigation, route }) {
     return () => clearTimeout(timeout);
   }, [autoJoin, handleJoin, initialSessionId, updateCallSession]);
 
+  // L'appelant ne doit jamais rester indéfiniment sur « Ça sonne… » si
+  // l'autre appareil est hors ligne ou ne reçoit pas la notification.
+  useEffect(() => {
+    if (autoJoin || !initialSessionId || callStatus !== CALL_STATUS.RINGING) return undefined;
+    const timeout = setTimeout(async () => {
+      await updateCallSession('missed', { ended_at: new Date().toISOString() });
+      setCallStatus(CALL_STATUS.ENDED);
+    }, CALL_MAX_AGE_MS);
+    return () => clearTimeout(timeout);
+  }, [autoJoin, callStatus, initialSessionId, updateCallSession]);
+
   useEffect(() => {
     const sessionId = callSessionIdRef.current;
     if (!sessionId) return undefined;
     let cancelled = false;
     const channel = supabase.channel(`call-session-${sessionId}`).on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'call_sessions', filter: `id=eq.${sessionId}` }, ({ new: nextSession }) => {
       if (nextSession?.status === 'accepted' && callStatus === CALL_STATUS.RINGING) handleJoin();
-      if (nextSession?.status === 'rejected' || nextSession?.status === 'ended') handleHangup(false);
+      if (nextSession?.status === 'rejected' || nextSession?.status === 'ended' || nextSession?.status === 'missed') handleHangup(false);
     }).subscribe((status) => {
       // Le canal Supabase peut se couper pendant un appel en sonnerie (perte réseau
       // côté correspondant) ; on le recrée après un court délai plutôt que de laisser
