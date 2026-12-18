@@ -18,6 +18,7 @@ const TABS = [
   { key: 'friends', label: 'Amis' },
   { key: 'followers', label: 'Abonnés' },
   { key: 'following', label: 'Abonnements' },
+  { key: 'requests', label: 'Demandes' },
   { key: 'suggestions', label: 'Suggestions' },
 ];
 
@@ -25,6 +26,7 @@ const EMPTY_TEXT = {
   friends: "Pas encore d'amis. Suivez des membres : quand ils vous suivent en retour, vous devenez amis.",
   followers: "Personne ne vous suit pour l'instant.",
   following: "Vous ne suivez encore personne.",
+  requests: "Aucune demande d’abonnement en attente.",
   suggestions: 'Aucun membre à suggérer pour le moment.',
 };
 
@@ -39,7 +41,7 @@ export default function FriendsScreen({ navigation }) {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
-  const [counts, setCounts] = useState({ friends: 0, followers: 0, following: 0 });
+  const [counts, setCounts] = useState({ friends: 0, followers: 0, following: 0, requests: 0 });
   const [currentUserId, setCurrentUserId] = useState(null);
   const [busyIds, setBusyIds] = useState({});
   const [chatBusyId, setChatBusyId] = useState(null);
@@ -68,6 +70,7 @@ export default function FriendsScreen({ navigation }) {
         friends: data[0].friends || 0,
         followers: data[0].followers || 0,
         following: data[0].following || 0,
+        requests: data[0].requests || 0,
       });
     }
   }, []);
@@ -206,9 +209,40 @@ export default function FriendsScreen({ navigation }) {
     );
   };
 
+  const acceptFollowRequest = async (item) => {
+    if (!currentUserId || busyIds[item.id]) return;
+    setBusy(item.id, true);
+    try {
+      const { error } = await supabase.from('follows')
+        .update({ status: 'ACCEPTED' })
+        .eq('follower_id', item.id)
+        .eq('following_id', currentUserId)
+        .eq('status', 'PENDING');
+      if (error) throw error;
+      await supabase.from('notifications').insert({
+        recipient_id: item.id,
+        sender_id: currentUserId,
+        type: 'follow_accepted',
+        message: 'a accepté votre demande de suivi.',
+      });
+      removeItem(item.id);
+      loadCounts();
+    } catch (error) {
+      console.error('Accept follow request failed:', error);
+      localizedAlert('Erreur', 'Impossible d’accepter cette demande.');
+    } finally {
+      setBusy(item.id, false);
+    }
+  };
+
   const handleFollowPress = (item) => {
-    if (item.i_follow) askUnfollow(item);
-    else applyFollow(item, true);
+    if (tabRef.current === 'requests') {
+      acceptFollowRequest(item);
+    } else if (item.i_follow) {
+      askUnfollow(item);
+    } else {
+      applyFollow(item, true);
+    }
   };
 
   const removeFollower = async (item) => {
@@ -279,6 +313,7 @@ export default function FriendsScreen({ navigation }) {
   const openProfile = (item) => navigation.navigate('ProfileScreen', { userId: item.id });
 
   const followLabel = (item) => {
+    if (tab === 'requests') return 'Accepter';
     if (item.is_friend) return 'Amis';
     if (item.i_follow) return 'Abonné';
     if (item.follows_me) return 'Suivre en retour';
