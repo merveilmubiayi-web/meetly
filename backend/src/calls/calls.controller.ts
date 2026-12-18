@@ -56,12 +56,16 @@ export class CallsController {
 
   @Post()
   create(@Req() req: AuthenticatedRequest, @Body() body: CreateCallDto) {
-    return this.calls.create(req.authUser!.userId, body.targetUserId, body.type);
+    const rawSupabaseToken = req.headers['x-supabase-access-token'];
+    const supabaseAccessToken = typeof rawSupabaseToken === 'string' ? rawSupabaseToken : undefined;
+    return this.calls.create(req.authUser!.userId, body.targetUserId, body.type, supabaseAccessToken);
   }
 
   @Post(':callId/respond')
   respond(@Req() req: AuthenticatedRequest, @Param('callId') id: string, @Body() body: RespondCallDto) {
-    return this.calls.respond(req.authUser!.userId, id, body.response);
+    const rawSupabaseToken = req.headers['x-supabase-access-token'];
+    const supabaseAccessToken = typeof rawSupabaseToken === 'string' ? rawSupabaseToken : undefined;
+    return this.calls.respond(req.authUser!.userId, id, body.response, supabaseAccessToken);
   }
 
   @Post(':callId/cancel')
@@ -76,6 +80,8 @@ export class CallsController {
 
   @Post(':callId/token')
   token(@Req() req: AuthenticatedRequest, @Param('callId') id: string) {
-    return this.calls.token(req.authUser!.userId, id);
+    const rawSupabaseToken = req.headers['x-supabase-access-token'];
+    const supabaseAccessToken = typeof rawSupabaseToken === 'string' ? rawSupabaseToken : undefined;
+    return this.calls.token(req.authUser!.userId, id, supabaseAccessToken);
   }
 }
