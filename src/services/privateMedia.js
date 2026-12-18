@@ -1,4 +1,5 @@
 import { backendPost } from './backendApi';
+import { supabase } from '../lib/supabase';
 
 const MAX_MEDIA_BYTES = 25 * 1024 * 1024;
 const DOWNLOAD_URL_CACHE_MS = 4 * 60 * 1000;
@@ -79,11 +80,14 @@ export async function uploadPrivateMedia(uri, {
 
 export async function getPrivateMediaDownloadUrl(key) {
   if (!key || typeof key !== 'string') throw new Error('Clé de média invalide.');
-  const cached = downloadUrlCache.get(key);
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError) throw sessionError;
+  const cacheKey = `${sessionData.session?.user?.id || 'anonymous'}:${key}`;
+  const cached = downloadUrlCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) return cached.url;
   const result = await backendPost('/media/download-url', { key });
   if (!result.downloadUrl) throw new Error('Le serveur n’a pas fourni de lien de lecture.');
-  downloadUrlCache.set(key, { url: result.downloadUrl, expiresAt: Date.now() + DOWNLOAD_URL_CACHE_MS });
+  downloadUrlCache.set(cacheKey, { url: result.downloadUrl, expiresAt: Date.now() + DOWNLOAD_URL_CACHE_MS });
   return result.downloadUrl;
 }
 
