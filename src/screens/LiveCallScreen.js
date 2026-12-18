@@ -62,7 +62,7 @@ const createRoomName = () => `meetly-${Math.floor(Math.random() * 9000 + 1000)}`
 export default function LiveCallScreen({ navigation, route }) {
   const localizedAlert = useI18nAlert();
   const { tFormat } = useI18n();
-  const { room: roomParam = '', mode = 'audio', token: providedToken = null, callId: initialCallId = null, expiresAt: initialExpiresAt = null, callSessionId: legacySessionId = null, autoJoin = false, recipientId = null, recipientName = null, recipientAvatar = null, isLiveStream = false } = route?.params || {};
+  const { room: roomParam = '', mode = 'audio', token: providedToken = null, serverUrl: initialServerUrl = null, callId: initialCallId = null, expiresAt: initialExpiresAt = null, callSessionId: legacySessionId = null, autoJoin = false, recipientId = null, recipientName = null, recipientAvatar = null, isLiveStream = false } = route?.params || {};
   const [roomName] = useState(roomParam || createRoomName());
   const [joined, setJoined] = useState(false);
   const [activeRoom, setActiveRoom] = useState(null);
@@ -71,7 +71,7 @@ export default function LiveCallScreen({ navigation, route }) {
   const [isSpeaker, setIsSpeaker] = useState(false);
   const [isCameraEnabled, setIsCameraEnabled] = useState(mode === 'video');
   const [connecting, setConnecting] = useState(false);
-  const [serverUrl, setServerUrl] = useState(livekitConfig.url);
+  const [serverUrl, setServerUrl] = useState(initialServerUrl || livekitConfig.url);
   const [reconnecting, setReconnecting] = useState(false);
   const [callDuration, setCallDuration] = useState(0);
   const [recipient, setRecipient] = useState({ name: recipientName || 'Correspondant', avatar: recipientAvatar || null });
