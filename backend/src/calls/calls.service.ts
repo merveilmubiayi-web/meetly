@@ -39,6 +39,63 @@ export class CallsService {
     if (blocked) throw new ForbiddenException('Calls are unavailable between these users');
   }
 
+  async registerPushToken(userId: string, token: string, platform: string) {
+    if (!token || token.length > 512 || !/^(Expo|Exponent)PushToken\\[.+\\]$/.test(token)) {
+      throw new BadRequestException('Invalid Expo push token');
+    }
+    const normalizedPlatform = ['ios', 'android'].includes(platform) ? platform : 'unknown';
+    return this.db.pushToken.upsert({
+      where: { token },
+      create: { userId, token, platform: normalizedPlatform },
+      update: { userId, platform: normalizedPlatform, updatedAt: new Date() },
+      select: { id: true },
+    });
+  }
+
+  async unregisterPushToken(userId: string, token: string) {
+    if (!token || token.length > 512) throw new BadRequestException('Invalid push token');
+    await this.db.pushToken.deleteMany({ where: { userId, token } });
+    return { success: true };
+  }
+
+  private async sendIncomingCallPush(targetUserId: string, call: { id: string; type: 'AUDIO' | 'VIDEO'; startedBy?: { displayName?: string | null } }) {
+    try {
+      const registrations = await this.db.pushToken.findMany({
+        where: { userId: targetUserId },
+        select: { token: true },
+        take: 50,
+      });
+      if (!registrations.length) return;
+      const title = call.startedBy?.displayName || 'Meetly';
+      const body = call.type === 'VIDEO' ? 'Appel vidéo entrant' : 'Appel vocal entrant';
+      const messages = registrations.map(({ token }) => ({
+        to: token,
+        title,
+        body,
+        sound: 'default',
+        priority: 'high',
+        ttl: 45,
+        channelId: 'calls',
+        categoryId: 'incoming_call',
+        data: { type: 'call', callId: call.id },
+      }));
+      for (let offset = 0; offset < messages.length; offset += 100) {
+        const response = await fetch('https://exp.host/--/api/v2/push/send', {
+          method: 'POST',
+          headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+          body: JSON.stringify(messages.slice(offset, offset + 100)),
+        });
+        if (!response.ok) {
+          const detail = await response.text().catch(() => '');
+          console.warn('Expo call push request failed:', response.status, detail.slice(0, 300));
+        }
+      }
+    } catch (error) {
+      // Push is best-effort; the live call state remains authoritative in the database.
+      console.warn('Incoming call push could not be sent:', error instanceof Error ? error.message : error);
+    }
+  }
+
   async listIncoming(userId: string) {
     return this.db.call.findMany({
       where: {
@@ -96,6 +153,7 @@ export class CallsService {
       });
     });
     this.gateway.emitToUser(targetUserId, 'call:incoming', created);
+    await this.sendIncomingCallPush(targetUserId, created);
     return created;
   }
 
