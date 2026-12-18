@@ -14,6 +14,7 @@ function inferMimeType(fileName, suppliedType, blobType) {
     gif: 'image/gif',
     mp4: 'video/mp4',
     webm: 'video/webm',
+    m4a: 'audio/mp4',
     pdf: 'application/pdf',
   };
   return types[extension] || '';
