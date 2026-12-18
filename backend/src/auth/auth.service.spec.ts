@@ -187,6 +187,7 @@ describe('AuthService', () => {
     );
     expect(upsert.update).not.toHaveProperty('passwordHash');
     expect(result.user.id).toBe(identityId);
+    expect(result.user).not.toHaveProperty('passwordHash');
     expect(result.accessToken).toBe('access.jwt.token');
   });
 
