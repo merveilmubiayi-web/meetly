@@ -160,9 +160,22 @@ export default function FriendsScreen({ navigation }) {
     patchItem(item.id, { i_follow: shouldFollow });
 
     try {
-      const { error } = shouldFollow
-        ? await supabase.from('follows').insert({ follower_id: currentUserId, following_id: item.id })
-        : await supabase.from('follows').delete().eq('follower_id', currentUserId).eq('following_id', item.id);
+      let result;
+      if (shouldFollow) {
+        const { data: targetProfile, error: profileError } = await supabase
+          .from('profiles').select('is_public').eq('id', item.id).maybeSingle();
+        if (profileError) throw profileError;
+        const status = targetProfile?.is_public ? 'ACCEPTED' : 'PENDING';
+        result = await supabase.from('follows').insert({
+          follower_id: currentUserId,
+          following_id: item.id,
+          status,
+        });
+      } else {
+        result = await supabase.from('follows')
+          .delete().eq('follower_id', currentUserId).eq('following_id', item.id);
+      }
+      const { error } = result;
       // 23505 = déjà suivi : l'état voulu est atteint
       if (error && !(shouldFollow && error.code === '23505')) throw error;
 
