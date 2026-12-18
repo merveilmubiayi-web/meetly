@@ -4,7 +4,6 @@ import { useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 import BottomTabBar from '../components/BottomTabBar';
 import CallAndPushHost from '../components/CallAndPushHost';
-import CallAndPushHost from '../components/CallAndPushHost';
 import { useAuth } from '../contexts/AuthContext';
 import { useApp } from '../contexts/AppContext';
 import { useThemeMode } from '../contexts/ThemeContext';
