@@ -144,20 +144,23 @@ export default function LiveCallScreen({ navigation, route }) {
         return;
       }
       let token = providedToken;
+      let connectionServerUrl = serverUrl;
       if (!token && callIdRef.current) {
         const tokenResult = await getCallToken(callIdRef.current);
         token = tokenResult?.token;
-        setServerUrl(tokenResult?.serverUrl || livekitConfig.url);
+        connectionServerUrl = tokenResult?.serverUrl || livekitConfig.url;
+        setServerUrl(connectionServerUrl);
       }
       if (!token && isLiveStream) {
         const liveToken = await backendPost('/calls/live-token', { roomName, isHost: true });
         token = liveToken.token;
-        setServerUrl(liveToken.serverUrl || livekitConfig.url);
+        connectionServerUrl = liveToken.serverUrl || livekitConfig.url;
+        setServerUrl(connectionServerUrl);
       }
-      if (!token || !serverUrl) throw new Error('Connexion LiveKit indisponible');
+      if (!token || !connectionServerUrl) throw new Error('Connexion LiveKit indisponible');
       const room = new Room({ adaptiveStream: true, dynacast: true });
-      await room.prepareConnection(serverUrl, token);
-      await room.connect(serverUrl, token, { autoSubscribe: true });
+      await room.prepareConnection(connectionServerUrl, token);
+      await room.connect(connectionServerUrl, token, { autoSubscribe: true });
       roomRef.current = room;
       setActiveRoom(room);
       await room.localParticipant.setMicrophoneEnabled(true).catch(() => {});
@@ -195,7 +198,7 @@ export default function LiveCallScreen({ navigation, route }) {
       localizedAlert('Appel indisponible', 'La connexion a échoué. Relancez un nouvel appel depuis la conversation.');
       setCallStatus(CALL_STATUS.ENDED);
     } finally { setConnecting(false); }
-  }, [closeCallSession, connecting, isCameraEnabled, isLiveStream, localizedAlert, mode, providedToken, roomName]);
+  }, [closeCallSession, connecting, isCameraEnabled, isLiveStream, localizedAlert, mode, providedToken, roomName, serverUrl]);
 
   const handleHangup = useCallback(async (goBack = true) => {
     joinAttemptRef.current = false;
