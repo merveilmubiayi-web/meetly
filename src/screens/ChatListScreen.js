@@ -8,6 +8,7 @@ import { getAvatarUri } from '../constants/assets';
 import { useThemeStyles } from '../constants/themeStyles';
 import { useI18n } from '../i18n/I18nContext';
 import { supabase } from '../lib/supabase';
+import { uniqueChannelName } from '../utils/realtime';
 
 const PAGE_SIZE = 30;
 const STALE_RINGING_MS = 90 * 1000;
@@ -159,7 +160,7 @@ export default function ChatListScreen({ navigation }) {
       };
 
       channel = supabase
-        .channel(`chat-list-${uid}`)
+        .channel(uniqueChannelName(`chat-list-${uid}`))
         .on('postgres_changes', { event: '*', schema: 'public', table: 'conversation_members', filter: `user_id=eq.${uid}` }, refresh)
         .subscribe();
     });

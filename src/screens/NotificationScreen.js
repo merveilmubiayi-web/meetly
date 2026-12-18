@@ -10,6 +10,7 @@ import { getAvatarUri } from '../constants/assets';
 import { useThemeStyles } from '../constants/themeStyles';
 import { appCache, CACHE_KEYS, CACHE_TTL } from '../utils/cache';
 import { supabase } from '../lib/supabase';
+import { uniqueChannelName } from '../utils/realtime';
 
 // ──────────────────────────────────────────────────────────────
 // Helpers
@@ -180,7 +181,7 @@ export default function NotificationScreen() {
     supabase.auth.getUser().then(({ data: u }) => {
       if (!u?.user || !active) return;
       channel = supabase
-        .channel(`notifications-${u.user.id}`)
+        .channel(uniqueChannelName(`notifications-${u.user.id}`))
         .on('postgres_changes', {
           event: 'INSERT',
           schema: 'public',
@@ -274,7 +275,7 @@ export default function NotificationScreen() {
     switch (item.type) {
       case 'like':
       case 'comment':
-        navigation.navigate('HomeScreen', { highlightPostId: item.post_id });
+        navigation.popTo('HomeScreen', { highlightPostId: item.post_id });
         break;
       case 'follow':
         if (item.sender_id) {

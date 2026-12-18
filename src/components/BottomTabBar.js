@@ -11,7 +11,7 @@ import {
   BellIcon,
 } from './icons';
 
-export default function BottomTabBar({ navigation, activeTab, onPlusPress, unreadMessages = 0, unreadNotifs = 0 }) {
+export default function BottomTabBar({ onTabPress, activeTab, onPlusPress, unreadMessages = 0, unreadNotifs = 0 }) {
   const insets = useSafeAreaInsets();
 
   const renderTab = (key, label, IconComponent, onPress, badgeCount = 0) => {
@@ -39,15 +39,15 @@ export default function BottomTabBar({ navigation, activeTab, onPlusPress, unrea
         borderColor: 'rgba(255, 255, 255, 0.08)',
       }
     ]}> 
-      {renderTab('HomeScreen', 'Accueil', HomeIcon, () => navigation.replace('HomeScreen'))}
-      {renderTab('FriendsScreen', 'Amis', FriendsIcon, () => navigation.navigate('FriendsScreen'))}
+      {renderTab('HomeScreen', 'Accueil', HomeIcon, () => onTabPress('HomeScreen'))}
+      {renderTab('FriendsScreen', 'Amis', FriendsIcon, () => onTabPress('FriendsScreen'))}
 
       <TouchableOpacity style={styles.tabItemPlus} onPress={onPlusPress} activeOpacity={0.85}>
         <PlusButtonIcon size={42} variant="gradient" />
       </TouchableOpacity>
 
-      {renderTab('ChatListScreen', 'Message', MessagesIcon, () => navigation.navigate('ChatListScreen'), unreadMessages)}
-      {renderTab('NotificationScreen', 'Notifs', BellIcon, () => navigation.navigate('NotificationScreen'), unreadNotifs)}
+      {renderTab('ChatListScreen', 'Message', MessagesIcon, () => onTabPress('ChatListScreen'), unreadMessages)}
+      {renderTab('NotificationScreen', 'Notifs', BellIcon, () => onTabPress('NotificationScreen'), unreadNotifs)}
     </View>
   );
 }

@@ -1,4 +1,4 @@
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, FlatList, Image, Keyboard, Platform, Share, StatusBar, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
@@ -11,8 +11,26 @@ import { getAvatarUri } from '../constants/assets';
 import { supabase } from '../lib/supabase';
 import { debounce } from '../utils/debounce';
 import { CommentIcon, HeartIcon, HomeIcon, ShareIcon } from '../components/icons';
+import { uniqueChannelName } from '../utils/realtime';
 
 const getNowTimestamp = () => Date.now();
+
+const toVideo = (item) => ({
+  ...item,
+  mediaUrl: item.media_url,
+  authorName: item.author_name || 'Meetly user',
+  likesCount: item.likes_count || 0,
+  likedBy: Array.isArray(item.liked_by) ? item.liked_by : [],
+});
+
+// Mise à jour discrète : l'ordre déjà affiché ne bouge pas, les nouvelles vidéos arrivent à la fin.
+// Sinon la liste saute à chaque like ou commentaire reçu en temps réel.
+const mergeVideos = (current, fresh) => {
+  const freshById = new Map(fresh.map((video) => [video.id, video]));
+  const kept = current.filter((video) => freshById.has(video.id)).map((video) => freshById.get(video.id));
+  const known = new Set(kept.map((video) => video.id));
+  return [...kept, ...fresh.filter((video) => !known.has(video.id))];
+};
 const VIEWABILITY_CONFIG = {
   itemVisiblePercentThreshold: 70,
   minimumViewTime: 80,
@@ -27,7 +45,12 @@ export default function TikTokScreen({ navigation, route }) {
   const [currentUserId, setCurrentUserId] = useState(null);
   const [videos, setVideos] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [measured, setMeasured] = useState(false);
+  const [initialIndex, setInitialIndex] = useState(0);
   const [activeTrackIndex, setActiveTrackIndex] = useState(0);
+  const isFocused = useIsFocused();
+  const hasLoadedRef = useRef(false);
   const [commentsPost, setCommentsPost] = useState(null);
   const flatListRef = useRef(null);
   const activeTrackIndexRef = useRef(0);
@@ -56,47 +79,59 @@ export default function TikTokScreen({ navigation, route }) {
   const onContainerLayout = useCallback(({ nativeEvent }) => {
     const nextHeight = nativeEvent.layout.height;
     if (nextHeight > 0) {
+      setMeasured(true);
       setViewportHeight((currentHeight) => (
         Math.abs(currentHeight - nextHeight) < 1 ? currentHeight : nextHeight
       ));
     }
   }, []);
 
-  const loadVideos = useCallback(async () => {
-    setLoading(true);
+  // replace : remplace la liste (tirer pour actualiser). Sinon, fusion discrète sans toucher à la position.
+  const loadVideos = useCallback(async ({ replace = false } = {}) => {
     const { data, error } = await supabase.from('posts').select('*').eq('type', 'video').order('created_at', { ascending: false }).limit(50);
     if (error) {
       console.warn('Supabase videos failed:', error.message);
       setLoading(false);
       return;
     }
-    const videoList = (data || []).map((item) => ({
-      ...item,
-      mediaUrl: item.media_url,
-      authorName: item.author_name || 'Meetly user',
-      likesCount: item.likes_count || 0,
-      likedBy: Array.isArray(item.liked_by) ? item.liked_by : [],
-    }));
-    videoCountRef.current = videoList.length;
-    setVideos(videoList);
-    setLoading(false);
+    const videoList = (data || []).map(toVideo);
 
-    if (startVideoId && videoList.length > 0) {
-      const idx = videoList.findIndex((v) => v.id === startVideoId);
-      if (idx >= 0 && flatListRef.current) {
-        setTimeout(() => {
-          flatListRef.current.scrollToIndex({ index: idx, animated: true });
-          updateActiveTrackIndex(idx);
-        }, 250);
-      }
+    if (!hasLoadedRef.current) {
+      // Premier chargement : on ouvre directement sur la vidéo touchée dans l'accueil.
+      hasLoadedRef.current = true;
+      const start = Math.max(0, startVideoId ? videoList.findIndex((video) => video.id === startVideoId) : 0);
+      videoCountRef.current = videoList.length;
+      activeTrackIndexRef.current = start;
+      setActiveTrackIndex(start);
+      setInitialIndex(start);
+      setVideos(videoList);
+      setLoading(false);
+      return;
     }
-  }, [startVideoId, updateActiveTrackIndex]);
 
+    setVideos((current) => {
+      const next = replace ? videoList : mergeVideos(current, videoList);
+      videoCountRef.current = next.length;
+      return next;
+    });
+    setLoading(false);
+  }, [startVideoId]);
+
+  // Premier affichage : chargement initial ; ensuite, chaque retour sur l'écran actualise sans rien déplacer.
   useFocusEffect(
     useCallback(() => {
       loadVideos();
     }, [loadVideos])
   );
+
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await loadVideos({ replace: true });
+    } finally {
+      setRefreshing(false);
+    }
+  }, [loadVideos]);
 
   useEffect(() => {
     let active = true;
@@ -104,7 +139,7 @@ export default function TikTokScreen({ navigation, route }) {
     // filtrer aussi l'abonnement évite un rechargement à chaque post texte/image publié
     // ailleurs dans l'app, qui n'a jamais concerné cet écran.
     const debouncedLoadVideos = debounce(() => { if (active) loadVideos(); }, 4000);
-    const channel = supabase.channel('video-feed').on('postgres_changes', { event: '*', schema: 'public', table: 'posts', filter: 'type=eq.video' }, debouncedLoadVideos).subscribe();
+    const channel = supabase.channel(uniqueChannelName('video-feed')).on('postgres_changes', { event: '*', schema: 'public', table: 'posts', filter: 'type=eq.video' }, debouncedLoadVideos).subscribe();
 
     return () => {
       active = false;
@@ -221,7 +256,7 @@ export default function TikTokScreen({ navigation, route }) {
 
   // Composant pour chaque cellule vidéo plein écran
   const renderVideoItem = ({ item, index }) => {
-    const isPaused = index !== activeTrackIndex;
+    const isPaused = !isFocused || index !== activeTrackIndex;
     const shouldPrepareVideo = index === activeTrackIndex || index === activeTrackIndex + 1;
     const isLiked = Array.isArray(item.likedBy) && item.likedBy.includes(currentUserId);
     const isAuthor = item.author_id === currentUserId;
@@ -236,15 +271,18 @@ export default function TikTokScreen({ navigation, route }) {
           accessibilityRole="none"
         >
           {shouldPrepareVideo ? (
-            <Video
-              source={{ uri: item.mediaUrl }}
-              style={styles.fullVideo}
-              resizeMode="cover"
-              repeat
-              paused={isPaused}
-              muted={isPaused}
-              playsInline
-            />
+            // La vidéo ne doit jamais intercepter les gestes : le balayage va à la liste, le toucher au cœur.
+            <View pointerEvents="none" style={styles.fullVideo}>
+              <Video
+                source={{ uri: item.mediaUrl }}
+                style={StyleSheet.absoluteFill}
+                resizeMode="cover"
+                repeat
+                paused={isPaused}
+                muted={isPaused}
+                playsInline
+              />
+            </View>
           ) : null}
         </TouchableOpacity>
 
@@ -338,7 +376,7 @@ export default function TikTokScreen({ navigation, route }) {
       </View>
       <StatusBar barStyle="light-content" translucent backgroundColor="transparent" />
       
-      {loading ? (
+      {loading || !measured ? (
         <View style={styles.centerLoading}>
           <SkeletonLoader style={[styles.skeletonVideoLarge, { width, height: viewportHeight }]} />
           <SkeletonLoader style={[styles.skeletonVideoLarge, { width, height: viewportHeight }]} />
@@ -353,8 +391,9 @@ export default function TikTokScreen({ navigation, route }) {
           showsVerticalScrollIndicator={false}
           bounces={false}
           decelerationRate="fast"
-          refreshing={loading}
-          onRefresh={loadVideos}
+          initialScrollIndex={initialIndex}
+          refreshing={refreshing}
+          onRefresh={handleRefresh}
           onScrollBeginDrag={() => Keyboard.dismiss()}
           onMomentumScrollBegin={() => Keyboard.dismiss()}
           onViewableItemsChanged={onViewableItemsChanged}
@@ -362,7 +401,8 @@ export default function TikTokScreen({ navigation, route }) {
           getItemLayout={(_, index) => ({ length: viewportHeight, offset: viewportHeight * index, index })}
           initialNumToRender={2}
           maxToRenderPerBatch={2}
-          windowSize={2}
+          windowSize={3}
+          style={styles.list}
           onScrollToIndexFailed={({ index }) => {
             if (flatListRef.current) {
               flatListRef.current.scrollToOffset({ offset: index * viewportHeight, animated: true });
@@ -389,6 +429,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
+  list: Platform.select({ web: { overscrollBehavior: 'contain' }, default: {} }),
   skeletonVideoLarge: { borderRadius: 24, backgroundColor: '#141418', marginBottom: 18 },
   videoCard: {
     position: 'relative',

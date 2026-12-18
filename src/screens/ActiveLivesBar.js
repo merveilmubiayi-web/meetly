@@ -5,6 +5,7 @@ import { useI18n } from '../i18n/I18nContext';
 import { supabase } from '../lib/supabase';
 import { getAvatarUri } from '../constants/assets';
 import { debounce } from '../utils/debounce';
+import { uniqueChannelName } from '../utils/realtime';
 
 // Rend visible les lives en cours (call_sessions.call_type = 'live' et status = 'started')
 // et permet de les rejoindre en tant que spectateur via LiveViewerScreen — jusqu'ici,
@@ -47,7 +48,7 @@ export default function ActiveLivesBar({ navigation }) {
     // rechargement à chaque appel audio/vidéo 1:1 démarré ailleurs dans l'app.
     const debouncedLoad = debounce(load, 4000);
     const channel = supabase
-      .channel('active-lives')
+      .channel(uniqueChannelName('active-lives'))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'call_sessions', filter: 'call_type=eq.live' }, debouncedLoad)
       .subscribe();
 

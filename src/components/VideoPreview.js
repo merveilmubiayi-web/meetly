@@ -61,19 +61,21 @@ export default function VideoPreview({ post, active, onOpen }) {
             style: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', objectFit: 'cover', backgroundColor: 'transparent', pointerEvents: 'none' },
           })
         ) : (
-          <Video
-            source={{ uri: post.mediaUrl }}
-            style={StyleSheet.absoluteFill}
-            resizeMode="cover"
-            poster={thumb || undefined}
-            posterResizeMode="cover"
-            repeat
-            muted
-            paused={!active}
-            onLoad={(e) => setDuration(e?.duration || 0)}
-            onPlaybackStateChanged={(e) => setPlaying(Boolean(e?.isPlaying))}
-            pointerEvents="none"
-          />
+          // Enveloppe sans toucher : sinon la vue vidéo native peut garder le doigt et bloquer le défilement du fil.
+          <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+            <Video
+              source={{ uri: post.mediaUrl }}
+              style={StyleSheet.absoluteFill}
+              resizeMode="cover"
+              poster={thumb || undefined}
+              posterResizeMode="cover"
+              repeat
+              muted
+              paused={!active}
+              onLoad={(e) => setDuration(e?.duration || 0)}
+              onPlaybackStateChanged={(e) => setPlaying(Boolean(e?.isPlaying))}
+            />
+          </View>
         )
       ) : null}
 
