@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Image, ScrollView, StyleSheet, View } from 'react-native';
 import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from "./I18nText";
 import { supabase } from '../lib/supabase';
+import { resolveMediaReference } from '../services/privateMedia';
 
 export default function StoriesBar({ navigation }) {
   const [stories, setStories] = useState([]);
@@ -10,7 +11,11 @@ export default function StoriesBar({ navigation }) {
     const load = async () => {
       const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
       const { data } = await supabase.from('stories').select('*').gte('created_at', since).order('created_at', { ascending: false });
-      if (active) setStories(data || []);
+      const resolved = await Promise.all((data || []).map(async (story) => ({
+        ...story,
+        resolvedAvatar: await resolveMediaReference(story.author_avatar || null).catch(() => null),
+      })));
+      if (active) setStories(resolved);
     };
     load();
     return () => { active = false; };
@@ -18,7 +23,7 @@ export default function StoriesBar({ navigation }) {
 
   return <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.content}>
     <TouchableOpacity style={styles.item} onPress={() => navigation.navigate('StudioPostScreen', { type: 'story' })}><View style={styles.add}><Text style={styles.plus}>+</Text></View><Text style={styles.label}>Ajouter</Text></TouchableOpacity>
-    {stories.map((story, index) => <TouchableOpacity key={story.id} style={styles.item} onPress={() => navigation.navigate('StoryViewer', { startIndex: index })}><Image source={{ uri: story.author_avatar || story.media_url }} style={styles.avatar} /><Text style={styles.label} numberOfLines={1}>{story.author_name || 'Story'}</Text></TouchableOpacity>)}
+    {stories.map((story, index) => <TouchableOpacity key={story.id} style={styles.item} onPress={() => navigation.navigate('StoryViewer', { startIndex: index })}><Image source={story.resolvedAvatar ? { uri: story.resolvedAvatar } : require('../assets/default-avatar.png')} style={styles.avatar} /><Text style={styles.label} numberOfLines={1}>{story.author_name || 'Story'}</Text></TouchableOpacity>)}
   </ScrollView>;
 }
 
