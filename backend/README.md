@@ -1,41 +1,46 @@
 # Meetly 2.0 Backend
 
-Independent NestJS API workspace. It does not replace or modify the existing Expo app.
+NestJS API workspace integrated into the Meetly repository. The Expo mobile application remains at the repository root.
 
-## Requirements
+## Requirements and local setup
 
-- Node.js 20.11 or newer
-- npm 10 or newer
-
-## Local setup
-
-1. Copy `.env.example` to `.env`.
-2. Install dependencies with `npm install`.
-3. Run `npm run start:dev`.
+- Node.js 20.11 or newer; CI uses Node 22.
+- Copy `.env.example` to `.env` and configure a local PostgreSQL database.
+- Install with `npm ci`, then run `npm run db:generate`, `npm run db:validate`, `npm run start:dev`.
 
 The API listens on `http://localhost:4000` by default:
+- `GET /api/v1/health` — API process liveness.
+- `GET /api/v1/health/ready` — checks PostgreSQL and configured Redis.
 
-- `GET /api/v1/health` — API process health.
-- `GET /api/v1/health/ready` — checks PostgreSQL and, when configured, Redis.
+## Implemented API scope
 
-## Current backend scope
+The current NestJS modules cover authentication and refresh-token sessions, profiles, relationships and blocks, posts/comments/reactions/bookmarks, stories, direct/group messaging with Socket.IO, calls, LiveKit token issuance and signed webhook processing. PostgreSQL via Prisma is the durable source of truth. Redis is used for public-profile caching and shared throttling, with bounded process-local fallback when Redis is unavailable.
 
-The NestJS API contains modules for authentication and refresh-token sessions, profiles, relationships, posts, stories, messaging, calls and LiveKit webhooks. PostgreSQL via Prisma remains the durable source of truth. Redis is used for public-profile caching and, after the Sprint 1 Redis PR, shared HTTP throttling; if Redis is unavailable, the throttler falls back to bounded process-local storage and is no longer globally distributed.
+The mobile app still contains legacy Supabase Auth, Realtime and Edge Function integrations. They must remain until each corresponding NestJS endpoint and mobile workflow has been migrated and verified. Do not remove existing identity or data paths prematurely.
 
-The mobile client still uses some legacy Supabase Auth/Realtime/Edge Function flows. Do not remove those until the corresponding mobile migration is complete.
+## Neon and Prisma migrations
 
-## Neon database configuration
+Prisma is the sole schema and migration authority. The checked-in schema and eight ordered migrations describe the existing identity, profile, social, feed, stories, messaging, calls and LiveKit webhook tables.
 
-- `DATABASE_URL` is the pooled Neon connection string used by the running API.
-- The protected migration workflow supplies the direct Neon connection as `DATABASE_URL` only for the migration job, so the application build does not need a second database URL.
+- `DATABASE_URL`: pooled Neon connection used by the running API.
+- `DATABASE_URL_UNPOOLED`: direct Neon connection used by Prisma migration tooling.
+- CI applies the full migration chain only to a disposable PostgreSQL 16 service.
+- The protected manual migration workflow requires both `MEETLY_NEON_POOLED_URL` and `MEETLY_NEON_DIRECT_URL` secrets and an explicit production confirmation.
+- Never run `migrate reset` against shared data. Never apply production migrations as part of ordinary CI.
 
-The schema and migrations are provider-neutral PostgreSQL. The Neon production cutover remains a separate, explicitly reviewed operation; never apply migrations until the target Neon database and secrets are confirmed.
+No production migration or database cutover is performed by this repository change.
 
-## Other providers
+## Provider status
 
-- Upstash Redis connects through `REDIS_URL` using TLS (`rediss://`).
-- LiveKit token issuance and signed webhook processing are implemented, but production credentials must be configured before calls can be validated end to end.
-- Cloudflare R2, Cloudflare Stream and server-side Expo Push delivery are tracked as target integrations and are not yet complete in this backend.
+- Upstash Redis: implemented through `REDIS_URL` (TLS `rediss://` in production).
+- LiveKit Cloud: token issuance and signed webhook handling implemented; real credentials and device-to-device tests are still required.
+- Cloudflare R2: target for private images and attachments; upload integration remains pending.
+- Cloudflare Stream: target for video ingest/playback; integration remains pending.
+- Expo Push Notifications: server-side delivery integration remains pending.
+- Google OAuth: server-side flow remains pending.
+- Supabase environment values are legacy compatibility placeholders only; do not use them for new features.
+
+Place real credentials only in private Render/GitHub environment settings. Never commit secrets or place privileged provider credentials in the mobile bundle.
 
 ## Validation
 
@@ -43,6 +48,7 @@ The schema and migrations are provider-neutral PostgreSQL. The Neon production c
 npm ci
 npm run db:generate
 npm run db:validate
+npm run db:migrate:deploy # disposable/local PostgreSQL only
 npm run typecheck
 npm run lint
 npm run build
@@ -51,8 +57,8 @@ npm test -- --runInBand
 
 ## Security
 
-- Never commit `.env` or provider credentials.
 - Keep CORS origins explicit; do not use wildcard origins with credentials.
 - Keep private media in private buckets and issue short-lived signed URLs.
-- Treat PostgreSQL as the durable source of truth; Redis is a cache/rate-limit accelerator, not a message or session database.
-- Verify provider webhooks and make webhook processing idempotent.
+- PostgreSQL remains authoritative; Redis is a cache/rate-limit accelerator, not durable message/session storage.
+- Verify provider webhooks and make processing idempotent.
+- Test authorization with separate accounts before any production rollout.
