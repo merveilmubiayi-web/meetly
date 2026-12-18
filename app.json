@@ -48,7 +48,15 @@
       "expo-font",
       "expo-web-browser",
       "expo-audio",
-      "expo-video"
+      "expo-video",
+      "@livekit/react-native-expo-plugin",
+      [
+        "@config-plugins/react-native-webrtc",
+        {
+          "cameraPermission": "Meetly utilise la caméra pour les appels vidéo et les lives.",
+          "microphonePermission": "Meetly utilise le microphone pour les appels et les lives."
+        }
+      ]
     ],
     "extra": {
       "eas": {
