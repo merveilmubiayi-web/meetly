@@ -3,6 +3,10 @@ import { supabase } from '../lib/supabase';
 const API_BASE_URL = (
   process.env.EXPO_PUBLIC_BACKEND_API_URL || 'https://meetly-rbqt.onrender.com/api/v1'
 ).replace(/\/+$/, '');
+
+export function getBackendSocketUrl() {
+  return API_BASE_URL.replace(/\/api\/v1$/, '');
+}
 let backendSession = null;
 let sessionPromise = null;
 
