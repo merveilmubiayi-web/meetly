@@ -86,15 +86,16 @@ export default function LiveRoomScreen({ navigation, route }) {
     const connect = async () => {
       try {
         if (!roomName) throw new Error('Salle live introuvable.');
-        await AudioSession.startAudioSession();
         if (isHost) {
           const permission = await requestRecordingPermissionsAsync();
           if (!permission.granted) throw new Error('Autorisez le microphone pour démarrer le live.');
         }
+        await AudioSession.startAudioSession();
         const response = await requestLiveKitToken(roomName);
         if (!response?.token) throw new Error('Le serveur n’a pas fourni de jeton LiveKit.');
         if (active) setToken(response.token);
       } catch (e) {
+        await AudioSession.stopAudioSession().catch(() => {});
         if (isHost && callSessionId) {
           await supabase.from('call_sessions').update({ status: 'ended', ended_at: new Date().toISOString() }).eq('id', callSessionId);
         }
@@ -121,9 +122,11 @@ export default function LiveRoomScreen({ navigation, route }) {
         if (updateError) console.warn('Live end status update failed:', updateError.message);
       }
       await room.disconnect();
+      await AudioSession.stopAudioSession().catch(() => {});
       navigation.goBack();
     } catch (e) {
       console.warn('Live leave failed:', e?.message || e);
+      await AudioSession.stopAudioSession().catch(() => {});
       navigation.goBack();
     }
   }, [callSessionId, isHost, navigation, room]);
@@ -146,6 +149,7 @@ export default function LiveRoomScreen({ navigation, route }) {
       video={Boolean(isHost)}
       options={{ adaptiveStream: true, dynacast: true }}
       onError={(e) => {
+        AudioSession.stopAudioSession().catch(() => {});
         setError(e?.message || 'Erreur de connexion au live.');
         if (isHost && callSessionId) {
           supabase.from('call_sessions').update({ status: 'ended', ended_at: new Date().toISOString() }).eq('id', callSessionId);
