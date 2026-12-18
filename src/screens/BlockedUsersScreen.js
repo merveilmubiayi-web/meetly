@@ -8,6 +8,7 @@ import SkeletonLoader from '../components/SkeletonLoader';
 import { useThemeStyles } from '../constants/themeStyles';
 import { getAvatarUri } from '../constants/assets';
 import { supabase } from '../lib/supabase';
+import { uniqueChannelName } from '../utils/realtime';
 
 export default function BlockedUsersScreen({ navigation }) {
   const localizedAlert = useI18nAlert();
@@ -27,7 +28,7 @@ export default function BlockedUsersScreen({ navigation }) {
       // ce qui s'affiche — ça évite juste de recharger quand quelqu'un d'autre
       // bloque quelqu'un ailleurs dans l'app.
       if (!channel) {
-        channel = supabase.channel(`blocked-users-${userData.user.id}`).on('postgres_changes', { event: '*', schema: 'public', table: 'blocked_users', filter: `blocker_id=eq.${userData.user.id}` }, () => { if (active) loadBlocked(); }).subscribe();
+        channel = supabase.channel(uniqueChannelName(`blocked-users-${userData.user.id}`)).on('postgres_changes', { event: '*', schema: 'public', table: 'blocked_users', filter: `blocker_id=eq.${userData.user.id}` }, () => { if (active) loadBlocked(); }).subscribe();
       }
       const { data, error } = await supabase.from('blocked_users').select('blocked_id').eq('blocker_id', userData.user.id);
       if (!active) return;
