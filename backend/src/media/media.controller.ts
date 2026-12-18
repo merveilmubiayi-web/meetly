@@ -19,6 +19,17 @@ export class MediaController {
     return this.media.createUploadUrl(req.authUser!.userId, body);
   }
 
+  @Post('confirm-upload')
+  confirmUpload(
+    @Req() req: AuthenticatedRequest,
+    @Body() body: { mediaAssetId: string },
+  ) {
+    if (!body || typeof body.mediaAssetId !== 'string' || !body.mediaAssetId.trim()) {
+      throw new BadRequestException('mediaAssetId is required');
+    }
+    return this.media.confirmUpload(req.authUser!.userId, body.mediaAssetId);
+  }
+
   @Post('download-url')
   createDownloadUrl(
     @Req() req: AuthenticatedRequest,
