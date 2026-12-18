@@ -14,6 +14,13 @@ class LiveTokenDto {
   @IsString() @IsNotEmpty() @MaxLength(256) roomName!: string;
   @IsBoolean() isHost!: boolean;
 }
+class PushTokenDto {
+  @IsString() @IsNotEmpty() @MaxLength(512) token!: string;
+  @IsIn(['ios', 'android']) platform!: string;
+}
+class RemovePushTokenDto {
+  @IsString() @IsNotEmpty() @MaxLength(512) token!: string;
+}
 
 @Controller('calls')
 @UseGuards(AccessTokenGuard)
@@ -28,6 +35,16 @@ export class CallsController {
   @Get(':callId')
   getOne(@Req() req: AuthenticatedRequest, @Param('callId') id: string) {
     return this.calls.getForParticipant(req.authUser!.userId, id);
+  }
+
+  @Post('push-token')
+  registerPushToken(@Req() req: AuthenticatedRequest, @Body() body: PushTokenDto) {
+    return this.calls.registerPushToken(req.authUser!.userId, body.token, body.platform);
+  }
+
+  @Post('push-token/remove')
+  unregisterPushToken(@Req() req: AuthenticatedRequest, @Body() body: RemovePushTokenDto) {
+    return this.calls.unregisterPushToken(req.authUser!.userId, body.token);
   }
 
   @Post('live-token')
