@@ -45,6 +45,7 @@ model User {
   createdConversations Conversation[]
   callsStarted Call[] @relation("CallStarter")
   callParticipations CallParticipant[]
+  mediaAssets MediaAsset[]
 
   @@map("users")
 }
@@ -134,13 +135,42 @@ model PostMedia {
   postId    String   @map("post_id") @db.Uuid
   url       String   @db.VarChar(2048)
   mediaType String   @map("media_type") @db.VarChar(10)
-  position  Int      @default(0)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  position     Int      @default(0)
+  mediaAssetId String?  @unique @map("media_asset_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  post       Post        @relation(fields: [postId], references: [id], onDelete: Cascade)
+  mediaAsset MediaAsset? @relation(fields: [mediaAssetId], references: [id], onDelete: SetNull)
 
   @@index([postId, position])
   @@map("post_media")
+}
+
+
+enum MediaAssetStatus {
+  PENDING
+  READY
+  REJECTED
+}
+
+model MediaAsset {
+  id           String           @id @default(uuid()) @db.Uuid
+  ownerId      String           @map("owner_id") @db.Uuid
+  storageKey   String           @unique @map("storage_key") @db.VarChar(512)
+  originalName String           @map("original_name") @db.VarChar(255)
+  mimeType     String           @map("mime_type") @db.VarChar(120)
+  sizeBytes    BigInt           @map("size_bytes")
+  status       MediaAssetStatus @default(PENDING)
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  confirmedAt  DateTime?        @map("confirmed_at") @db.Timestamptz(6)
+
+  owner             User               @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  postMedia         PostMedia?
+  story             Story?
+  messageAttachment MessageAttachment?
+
+  @@index([ownerId, status, createdAt])
+  @@map("media_assets")
 }
 
 model Comment {
@@ -214,12 +244,14 @@ model Story {
   authorId   String         @map("author_id") @db.Uuid
   mediaUrl   String         @map("media_url") @db.VarChar(2048)
   mediaType  String         @map("media_type") @db.VarChar(10)
+  mediaAssetId String?      @unique @map("media_asset_id") @db.Uuid
   caption    String         @default("") @db.VarChar(300)
   visibility PostVisibility @default(PUBLIC)
   createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   expiresAt  DateTime       @map("expires_at") @db.Timestamptz(6)
 
-  author User       @relation("StoryAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  author     User        @relation("StoryAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  mediaAsset MediaAsset? @relation(fields: [mediaAssetId], references: [id], onDelete: SetNull)
   views  StoryView[]
 
   @@index([expiresAt])
@@ -324,9 +356,11 @@ model MessageAttachment {
   fileName   String   @map("file_name") @db.VarChar(255)
   mimeType   String   @map("mime_type") @db.VarChar(120)
   sizeBytes  BigInt   @map("size_bytes")
+  mediaAssetId String? @unique @map("media_asset_id") @db.Uuid
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  message    Message     @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  mediaAsset MediaAsset? @relation(fields: [mediaAssetId], references: [id], onDelete: SetNull)
 
   @@index([messageId])
   @@map("message_attachments")
