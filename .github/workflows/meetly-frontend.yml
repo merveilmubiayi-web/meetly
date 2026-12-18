@@ -92,6 +92,8 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      - name: Regenerate dependency lockfile
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
       - name: Install exact locked dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Generate Android native project
@@ -112,6 +114,8 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: Regenerate dependency lockfile
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
       - name: Install exact locked dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Generate iOS native project
