@@ -113,11 +113,40 @@ export class CallsService {
     });
   }
 
-  async create(userId: string, targetUserId: string, type: 'AUDIO' | 'VIDEO') {
+  private async assertSupabaseNotBlocked(userId: string, otherUserId: string, supabaseAccessToken?: string) {
+    const supabaseUrl = this.config.get<string>('SUPABASE_URL');
+    const anonKey = this.config.get<string>('SUPABASE_ANON_KEY');
+    if (!supabaseUrl || !anonKey || !supabaseAccessToken) {
+      throw new ForbiddenException('A valid Supabase session is required');
+    }
+    try {
+      const parts = supabaseAccessToken.split('.');
+      if (parts.length !== 3) throw new Error('Invalid JWT');
+      const claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')) as { sub?: string; exp?: number };
+      if (claims.sub !== userId || (claims.exp && claims.exp * 1000 <= Date.now())) throw new Error('Session identity mismatch');
+      const response = await fetch(new URL('/rest/v1/rpc/is_blocked_between', supabaseUrl), {
+        method: 'POST',
+        headers: {
+          apikey: anonKey,
+          Authorization: 'Bearer ' + supabaseAccessToken,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ p_other_user: otherUserId }),
+      });
+      if (!response.ok) throw new Error('Block status could not be verified');
+      if (await response.json()) throw new ForbiddenException('Calls are unavailable for this user');
+    } catch (error) {
+      if (error instanceof ForbiddenException) throw error;
+      throw new ForbiddenException('Could not verify call permissions');
+    }
+  }
+
+  async create(userId: string, targetUserId: string, type: 'AUDIO' | 'VIDEO', supabaseAccessToken?: string) {
     if (userId === targetUserId) throw new BadRequestException('Cannot call yourself');
     const target = await this.db.user.findUnique({ where: { id: targetUserId }, select: { id: true } });
     if (!target) throw new NotFoundException('User not found');
     await this.assertParticipantsNotBlocked(userId, targetUserId);
+    await this.assertSupabaseNotBlocked(userId, targetUserId, supabaseAccessToken);
 
     const id = randomUUID();
     const roomName = `meetly-${id}`;
@@ -172,13 +201,14 @@ export class CallsService {
     return call;
   }
 
-  async respond(userId: string, callId: string, response: 'ACCEPTED' | 'REJECTED') {
+  async respond(userId: string, callId: string, response: 'ACCEPTED' | 'REJECTED', supabaseAccessToken?: string) {
     const member = await this.participant(userId, callId);
     if (member.call.status !== 'RINGING' || member.call.expiresAt <= new Date()) {
       throw new BadRequestException('Call is no longer available');
     }
     if (member.call.startedById === userId) throw new ForbiddenException('Caller cannot accept their own call');
     await this.assertParticipantsNotBlocked(userId, member.call.startedById);
+    await this.assertSupabaseNotBlocked(userId, member.call.startedById, supabaseAccessToken);
     const now = new Date();
     const result = await this.db.$transaction(async (tx) => {
       const changed = await tx.call.updateMany({
@@ -316,8 +346,10 @@ export class CallsService {
     return { serverUrl, token, expiresIn: 7200 };
   }
 
-  async token(userId: string, callId: string) {
+  async token(userId: string, callId: string, supabaseAccessToken?: string) {
     const member = await this.participant(userId, callId);
+    const otherUserId = member.call.participants.find((participant) => participant.userId !== userId)?.userId;
+    if (otherUserId) await this.assertSupabaseNotBlocked(userId, otherUserId, supabaseAccessToken);
     if (member.call.status !== 'ACCEPTED' || member.response !== 'ACCEPTED') {
       throw new ForbiddenException('Call has not been accepted');
     }
