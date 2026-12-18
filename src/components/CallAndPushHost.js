@@ -37,6 +37,7 @@ export default function CallAndPushHost({ navigationRef, userId }) {
     if (incomingRef.current?.id === call.id) return;
     incomingRef.current = call;
     const callerAvatar = await resolveMediaReference(call.callerAvatar).catch(() => null);
+    if (incomingRef.current?.id !== call.id) return;
     const readyCall = { ...call, callerAvatar };
     incomingRef.current = readyCall;
     setIncoming(readyCall);
@@ -45,6 +46,7 @@ export default function CallAndPushHost({ navigationRef, userId }) {
   const accept = useCallback(async (call) => {
     if (!call?.id) return;
     setIncoming(null);
+    incomingRef.current = null;
     try {
       const fresh = normalizeCall(await getCall(call.id));
       if (!isFreshIncomingCall(fresh)) {
@@ -72,6 +74,7 @@ export default function CallAndPushHost({ navigationRef, userId }) {
   const decline = useCallback(async (call) => {
     if (!call?.id) return;
     setIncoming(null);
+    incomingRef.current = null;
     try { await respondToCall(call.id, 'REJECTED'); }
     catch (error) { console.warn('Call decline failed:', error?.message || error); }
   }, []);
