@@ -6,7 +6,7 @@ import { useI18nAlert } from '../i18n/useI18nAlert';
 import { I18nText as Text, I18nTextInput as TextInput, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
 import * as ImagePicker from 'expo-image-picker';
 import * as Clipboard from 'expo-clipboard';
-import { Video } from 'expo-video';
+import Video from 'react-native-video';
 
 import SkeletonLoader from '../components/SkeletonLoader';
 import VoiceNotePlayer from '../components/VoiceNotePlayer';
@@ -661,7 +661,7 @@ export default function ChatScreen({ navigation, route }) {
               </View>
             ) : mediaType === 'video' ? (
               <View style={styles.videoWrapper}>
-                <Video source={{ uri: item.mediaUrl }} style={styles.videoPlayer} useNativeControls resizeMode="contain" shouldPlay={false} />
+                <Video source={{ uri: item.mediaUrl }} style={styles.videoPlayer} controls resizeMode="contain" paused />
               </View>
             ) : mediaType === 'poll' && item.pollData ? (
               <View style={styles.pollContainer}>
