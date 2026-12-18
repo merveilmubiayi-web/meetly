@@ -461,7 +461,14 @@ export default function HomeScreen({ navigation, route }) {
       ]);
       return { ...post, mediaUrl, authorAvatar, thumbnailUrl };
     }))).filter((item) => ['text', 'image', 'video'].includes(item.type));
-    const storiesList = (storiesResult.data || []).map(mapPost).filter((item) => isStoryVisible(item.createdAt));
+    const storiesList = (await Promise.all((storiesResult.data || []).map(async (row) => {
+      const story = mapPost(row);
+      const [mediaUrl, authorAvatar] = await Promise.all([
+        resolveMediaReference(story.mediaUrl).catch(() => null),
+        resolveMediaReference(story.authorAvatar).catch(() => null),
+      ]);
+      return { ...story, mediaUrl, authorAvatar };
+    }))).filter((item) => isStoryVisible(item.createdAt));
 
     setStories(storiesList);
     setPosts((previous) => {
@@ -652,7 +659,15 @@ export default function HomeScreen({ navigation, route }) {
           createdAt: item.created_at,
           latestComments: Array.isArray(item.latest_comments) ? item.latest_comments : [],
         });
-        const newPosts = data.map(mapPost).filter((item) => ['text', 'image', 'video'].includes(item.type));
+        const newPosts = (await Promise.all(data.map(async (row) => {
+          const post = mapPost(row);
+          const [mediaUrl, authorAvatar, thumbnailUrl] = await Promise.all([
+            resolveMediaReference(post.mediaUrl).catch(() => null),
+            resolveMediaReference(post.authorAvatar).catch(() => null),
+            resolveMediaReference(post.thumbnail_url || null).catch(() => null),
+          ]);
+          return { ...post, mediaUrl, authorAvatar, thumbnailUrl };
+        }))).filter((item) => ['text', 'image', 'video'].includes(item.type));
         if (newPosts.length < 15) setHasMorePosts(false);
         setPosts((prev) => [...prev, ...newPosts]);
       }
