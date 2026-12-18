@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Image, Share, StyleSheet, View } from 'react-native';
+import Video from 'react-native-video';
 import { useI18n } from '../i18n/I18nContext';
 import { useI18nAlert } from '../i18n/useI18nAlert';
 import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from "./I18nText";
@@ -14,6 +15,7 @@ export default function PostCard({ post, onComment, onOpenProfile }) {
   const [saved, setSaved] = useState(false);
   const [likes, setLikes] = useState(Number(post.likes_count || 0));
   const [mediaUrl, setMediaUrl] = useState(null);
+  const [mediaType, setMediaType] = useState(post.type || 'image');
   const [authorAvatarUrl, setAuthorAvatarUrl] = useState(null);
 
   useEffect(() => {
@@ -46,6 +48,7 @@ export default function PostCard({ post, onComment, onOpenProfile }) {
         if (active) {
           setMediaUrl(resolvedMedia);
           setAuthorAvatarUrl(resolvedAvatar);
+          setMediaType(mediaResult.data?.[0]?.media_type || post.type || 'image');
         }
       } catch (error) {
         console.warn('Post media or avatar could not be resolved for this viewer:', error?.message || error);
@@ -117,7 +120,11 @@ export default function PostCard({ post, onComment, onOpenProfile }) {
         </View>
       </TouchableOpacity>
       {postText ? <Text translate={false} style={styles.caption}>{postText}</Text> : null}
-      {mediaUrl ? <Image source={{ uri: mediaUrl }} style={styles.media} resizeMode="cover" /> : null}
+      {mediaUrl && mediaType === 'video' ? (
+        <Video source={{ uri: mediaUrl }} style={styles.media} controls resizeMode="cover" paused />
+      ) : mediaUrl ? (
+        <Image source={{ uri: mediaUrl }} style={styles.media} resizeMode="cover" />
+      ) : null}
       <View style={styles.actions}>
         <TouchableOpacity onPress={toggleLike}><Text style={[styles.action, liked && styles.liked]}>{liked ? '♥' : '♡'} {likes}</Text></TouchableOpacity>
         <TouchableOpacity onPress={() => onComment?.(post)}><Text style={styles.action}>💬 Commenter</Text></TouchableOpacity>
