@@ -57,6 +57,10 @@ export default function CallAndPushHost({ navigationRef, userId }) {
         recipientId: call.initiated_by, recipientName: call.callerName, recipientAvatar: call.callerAvatar,
       });
     } catch (error) {
+      await supabase.from('call_sessions').update({
+        status: 'ended',
+        ended_at: new Date().toISOString(),
+      }).eq('id', call.id);
       showDialog({ title: tText('Appel indisponible'), message: tText(error?.message || 'Impossible de rejoindre cet appel.') });
     }
   }, [navigationRef, tText]);
