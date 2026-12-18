@@ -11,7 +11,14 @@ import { uniqueChannelName } from '../utils/realtime';
 
 const PAGE_SIZE = 40;
 const MAX_LENGTH = 2000;
-const MESSAGE_COLUMNS = 'id, sender_id, body, media_type, media_url, created_at';
+const MESSAGE_COLUMNS = 'id, sender_id, body, type, created_at, message_attachments(storage_key, file_name, mime_type, size_bytes)';
+
+const mapGroupMessage = (message) => {
+  const attachment = message.message_attachments?.[0];
+  const mime = attachment?.mime_type || '';
+  const media_type = mime.startsWith('image/') ? 'image' : mime.startsWith('video/') ? 'video' : mime.startsWith('audio/') ? 'audio' : attachment ? 'document' : 'text';
+  return { ...message, media_type, media_url: attachment?.storage_key ? `tigris://${attachment.storage_key}` : null };
+};
 const SENDER_COLORS = ['#f472b6', '#60a5fa', '#34d399', '#fbbf24', '#a78bfa', '#fb7185', '#22d3ee', '#f97316'];
 
 const senderColor = (id = '') => {
@@ -96,7 +103,7 @@ export default function GroupChatScreen({ navigation, route }) {
       console.error('Erreur chargement des messages du groupe :', error);
       return;
     }
-    setMessages(data || []);
+    setMessages((data || []).map(mapGroupMessage));
     setHasOlder((data || []).length === PAGE_SIZE);
   }, [conversationId]);
 
@@ -203,7 +210,7 @@ export default function GroupChatScreen({ navigation, route }) {
   const insertMessage = async (temp) => {
     const { data, error } = await supabase
       .from('messages')
-      .insert({ conversation_id: conversationId, sender_id: myId, body: temp.body, media_type: 'text' })
+      .insert({ conversation_id: conversationId, sender_id: myId, body: temp.body, type: 'TEXT' })
       .select(MESSAGE_COLUMNS)
       .single();
 
@@ -211,9 +218,10 @@ export default function GroupChatScreen({ navigation, route }) {
       setMessages((prev) => prev.map((m) => (m.id === temp.id ? { ...m, status: 'failed' } : m)));
       return;
     }
+    const mapped = mapGroupMessage(data);
     setMessages((prev) => {
       const withoutTemp = prev.filter((m) => m.id !== temp.id);
-      return withoutTemp.some((m) => m.id === data.id) ? withoutTemp : [data, ...withoutTemp];
+      return withoutTemp.some((m) => m.id === mapped.id) ? withoutTemp : [mapped, ...withoutTemp];
     });
   };
 
@@ -225,8 +233,6 @@ export default function GroupChatScreen({ navigation, route }) {
       id: `temp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       sender_id: myId,
       body: text,
-      media_type: 'text',
-      media_url: null,
       created_at: new Date().toISOString(),
       status: 'sending',
     };
