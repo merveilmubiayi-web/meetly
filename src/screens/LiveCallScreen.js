@@ -137,7 +137,7 @@ export default function LiveCallScreen({ navigation, route }) {
         localizedAlert('Microphone requis', 'Autorisez l’accès au microphone pour démarrer un appel.');
         // Le correspondant a déjà accepté : libérer la session si le micro
         // est refusé, afin que l'appelant ne reste pas bloqué en sonnerie.
-        if (autoJoin) await closeCallSession('rejected');
+        await closeCallSession('rejected');
         joinAttemptRef.current = false;
         setCallStatus(CALL_STATUS.ENDED);
         return;
@@ -204,7 +204,7 @@ export default function LiveCallScreen({ navigation, route }) {
       setRetryAvailable(false);
       setCallStatus(CALL_STATUS.ENDED);
     } finally { setConnecting(false); }
-  }, [autoJoin, closeCallSession, connecting, conversationId, isCameraEnabled, isLiveStream, localizedAlert, mode, providedToken, roomName, updateCallSession]);
+  }, [closeCallSession, connecting, conversationId, isCameraEnabled, isLiveStream, localizedAlert, mode, providedToken, roomName, updateCallSession]);
 
   const handleHangup = useCallback(async (goBack = true) => {
     joinAttemptRef.current = false;
