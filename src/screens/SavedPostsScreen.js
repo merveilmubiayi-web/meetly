@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Image, SafeAreaView, ScrollView, StatusBar, StyleSheet, View } from 'react-native';
+import Video from 'react-native-video';
 import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
 import { useThemeStyles } from '../constants/themeStyles';
 import SkeletonLoader from '../components/SkeletonLoader';
@@ -38,10 +39,13 @@ export default function SavedPostsScreen({ navigation }) {
           postAuthor: post.author_name,
           postCaption: post.text || post.caption,
           postMedia,
+          postMediaType: media?.media_type || post.type || 'image',
         };
       }));
-      setSavedPosts(mapped);
-      setLoading(false);
+      if (active) {
+        setSavedPosts(mapped);
+        setLoading(false);
+      }
     };
     loadSavedPosts();
     return () => { active = false; if (channel) supabase.removeChannel(channel); };
@@ -72,7 +76,11 @@ export default function SavedPostsScreen({ navigation }) {
             <View key={item.id} style={[styles.card, themeStyles.card]}>
               <Text style={styles.author}>{item.postAuthor || 'Auteur'}</Text>
               <Text style={[styles.title, themeStyles.text]}>{item.postCaption || 'Publication sauvegardée'}</Text>
-              {item.postMedia ? <Image source={{ uri: item.postMedia }} style={styles.media} accessibilityLabel={tText('Publication enregistrée')} /> : null}
+              {item.postMedia && item.postMediaType === 'video' ? (
+                <Video source={{ uri: item.postMedia }} style={styles.media} controls resizeMode="cover" paused />
+              ) : item.postMedia ? (
+                <Image source={{ uri: item.postMedia }} style={styles.media} accessibilityLabel={tText('Publication enregistrée')} />
+              ) : null}
             </View>
           ))}
         </ScrollView>
