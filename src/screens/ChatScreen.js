@@ -371,7 +371,7 @@ export default function ChatScreen({ navigation, route }) {
         data = await persistAttachmentMessage({
           uri: failedMsg.mediaUrl,
           mimeType,
-          fileName: `retry_${Date.now()}.${mimeType === 'audio/mp4' ? 'm4a' : mimeType === 'video/mp4' ? 'mp4' : 'jpg'}`,
+          fileName: `retry_${failedMsg.id}.${mimeType === 'audio/mp4' ? 'm4a' : mimeType === 'video/mp4' ? 'mp4' : 'jpg'}`,
           text: failedMsg.text || 'Média',
         });
       } else {
