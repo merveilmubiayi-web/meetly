@@ -18,8 +18,23 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: meetly_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d meetly_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     env:
       DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/meetly_ci?schema=public
+      DATABASE_URL_UNPOOLED: postgresql://ci:ci@127.0.0.1:5432/meetly_ci?schema=public
     defaults:
       run:
         working-directory: backend
@@ -57,6 +72,12 @@ jobs:
 
       - name: Validate Prisma schema
         run: npm run db:validate
+
+      - name: Apply all Prisma migrations to disposable PostgreSQL
+        run: npm run db:migrate:deploy
+
+      - name: Verify disposable database migration state
+        run: npx prisma migrate status
 
       - name: Typecheck
         run: npm run typecheck

@@ -5,10 +5,11 @@ generator client {
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
+  directUrl = env("DATABASE_URL_UNPOOLED")
 }
 
-// Initial identity model only. Social, chat, calls and media models will be
-// introduced in reviewed domain migrations after their contracts are defined.
+// Complete Meetly domain schema. Every change must be introduced by a reviewed
+// Prisma migration; never edit the production schema outside this migration history.
 model User {
   id           String   @id @default(uuid()) @db.Uuid
   email        String   @unique @db.VarChar(320)
