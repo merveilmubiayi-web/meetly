@@ -68,8 +68,8 @@ jobs:
       - name: Validate Expo configuration
         run: npx expo config --type public
 
-      - name: Lint frontend
-        run: npx eslint App.js index.js src
-
       - name: Export web application
         run: npx expo export --platform web
+
+      - name: Lint frontend
+        run: npx eslint App.js index.js src
