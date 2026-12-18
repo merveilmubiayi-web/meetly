@@ -1,10 +1,12 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Headers,
   HttpCode,
   HttpStatus,
+  Param,
   Post,
   Req,
   UseGuards,
@@ -14,6 +16,7 @@ import { AccessTokenGuard, AuthenticatedRequest } from './access-token.guard';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { RefreshDto } from './dto/refresh.dto';
+import { SyncSupabaseDto } from './dto/sync-supabase.dto';
 import { Throttle } from '@nestjs/throttler';
 
 @Controller('auth')
@@ -25,6 +28,19 @@ export class AuthController {
   @HttpCode(HttpStatus.CREATED)
   register(@Body() body: RegisterDto, @Headers('user-agent') deviceLabel?: string) {
     return this.auth.register({ ...body, deviceLabel });
+  }
+
+  @Post('sync-supabase')
+  @Throttle({ auth: { limit: 5, ttl: 60_000 } })
+  @HttpCode(HttpStatus.OK)
+  syncSupabase(
+    @Body() body: SyncSupabaseDto,
+    @Headers('user-agent') deviceLabel?: string,
+  ) {
+    return this.auth.syncSupabaseIdentity({
+      ...body,
+      deviceLabel: body.deviceLabel || deviceLabel,
+    });
   }
 
   @Post('login')
@@ -46,6 +62,25 @@ export class AuthController {
   @UseGuards(AccessTokenGuard)
   logout(@Req() request: AuthenticatedRequest) {
     return this.auth.logout(request.authUser!.userId, request.authUser!.sessionId);
+  }
+
+  @Get('sessions')
+  @UseGuards(AccessTokenGuard)
+  sessions(@Req() request: AuthenticatedRequest) {
+    return this.auth.listSessions(
+      request.authUser!.userId,
+      request.authUser!.sessionId,
+    );
+  }
+
+  @Delete('sessions/:sessionId')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(AccessTokenGuard)
+  revokeSession(
+    @Req() request: AuthenticatedRequest,
+    @Param('sessionId') sessionId: string,
+  ) {
+    return this.auth.revokeSession(request.authUser!.userId, sessionId);
   }
 
   @Get('me')
