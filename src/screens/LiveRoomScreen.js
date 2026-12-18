@@ -95,6 +95,9 @@ export default function LiveRoomScreen({ navigation, route }) {
         if (!response?.token) throw new Error('Le serveur n’a pas fourni de jeton LiveKit.');
         if (active) setToken(response.token);
       } catch (e) {
+        if (isHost && callSessionId) {
+          await supabase.from('call_sessions').update({ status: 'ended', ended_at: new Date().toISOString() }).eq('id', callSessionId);
+        }
         if (active) setError(e?.message || 'Impossible de rejoindre le live.');
       } finally {
         if (active) setConnecting(false);
@@ -106,7 +109,7 @@ export default function LiveRoomScreen({ navigation, route }) {
       room.disconnect().catch(() => {});
       AudioSession.stopAudioSession().catch(() => {});
     };
-  }, [isHost, room, roomName]);
+  }, [callSessionId, isHost, room, roomName]);
 
   const leave = useCallback(async () => {
     try {
@@ -142,7 +145,12 @@ export default function LiveRoomScreen({ navigation, route }) {
       audio={Boolean(isHost)}
       video={Boolean(isHost)}
       options={{ adaptiveStream: true, dynacast: true }}
-      onError={(e) => setError(e?.message || 'Erreur de connexion au live.')}
+      onError={(e) => {
+        setError(e?.message || 'Erreur de connexion au live.');
+        if (isHost && callSessionId) {
+          supabase.from('call_sessions').update({ status: 'ended', ended_at: new Date().toISOString() }).eq('id', callSessionId);
+        }
+      }}
     >
       <LiveStage isHost={isHost} onLeave={leave} room={room} connecting={connecting} error={error} />
     </LiveKitRoom>
