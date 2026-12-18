@@ -2,16 +2,21 @@ import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
+import { DatabaseService } from '../src/database/database.service';
 
 describe('Health endpoints', () => {
   let app: INestApplication;
+  const database = { checkConnection: jest.fn() };
 
   beforeAll(async () => {
     process.env.NODE_ENV = 'test';
     process.env.CORS_ORIGINS = 'http://localhost:8081';
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule],
-    }).compile();
+    })
+      .overrideProvider(DatabaseService)
+      .useValue(database)
+      .compile();
 
     app = moduleRef.createNestApplication();
     app.setGlobalPrefix('api/v1');
@@ -40,12 +45,24 @@ describe('Health endpoints', () => {
       });
   });
 
-  it('reports not ready when the database is not configured or unavailable', async () => {
+  it('reports not ready when the database is unavailable', async () => {
+    database.checkConnection.mockResolvedValue(false);
     const response = await request(app.getHttpServer())
       .get('/api/v1/health/ready')
       .expect(503);
 
     expect(response.body.status).toBe('not_ready');
     expect(response.body.checks.database).toBe('unavailable');
+  });
+
+  it('reports ready when the database is available', async () => {
+    database.checkConnection.mockResolvedValue(true);
+    await request(app.getHttpServer())
+      .get('/api/v1/health/ready')
+      .expect(200)
+      .expect({
+        status: 'ok',
+        checks: { api: 'ok', database: 'ok' },
+      });
   });
 });
