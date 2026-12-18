@@ -1,5 +1,6 @@
 import { BadRequestException, InternalServerErrorException, NotFoundException } from '@nestjs/common';
 import { MediaService } from './media.service';
+import { DatabaseService } from '../database/database.service';
 
 describe('MediaService', () => {
   const database = {
@@ -9,7 +10,7 @@ describe('MediaService', () => {
       update: jest.fn(),
     },
   };
-  const service = new MediaService(database as any);
+  const service = new MediaService(database as unknown as DatabaseService);
   const original = { ...process.env };
 
   beforeEach(() => {
