@@ -6,7 +6,7 @@ import { View } from 'react-native';
 export default function LiveViewerScreen({ route, navigation }) {
   const room = route.params?.room;
   useEffect(() => {
-    navigation.replace('LiveRoomScreen', { room, isHost: false });
+    navigation.replace('LiveRoomScreen', { room, callSessionId: route.params?.callSessionId || null, isHost: false });
   }, [navigation, room]);
   return <View style={{ flex: 1, backgroundColor: '#000' }} />;
 }
