@@ -8,8 +8,8 @@ import { emitIncomingCall, subscribeIncomingCall } from '../utils/incomingCall';
 import { pushSupported, registerForPush } from '../utils/pushNotifications';
 import { useI18n } from '../i18n/I18nContext';
 import { showDialog } from '../utils/dialog';
+const { CALL_MAX_AGE_MS, getCallExpiryDelay, isFreshIncomingCall } = require('../utils/callLifecycle');
 
-const CALL_MAX_AGE_MS = 45000; // au-delà, l'appel est considéré comme manqué
 
 async function loadCall(id) {
   const { data } = await supabase.from('call_sessions').select('id, room_name, conversation_id, initiated_by, call_type, status, started_at').eq('id', id).maybeSingle();
@@ -21,7 +21,6 @@ async function withCaller(call) {
   return { ...call, callerName: data?.name || data?.username || 'Appel Meetly', callerAvatar: data?.avatar_url || null };
 }
 
-const isFresh = (call) => call && call.status === 'ringing' && Date.now() - new Date(call.started_at || Date.now()).getTime() < CALL_MAX_AGE_MS;
 
 // Monté une fois dans AppNavigator quand l'utilisateur est connecté :
 //  1) enregistre le téléphone pour les notifications push,
@@ -37,7 +36,7 @@ export default function CallAndPushHost({ navigationRef, userId }) {
   }, [incoming]);
 
   const show = useCallback((call) => {
-    if (!call?.id || !isFresh(call) || call.initiated_by === userId) return;
+    if (!call?.id || !isFreshIncomingCall(call) || call.initiated_by === userId) return;
     if (incomingRef.current?.id === call.id) return;
     setIncoming(call);
   }, [userId]);
@@ -86,7 +85,7 @@ export default function CallAndPushHost({ navigationRef, userId }) {
       .channel(`incoming-calls-${userId}`)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'call_sessions' }, async ({ new: call }) => {
         if (!call?.id || call.call_type === 'live' || call.initiated_by === userId) return;
-        if (isFresh(call)) show(await withCaller(call));
+        if (isFreshIncomingCall(call)) show(await withCaller(call));
       })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'call_sessions' }, ({ new: call }) => {
         // L'appelant a raccroché avant qu'on réponde : on ferme l'écran
@@ -110,7 +109,7 @@ export default function CallAndPushHost({ navigationRef, userId }) {
         .eq('status', 'ringing');
       if (error) console.warn('Incoming call expiry failed:', error.message);
       setIncoming(null);
-    }, CALL_MAX_AGE_MS);
+    }, getCallExpiryDelay(incoming));
     return () => clearTimeout(id);
   }, [incoming]);
 
