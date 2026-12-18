@@ -12,6 +12,7 @@ import { PostsModule } from './posts/posts.module';
 import { StoriesModule } from './stories/stories.module';
 import { MessagingModule } from './messaging/messaging.module';
 import { CallsModule } from './calls/calls.module';
+import { MediaModule } from './media/media.module';
 
 @Module({
   imports: [
@@ -36,6 +37,11 @@ import { CallsModule } from './calls/calls.module';
         LIVEKIT_URL: Joi.string().uri().allow('').default(''),
         LIVEKIT_API_KEY: Joi.string().allow('').default(''),
         LIVEKIT_API_SECRET: Joi.string().allow('').default(''),
+        AWS_ACCESS_KEY_ID: Joi.string().allow('').default(''),
+        AWS_SECRET_ACCESS_KEY: Joi.string().allow('').default(''),
+        AWS_ENDPOINT_URL_S3: Joi.string().uri({ scheme: ['https'] }).allow('').default('https://t3.storage.dev'),
+        AWS_REGION: Joi.string().default('auto'),
+        AWS_S3_BUCKET: Joi.string().default('meetly-media'),
         LOG_LEVEL: Joi.string()
           .valid('error', 'warn', 'log', 'debug', 'verbose')
           .default('log'),
@@ -52,6 +58,7 @@ import { CallsModule } from './calls/calls.module';
     StoriesModule,
     MessagingModule,
     CallsModule,
+    MediaModule,
   ],
 })
 export class AppModule {}

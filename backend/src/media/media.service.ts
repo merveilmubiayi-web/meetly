@@ -1,0 +1,164 @@
+import { BadRequestException, Injectable, InternalServerErrorException, NotFoundException } from '@nestjs/common';
+import { createHash, createHmac, randomUUID } from 'node:crypto';
+import { DatabaseService } from '../database/database.service';
+
+const MAX_FILE_SIZE = 25 * 1024 * 1024;
+const URL_TTL_SECONDS = 300;
+const ALLOWED_TYPES: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+  'video/mp4': 'mp4',
+  'video/webm': 'webm',
+  'application/pdf': 'pdf',
+};
+
+@Injectable()
+export class MediaService {
+  constructor(private readonly database: DatabaseService) {}
+
+  private configuration() {
+    const endpoint = process.env.AWS_ENDPOINT_URL_S3 || 'https://t3.storage.dev';
+    const bucket = process.env.AWS_S3_BUCKET || 'meetly-media';
+    const region = process.env.AWS_REGION || 'auto';
+    const accessKey = process.env.AWS_ACCESS_KEY_ID;
+    const secretKey = process.env.AWS_SECRET_ACCESS_KEY;
+    if (!accessKey || !secretKey || !bucket || !/^https:\/\//.test(endpoint)) {
+      throw new InternalServerErrorException('Private media storage is not configured');
+    }
+    const parsed = new URL(endpoint);
+    if (parsed.search || parsed.hash || parsed.username || parsed.password) {
+      throw new InternalServerErrorException('Invalid private media endpoint configuration');
+    }
+    return { endpoint: parsed, bucket, region, accessKey, secretKey };
+  }
+
+  private encode(value: string): string {
+    return encodeURIComponent(value).replace(/[!'()*]/g, (character) =>
+      '%' + character.charCodeAt(0).toString(16).toUpperCase(),
+    );
+  }
+
+  private sign(key: string | Buffer, value: string): Buffer {
+    return createHmac('sha256', key).update(value).digest();
+  }
+
+  private presign(method: 'PUT' | 'GET' | 'HEAD', objectKey: string, contentType?: string): string {
+    const config = this.configuration();
+    const now = new Date();
+    const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, '');
+    const dateStamp = amzDate.slice(0, 8);
+    const host = config.endpoint.host;
+    const path = '/' + this.encode(config.bucket) + '/' +
+      objectKey.split('/').map((part) => this.encode(part)).join('/');
+    const scope = dateStamp + '/' + config.region + '/s3/aws4_request';
+    const signedHeaders = contentType ? 'content-type;host' : 'host';
+    const params: Record<string, string> = {
+      'X-Amz-Algorithm': 'AWS4-HMAC-SHA256',
+      'X-Amz-Credential': config.accessKey + '/' + scope,
+      'X-Amz-Date': amzDate,
+      'X-Amz-Expires': String(URL_TTL_SECONDS),
+      'X-Amz-SignedHeaders': signedHeaders,
+    };
+    const canonicalQuery = Object.entries(params)
+      .map(([key, value]) => [this.encode(key), this.encode(value)] as const)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([key, value]) => key + '=' + value)
+      .join('&');
+    const canonicalHeaders = contentType
+      ? ['content-type:' + contentType, 'host:' + host, ''].join('\n')
+      : ['host:' + host, ''].join('\n');
+    const canonicalRequest = [method, path, canonicalQuery, canonicalHeaders, signedHeaders, 'UNSIGNED-PAYLOAD'].join('\n');
+    const stringToSign = ['AWS4-HMAC-SHA256', amzDate, scope,
+      createHash('sha256').update(canonicalRequest).digest('hex')].join('\n');
+    const dateKey = this.sign('AWS4' + config.secretKey, dateStamp);
+    const regionKey = this.sign(dateKey, config.region);
+    const serviceKey = this.sign(regionKey, 's3');
+    const signingKey = this.sign(serviceKey, 'aws4_request');
+    const signature = createHmac('sha256', signingKey).update(stringToSign).digest('hex');
+    return config.endpoint.origin + path + '?' + canonicalQuery + '&X-Amz-Signature=' + signature;
+  }
+
+  async createUploadUrl(userId: string, input: { fileName: string; mimeType: string; sizeBytes: number }) {
+    const mimeType = input.mimeType.toLowerCase();
+    const extension = ALLOWED_TYPES[mimeType];
+    if (!extension) throw new BadRequestException('Unsupported media type');
+    if (!Number.isSafeInteger(input.sizeBytes) || input.sizeBytes < 1 || input.sizeBytes > MAX_FILE_SIZE) {
+      throw new BadRequestException('File size must be between 1 byte and 25 MB');
+    }
+    const fileName = input.fileName.trim();
+    if (!fileName || fileName.length > 255) throw new BadRequestException('Invalid file name');
+    const key = 'users/' + userId + '/' + randomUUID() + '.' + extension;
+    const asset = await this.database.mediaAsset.create({
+      data: {
+        ownerId: userId,
+        storageKey: key,
+        originalName: fileName,
+        mimeType,
+        sizeBytes: BigInt(input.sizeBytes),
+        status: 'PENDING',
+      },
+      select: { id: true },
+    });
+    return {
+      mediaAssetId: asset.id,
+      key,
+      uploadUrl: this.presign('PUT', key, mimeType),
+      method: 'PUT',
+      headers: { 'Content-Type': mimeType },
+      expiresIn: URL_TTL_SECONDS,
+      maxSizeBytes: MAX_FILE_SIZE,
+    };
+  }
+
+  async confirmUpload(userId: string, mediaAssetId: string) {
+    const asset = await this.database.mediaAsset.findFirst({
+      where: { id: mediaAssetId, ownerId: userId },
+    });
+    if (!asset) throw new NotFoundException('Media asset not found');
+    if (asset.status === 'READY') return { mediaAssetId: asset.id, status: 'READY' };
+    if (asset.status !== 'PENDING') throw new BadRequestException('Media upload cannot be confirmed');
+
+    let response: Response;
+    try {
+      response = await fetch(this.presign('HEAD', asset.storageKey), { method: 'HEAD' });
+    } catch {
+      throw new InternalServerErrorException('Unable to verify uploaded media');
+    }
+    if (!response.ok) throw new BadRequestException('Uploaded media object was not found or is not accessible');
+
+    const actualSize = Number(response.headers.get('content-length'));
+    const actualType = (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    const expectedSize = Number(asset.sizeBytes);
+    if (!Number.isSafeInteger(actualSize) || actualSize !== expectedSize ||
+        actualSize < 1 || actualSize > MAX_FILE_SIZE || actualType !== asset.mimeType) {
+      await this.database.mediaAsset.update({
+        where: { id: asset.id },
+        data: { status: 'REJECTED' },
+      });
+      throw new BadRequestException('Uploaded file size or content type does not match its declaration');
+    }
+
+    await this.database.mediaAsset.update({
+      where: { id: asset.id },
+      data: { status: 'READY', confirmedAt: new Date() },
+    });
+    return { mediaAssetId: asset.id, status: 'READY' };
+  }
+
+  async createDownloadUrl(userId: string, key: string) {
+    if (!key.startsWith('users/' + userId + '/') || key.includes('..') || key.includes('\\') || key.length > 512) {
+      throw new NotFoundException('Media object not found');
+    }
+    const asset = await this.database.mediaAsset.findFirst({
+      where: { ownerId: userId, storageKey: key, status: 'READY' },
+      select: { id: true },
+    });
+    if (!asset) throw new NotFoundException('Media object not found');
+    return {
+      downloadUrl: this.presign('GET', key),
+      expiresIn: URL_TTL_SECONDS,
+    };
+  }
+}

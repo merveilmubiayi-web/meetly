@@ -1,0 +1,43 @@
+import { BadRequestException, Body, Controller, Post, Req, UseGuards } from '@nestjs/common';
+import { AccessTokenGuard, AuthenticatedRequest } from '../auth/access-token.guard';
+import { MediaService } from './media.service';
+
+@Controller('media')
+@UseGuards(AccessTokenGuard)
+export class MediaController {
+  constructor(private readonly media: MediaService) {}
+
+  @Post('upload-url')
+  createUploadUrl(
+    @Req() req: AuthenticatedRequest,
+    @Body() body: { fileName: string; mimeType: string; sizeBytes: number },
+  ) {
+    if (!body || typeof body.fileName !== 'string' || typeof body.mimeType !== 'string' ||
+        typeof body.sizeBytes !== 'number') {
+      throw new BadRequestException('fileName, mimeType and sizeBytes are required');
+    }
+    return this.media.createUploadUrl(req.authUser!.userId, body);
+  }
+
+  @Post('confirm-upload')
+  confirmUpload(
+    @Req() req: AuthenticatedRequest,
+    @Body() body: { mediaAssetId: string },
+  ) {
+    if (!body || typeof body.mediaAssetId !== 'string' || !body.mediaAssetId.trim()) {
+      throw new BadRequestException('mediaAssetId is required');
+    }
+    return this.media.confirmUpload(req.authUser!.userId, body.mediaAssetId);
+  }
+
+  @Post('download-url')
+  createDownloadUrl(
+    @Req() req: AuthenticatedRequest,
+    @Body() body: { key: string },
+  ) {
+    if (!body || typeof body.key !== 'string') {
+      throw new BadRequestException('key is required');
+    }
+    return this.media.createDownloadUrl(req.authUser!.userId, body.key);
+  }
+}
