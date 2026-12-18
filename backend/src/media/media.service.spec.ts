@@ -112,6 +112,7 @@ describe('MediaService', () => {
   });
 
   it('fails closed when storage credentials are absent', async () => {
+    database.mediaAsset.findFirst.mockResolvedValue({ id: 'asset-123' });
     delete process.env.AWS_SECRET_ACCESS_KEY;
     await expect(service.createDownloadUrl('user-123', 'users/user-123/file.jpg'))
       .rejects.toThrow(InternalServerErrorException);
