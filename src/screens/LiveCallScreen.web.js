@@ -70,13 +70,28 @@ export default function LiveCallScreen({ navigation, route }) {
       }
     };
     if (autoJoin) start();
-    else setStatus('Appel en attente de réponse depuis un appareil mobile.');
+    else if (callSessionId) {
+      setStatus('Appel en attente de réponse…');
+      const channel = supabase
+        .channel(`call-session-web-${callSessionId}`)
+        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'call_sessions', filter: `id=eq.${callSessionId}` }, ({ new: next }) => {
+          if (next?.status === 'accepted') start();
+          if (next?.status === 'rejected' || next?.status === 'ended' || next?.status === 'missed') setStatus('Appel terminé.');
+        })
+        .subscribe();
+      return () => {
+        active = false;
+        supabase.removeChannel(channel);
+        room?.disconnect().catch(() => {});
+        roomRef.current = null;
+      };
+    } else setStatus('Appel en attente de réponse…');
     return () => {
       active = false;
       room?.disconnect().catch(() => {});
       roomRef.current = null;
     };
-  }, [autoJoin, mode, providedToken, roomName]);
+  }, [autoJoin, callSessionId, mode, providedToken, roomName]);
 
   const hangup = useCallback(async () => {
     const room = roomRef.current;
