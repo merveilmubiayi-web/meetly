@@ -197,7 +197,7 @@ export default function LiveCallScreen({ navigation, route }) {
       localizedAlert('Appel indisponible', 'La connexion a echoue. Vous pouvez reessayer.');
       setCallStatus(CALL_STATUS.RINGING);
     } finally { setConnecting(false); }
-  }, [closeCallSession, connecting, conversationId, isCameraEnabled, isLiveStream, localizedAlert, mode, providedToken, roomName, updateCallSession]);
+  }, [autoJoin, closeCallSession, connecting, conversationId, isCameraEnabled, isLiveStream, localizedAlert, mode, providedToken, roomName, updateCallSession]);
 
   const handleHangup = useCallback(async (goBack = true) => {
     if (callTimerRef.current) clearInterval(callTimerRef.current);
