@@ -65,6 +65,12 @@ export default function LiveCallScreen({ navigation, route }) {
         refreshTracks();
         setStatus('En communication');
       } catch (e) {
+        if (callSessionId) {
+          await supabase.from('call_sessions')
+            .update({ status: 'ended', ended_at: new Date().toISOString() })
+            .eq('id', callSessionId)
+            .in('status', ['ringing', 'accepted', 'connected']);
+        }
         if (active) { setError(e?.message || 'Impossible de rejoindre l’appel.'); setStatus('Échec de connexion'); }
       }
     };
