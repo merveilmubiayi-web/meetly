@@ -9,7 +9,7 @@ import SkeletonLoader from '../components/SkeletonLoader';
 import { getAvatarUri, getCoverColor } from '../constants/assets';
 import { useThemeStyles } from '../constants/themeStyles';
 import { supabase } from '../lib/supabase';
-import { appCache, CACHE_KEYS, CACHE_TTL } from '../utils/cache';
+import { appCache, CACHE_KEYS } from '../utils/cache';
 import { uploadPrivateMedia, getPrivateMediaDownloadUrl } from '../services/privateMedia';
 import { uniqueChannelName } from '../utils/realtime';
 import {
