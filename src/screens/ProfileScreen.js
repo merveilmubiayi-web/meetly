@@ -10,7 +10,7 @@ import { getAvatarUri, getCoverColor } from '../constants/assets';
 import { useThemeStyles } from '../constants/themeStyles';
 import { supabase } from '../lib/supabase';
 import { appCache, CACHE_KEYS, CACHE_TTL } from '../utils/cache';
-import { uploadToCloudinary } from '../utils/cloudinaryUpload';
+import { uploadPrivateMedia, getPrivateMediaDownloadUrl } from '../services/privateMedia';
 import { uniqueChannelName } from '../utils/realtime';
 import {
   BackIcon,
@@ -280,13 +280,18 @@ export default function ProfileScreen() {
     setUploading(true);
     try {
       const fileName = `${field === 'coverUrl' ? 'cover' : 'avatar'}_${sessionUser.id}_${Date.now()}.jpg`;
-      const secureUrl = await uploadToCloudinary(localUri, { resourceType: 'image', fileName });
+      const uploadedMedia = await uploadPrivateMedia(localUri, {
+        fileName,
+        mimeType: 'image/jpeg',
+      });
+      // Persist the stable asset reference separately from its expiring read URL.
+      const secureUrl = await getPrivateMediaDownloadUrl(uploadedMedia.key);
       if (!/^https:\/\//i.test(secureUrl || '')) {
         throw new Error('Le service de stockage n’a pas retourné une adresse HTTPS valide.');
       }
       const updateData = field === 'coverUrl'
-        ? { cover_url: secureUrl }
-        : { avatar_url: secureUrl };
+        ? { cover_url: secureUrl, cover_media_asset_id: uploadedMedia.mediaAssetId }
+        : { avatar_url: secureUrl, avatar_media_asset_id: uploadedMedia.mediaAssetId };
       const { data: updatedProfileRow, error } = await supabase
         .from('profiles')
         .update(updateData)
