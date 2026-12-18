@@ -281,23 +281,26 @@ export default function ProfileScreen() {
     try {
       const fileName = `${field === 'coverUrl' ? 'cover' : 'avatar'}_${sessionUser.id}_${Date.now()}.jpg`;
       const secureUrl = await uploadToCloudinary(localUri, { resourceType: 'image', fileName });
-      if (!secureUrl) throw new Error('Cloudinary : URL manquante.');
-      const updateData = {};
-      if (field === 'coverUrl') {
-        updateData.cover_url = secureUrl;
-      } else {
-        updateData.avatar_url = secureUrl;
-        await supabase.auth.updateUser({ data: { avatar_url: secureUrl } });
+      if (!/^https:\/\//i.test(secureUrl || '')) {
+        throw new Error('Le service de stockage n’a pas retourné une adresse HTTPS valide.');
       }
+      const updateData = field === 'coverUrl'
+        ? { cover_url: secureUrl }
+        : { avatar_url: secureUrl };
       const { error } = await supabase
         .from('profiles')
-        .upsert({ id: sessionUser.id, ...updateData }, { onConflict: 'id' });
+        .update(updateData)
+        .eq('id', sessionUser.id);
       if (error) throw error;
-      const { data: refreshedProfile } = await supabase
+
+      // Keep the local profile and shared cache in sync only after the database confirms the change.
+      appCache.invalidate(CACHE_KEYS.profile(sessionUser.id));
+      const { data: refreshedProfile, error: refreshError } = await supabase
         .from('profiles')
         .select('*')
         .eq('id', sessionUser.id)
         .maybeSingle();
+      if (refreshError) throw refreshError;
       const nextProfile = refreshedProfile || { ...userData, ...updateData };
       setUserData({
         ...nextProfile,
@@ -306,6 +309,10 @@ export default function ProfileScreen() {
         photoURL: nextProfile.avatar_url,
         coverUrl: nextProfile.cover_url,
       });
+      if (field !== 'coverUrl') {
+        const { error: metadataError } = await supabase.auth.updateUser({ data: { avatar_url: secureUrl } });
+        if (metadataError) console.warn('Avatar saved in profile, but auth metadata could not be refreshed:', metadataError.message);
+      }
       localizedAlert(
         'Succès',
         field === 'coverUrl' ? 'Couverture mise à jour !' : 'Photo de profil mise à jour !'
