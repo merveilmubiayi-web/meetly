@@ -9,6 +9,7 @@ import { getAvatarUri } from '../constants/assets';
 import { supabase } from '../lib/supabase';
 import { useSafeBottomPadding } from '../utils/safeAreaHelpers';
 import { BackIcon } from '../components/icons';
+import { uniqueChannelName } from '../utils/realtime';
 
 const PAGE_SIZE = 20;
 
@@ -129,7 +130,7 @@ export default function FriendsScreen({ navigation }) {
       };
 
       channel = supabase
-        .channel(`friends-graph-${uid}`)
+        .channel(uniqueChannelName(`friends-graph-${uid}`))
         .on('postgres_changes', { event: '*', schema: 'public', table: 'follows', filter: `following_id=eq.${uid}` }, refresh)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'follows', filter: `follower_id=eq.${uid}` }, refresh)
         .subscribe();
