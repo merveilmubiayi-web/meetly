@@ -11,8 +11,8 @@ import { requestLiveKitToken } from '../config/api';
 import { livekitConfig } from '../config/livekit';
 import { supabase } from '../lib/supabase';
 import { usePresence } from '../utils/presenceManager';
+const { CALL_MAX_AGE_MS } = require('../utils/callLifecycle');
 
-const CALL_MAX_AGE_MS = 45000;
 const CALL_STATUS = { IDLE: 'idle', RINGING: 'ringing', CONNECTING: 'connecting', CONNECTED: 'connected', ENDED: 'ended' };
 const formatTimer = (seconds) => `${Math.floor(seconds / 60) < 10 ? '0' : ''}${Math.floor(seconds / 60)}:${seconds % 60 < 10 ? '0' : ''}${seconds % 60}`;
 
