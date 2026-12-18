@@ -70,7 +70,19 @@ export default function StoryViewer({ navigation, route }) {
         if (profilesError) throw profilesError;
         if (!active) return;
         setCurrentUser(userData.user || null);
-        const profileById = new Map((profiles || []).map((profile) => [profile.id, profile]));
+        const resolvedProfiles = await Promise.all((profiles || []).map(async (profile) => {
+          let avatarUrl = profile.avatar_url;
+          if (typeof avatarUrl === 'string' && avatarUrl.startsWith('tigris://')) {
+            try {
+              avatarUrl = await getPrivateMediaDownloadUrl(avatarUrl.slice('tigris://'.length));
+            } catch (error) {
+              console.warn('Story author avatar is not authorized for this viewer yet:', error?.message || error);
+              avatarUrl = null;
+            }
+          }
+          return [profile.id, { ...profile, avatar_url: avatarUrl }];
+        }));
+        const profileById = new Map(resolvedProfiles);
         const list = await Promise.all(rows.map(async (item) => {
           const profile = profileById.get(item.author_id);
           let mediaUrl = item.media_url;
