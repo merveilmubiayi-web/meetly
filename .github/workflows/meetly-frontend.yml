@@ -65,6 +65,9 @@ jobs:
       - name: Install exact locked dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
 
+      - name: Run call lifecycle functional tests
+        run: npm run test:functional
+
       - name: Validate Expo configuration
         run: npx expo config --type public
 
