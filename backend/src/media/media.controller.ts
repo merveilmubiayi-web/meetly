@@ -10,7 +10,7 @@ export class MediaController {
   @Post('upload-url')
   createUploadUrl(
     @Req() req: AuthenticatedRequest,
-    @Body() body: { fileName?: string; mimeType?: string; sizeBytes?: number },
+    @Body() body: { fileName: string; mimeType: string; sizeBytes: number },
   ) {
     if (!body || typeof body.fileName !== 'string' || typeof body.mimeType !== 'string' ||
         typeof body.sizeBytes !== 'number') {
@@ -22,7 +22,7 @@ export class MediaController {
   @Post('download-url')
   createDownloadUrl(
     @Req() req: AuthenticatedRequest,
-    @Body() body: { key?: string },
+    @Body() body: { key: string },
   ) {
     if (!body || typeof body.key !== 'string') {
       throw new BadRequestException('key is required');
