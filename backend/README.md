@@ -24,7 +24,7 @@ Authenticated session management is also available through `GET /api/v1/auth/ses
 
 ## Neon and Prisma migrations
 
-Prisma is the sole schema and migration authority. The checked-in schema and eight ordered migrations describe the existing identity, profile, social, feed, stories, messaging, calls and LiveKit webhook tables.
+Prisma is the sole schema and migration authority. The checked-in schema and ordered migrations describe identity, profile, social, feed, stories, messaging, calls, LiveKit webhook events and private media metadata.
 
 - `DATABASE_URL`: pooled Neon connection used by the running API.
 - `DATABASE_URL_UNPOOLED`: direct Neon connection used by Prisma migration tooling.
@@ -38,8 +38,8 @@ No production migration or database cutover is performed by this repository chan
 
 - Upstash Redis: implemented through `REDIS_URL` (TLS `rediss://` in production).
 - LiveKit Cloud: token issuance and signed webhook handling implemented; real credentials and device-to-device tests are still required.
-- Cloudflare R2: target for private images and attachments; upload integration remains pending.
-- Cloudflare Stream: target for video ingest/playback; integration remains pending.
+- Tigris private object storage: signed direct uploads, persisted pending media assets, server-side HEAD verification of actual size and MIME type, and owner-scoped download URLs are implemented. Clients must call `POST /api/v1/media/upload-url`, upload with the returned method/headers, then call `POST /api/v1/media/confirm-upload` with `mediaAssetId`. Only verified `READY` assets can receive download URLs.
+- Cloudflare Stream: target for large-scale video ingest/playback; integration remains pending.
 - Expo Push Notifications: server-side delivery integration remains pending.
 - Google OAuth: server-side flow remains pending.
 - Supabase environment values are legacy compatibility placeholders only; do not use them for new features.
@@ -62,7 +62,7 @@ npm test -- --runInBand
 ## Security
 
 - Keep CORS origins explicit; do not use wildcard origins with credentials.
-- Keep private media in private buckets and issue short-lived signed URLs. Tigris configuration uses `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3=https://t3.storage.dev`, `AWS_REGION=auto` and `AWS_S3_BUCKET=meetly-media`. Never put these credentials in the mobile app. The client must upload the file directly to the returned `uploadUrl` using the returned method and headers, then retain the returned `key`; request a fresh download URL when it needs to display the file. Signed URLs expire after five minutes.
+- Keep private media in private buckets and issue short-lived signed URLs. Tigris configuration uses `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3=https://t3.storage.dev`, `AWS_REGION=auto` and `AWS_S3_BUCKET=meetly-media`. Never put these credentials in the mobile app. The client must upload directly to the returned `uploadUrl` using the returned method and headers, then call `POST /api/v1/media/confirm-upload` with `mediaAssetId`. The backend verifies the stored object's real size and MIME type before setting its status to `READY`. Request a fresh owner-scoped download URL when needed. Signed URLs expire after five minutes.
 - PostgreSQL remains authoritative; Redis is a cache/rate-limit accelerator, not durable message/session storage.
 - Verify provider webhooks and make processing idempotent.
 - Test authorization with separate accounts before any production rollout.
