@@ -85,8 +85,13 @@ export class AuthService {
         'Legacy identity provider is temporarily unavailable',
       );
     }
-    if (!response.ok) {
+    if (response.status === 401 || response.status === 403) {
       throw new UnauthorizedException('Supabase session is invalid or expired');
+    }
+    if (!response.ok) {
+      throw new ServiceUnavailableException(
+        'Legacy identity provider could not verify the session',
+      );
     }
 
     let identity: {
