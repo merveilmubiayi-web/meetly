@@ -7,6 +7,7 @@ import { getAvatarUri } from '../constants/assets';
 import { useI18n } from '../i18n/I18nContext';
 import { useI18nAlert } from '../i18n/useI18nAlert';
 import { supabase } from '../lib/supabase';
+import { resolveMediaReference } from '../services/privateMedia';
 import { uniqueChannelName } from '../utils/realtime';
 
 const PAGE_SIZE = 40;
@@ -85,10 +86,14 @@ export default function GroupChatScreen({ navigation, route }) {
   const loadMembers = useCallback(async () => {
     const { data, error } = await supabase.rpc('get_group_members', { p_conversation_id: conversationId });
     if (error || !data) return;
+    const resolvedMembers = await Promise.all(data.map(async (member) => ({
+      ...member,
+      avatar_url: await resolveMediaReference(member.avatar_url || null).catch(() => null),
+    })));
     const map = {};
-    data.forEach((member) => { map[member.user_id] = member; });
+    resolvedMembers.forEach((member) => { map[member.user_id] = member; });
     setMembers(map);
-    setMemberCount(data.length);
+    setMemberCount(resolvedMembers.length);
   }, [conversationId]);
 
   const loadMessages = useCallback(async () => {
@@ -133,16 +138,9 @@ export default function GroupChatScreen({ navigation, route }) {
         .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `conversation_id=eq.${conversationId}` }, (payload) => {
           const incoming = payload.new;
           if (!incoming || incoming.deleted_at) return;
-          const row = {
-            id: incoming.id,
-            sender_id: incoming.sender_id,
-            body: incoming.body,
-            media_type: incoming.media_type,
-            media_url: incoming.media_url,
-            created_at: incoming.created_at,
-          };
-          setMessages((prev) => (prev.some((m) => m.id === row.id) ? prev : [row, ...prev]));
-          if (incoming.sender_id !== uid) markRead();
+          loadMessages().then(() => {
+            if (incoming.sender_id !== uid) markRead();
+          });
         })
         .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages', filter: `conversation_id=eq.${conversationId}` }, (payload) => {
           const updated = payload.new;
