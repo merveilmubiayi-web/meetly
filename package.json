@@ -47,7 +47,8 @@
     "react-native-web": "^0.21.2",
     "react-native-worklets": "0.10.1",
     "@livekit/react-native-expo-plugin": "1.0.3",
-    "@config-plugins/react-native-webrtc": "^15.0.2"
+    "@config-plugins/react-native-webrtc": "^15.0.2",
+    "socket.io-client": "^4.8.1"
   },
   "devDependencies": {
     "@types/react": "~19.2.4",
