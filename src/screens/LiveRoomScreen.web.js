@@ -6,7 +6,7 @@ import { supabase } from '../lib/supabase';
 
 export default function LiveRoomScreen({ navigation, route }) {
   const { room, isHost = false, callSessionId = null } = route?.params || {};
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(room));
   const [error, setError] = useState('La diffusion audio/vidéo en direct nécessite l’application mobile Meetly.');
   useEffect(() => {
     let active = true;
@@ -15,7 +15,6 @@ export default function LiveRoomScreen({ navigation, route }) {
     }).catch((e) => {
       if (active) setError(e?.message || 'Live indisponible.');
     }).finally(() => { if (active) setLoading(false); });
-    else setLoading(false);
     return () => { active = false; };
   }, [room]);
   const leave = async () => {
