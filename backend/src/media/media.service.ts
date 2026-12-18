@@ -11,6 +11,7 @@ const ALLOWED_TYPES: Record<string, string> = {
   'image/gif': 'gif',
   'video/mp4': 'mp4',
   'video/webm': 'webm',
+  'audio/mp4': 'm4a',
   'application/pdf': 'pdf',
 };
 
