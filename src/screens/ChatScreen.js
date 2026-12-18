@@ -221,13 +221,23 @@ export default function ChatScreen({ navigation, route }) {
       const lastIncoming = [...serverMessages].reverse().find((m) => m.senderId !== currentUser?.id);
       if (currentUser?.id && lastIncoming && lastIncoming.id !== lastMarkedReadRef.current) {
         lastMarkedReadRef.current = lastIncoming.id;
-        Promise.all([
-          supabase.from('message_receipts').upsert({ message_id: lastIncoming.id, user_id: currentUser.id, read_at: new Date().toISOString() }),
-          supabase.rpc('mark_conversation_read', { p_conversation_id: chatId }),
-        ]).then(([receiptResult, readResult]) => {
-          if (receiptResult.error) console.warn('Read receipt failed:', receiptResult.error.message);
-          if (readResult.error) console.warn('Conversation read marker failed:', readResult.error.message);
-        });
+        const readAt = new Date().toISOString();
+        const receiptPromise = supabase.from('message_receipts')
+          .insert({ message_id: lastIncoming.id, user_id: currentUser.id, read_at: readAt })
+          .then(async ({ error }) => {
+            if (error?.code === '23505') {
+              const { error: updateError } = await supabase.from('message_receipts')
+                .update({ read_at: readAt })
+                .eq('message_id', lastIncoming.id)
+                .eq('user_id', currentUser.id);
+              if (updateError) console.warn('Read receipt refresh failed:', updateError.message);
+            } else if (error) {
+              console.warn('Read receipt failed:', error.message);
+            }
+          });
+        const conversationReadPromise = supabase.rpc('mark_conversation_read', { p_conversation_id: chatId })
+          .then(({ error }) => { if (error) console.warn('Conversation read marker failed:', error.message); });
+        Promise.all([receiptPromise, conversationReadPromise]);
       }
 
       setTimeout(() => {
