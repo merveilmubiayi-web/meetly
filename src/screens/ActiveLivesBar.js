@@ -4,6 +4,7 @@ import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from "../c
 import { useI18n } from '../i18n/I18nContext';
 import { supabase } from '../lib/supabase';
 import { getAvatarUri } from '../constants/assets';
+import { resolveMediaReference } from '../services/privateMedia';
 import { debounce } from '../utils/debounce';
 import { uniqueChannelName } from '../utils/realtime';
 
@@ -34,13 +35,14 @@ export default function ActiveLivesBar({ navigation }) {
       const profileMap = Object.fromEntries((profiles || []).map((p) => [p.id, p]));
 
       if (!active) return;
-      setLives(sessions.map((s) => ({
+      const resolvedLives = await Promise.all(sessions.map(async (s) => ({
         id: s.id,
         room: s.room_name,
         authorId: s.initiated_by,
         authorName: profileMap[s.initiated_by]?.name || profileMap[s.initiated_by]?.username || 'Utilisateur',
-        authorAvatar: profileMap[s.initiated_by]?.avatar_url,
+        authorAvatar: await resolveMediaReference(profileMap[s.initiated_by]?.avatar_url || null).catch(() => null),
       })));
+      setLives(resolvedLives);
     };
     load();
 
