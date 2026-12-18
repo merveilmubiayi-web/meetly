@@ -25,7 +25,6 @@ export default function RecentAccountsScreen({ navigation }) {
 
   useEffect(() => {
     const unsubscribe = navigation.addListener('focus', loadAccounts);
-    loadAccounts();
     return unsubscribe;
   }, [loadAccounts, navigation]);
 

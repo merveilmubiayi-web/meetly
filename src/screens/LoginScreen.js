@@ -25,13 +25,12 @@ export default function LoginScreen({ navigation }) {
 
   // Compte à rebours en direct
   useEffect(() => {
-    if (!lockUntil) { setSecondsLeft(0); return undefined; }
+    if (!lockUntil) return undefined;
     const tick = () => {
       const left = Math.max(0, Math.ceil((lockUntil - Date.now()) / 1000));
       setSecondsLeft(left);
       if (left === 0) { setLockUntil(null); setErrorText(''); }
     };
-    tick();
     const id = setInterval(tick, 1000);
     return () => clearInterval(id);
   }, [lockUntil]);
@@ -49,11 +48,6 @@ export default function LoginScreen({ navigation }) {
     if (!normalized.includes('@')) return;
     applyLock(await checkLoginLock(normalized));
   };
-
-  useEffect(() => {
-    const routeEmail = navigation?.getState?.()?.routes?.find((route) => route.name === 'LoginScreen')?.params?.email;
-    if (routeEmail) setEmail(routeEmail);
-  }, [navigation]);
 
   const handleGoogleLogin = async ({ testMode = false } = {}) => {
     setLoading(true);

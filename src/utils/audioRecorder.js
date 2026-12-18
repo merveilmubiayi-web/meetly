@@ -1,6 +1,5 @@
 import { Platform } from 'react-native';
-import { AudioModule } from 'expo-audio';
-import { requestRecordingPermissionsAsync, setAudioModeAsync, RecordingPresets } from 'expo-audio';
+import { AudioRecorder, requestRecordingPermissionsAsync, setAudioModeAsync, RecordingPresets } from 'expo-audio';
 
 class UniversalAudioRecorder {
   constructor() {
@@ -49,7 +48,7 @@ class UniversalAudioRecorder {
       interruptionMode: 'doNotMix',
     });
 
-    const recording = new AudioModule.AudioRecorder(RecordingPresets.HIGH_QUALITY);
+    const recording = new AudioRecorder(RecordingPresets.HIGH_QUALITY);
     try {
       await recording.prepareToRecordAsync();
       recording.record();

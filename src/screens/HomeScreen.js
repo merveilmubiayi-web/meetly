@@ -1,5 +1,4 @@
-import AudioModule from 'expo-audio/build/AudioModule';
-import { requestRecordingPermissionsAsync, setAudioModeAsync, RecordingPresets } from 'expo-audio';
+import { AudioRecorder, createAudioPlayer, requestRecordingPermissionsAsync, setAudioModeAsync, RecordingPresets } from 'expo-audio';
 import * as Clipboard from 'expo-clipboard';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -150,7 +149,7 @@ export default function HomeScreen({ navigation, route }) {
       }
       if (audioSound) {
         try {
-          audioSound.remove();
+          audioSound.release();
         } catch {}
       }
     };
@@ -311,7 +310,7 @@ export default function HomeScreen({ navigation, route }) {
         interruptionMode: 'doNotMix',
       });
 
-      const recordingInstance = new AudioModule.AudioRecorder(RecordingPresets.HIGH_QUALITY);
+      const recordingInstance = new AudioRecorder(RecordingPresets.HIGH_QUALITY);
       await recordingInstance.prepareToRecordAsync();
       recordingInstance.record();
       setModalRecording(recordingInstance);
@@ -366,7 +365,7 @@ export default function HomeScreen({ navigation, route }) {
 
     try {
       await stopAudioPlayback();
-      const player = new AudioModule.AudioPlayer({ uri: comment.mediaUrl }, 500, false, 0);
+      const player = createAudioPlayer(comment.mediaUrl, { updateInterval: 500 });
       audioSubscriptionRef.current = player.addListener('playbackStatusUpdate', (status) => {
         if (status.didJustFinish) {
           stopAudioPlayback();
@@ -997,3 +996,846 @@ export default function HomeScreen({ navigation, route }) {
               </View>
             }
           />
+
+          {/* Commentaire modal half screen */}
+          <Modal visible={commentModalVisible} transparent animationType="slide">
+            <View style={styles.commentModalOverlay}>
+              <TouchableOpacity style={styles.commentModalBackdrop} activeOpacity={1} onPress={closeCommentsModal} />
+              <KeyboardAvoidingView
+                behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+                style={styles.commentModalSheet} 
+              >
+                <View style={styles.commentModalHandle} />
+                <View style={styles.commentModalHeader}>
+                  <Text style={styles.commentModalTitle}>Commentaires</Text>
+                  <TouchableOpacity onPress={closeCommentsModal} style={styles.commentModalCloseButton}>
+                    <Text style={styles.commentModalClose}>✕</Text>
+                  </TouchableOpacity>
+                </View>
+                {activePost ? (
+                  <Text style={styles.commentModalSubtitle}>Publication de {activePost.authorName || 'Anonyme'}</Text>
+                ) : null}
+                {modalComments.length === 0 ? (
+                  <View style={styles.commentEmpty}>
+                    <Text style={styles.commentEmptyText}>Aucun commentaire pour l’instant.</Text>
+                  </View>
+                ) : (
+                  <FlatList
+                    data={modalComments}
+                    keyExtractor={(item) => item.id}
+                    renderItem={({ item }) => (
+                      <View style={[styles.commentModalItem, item.replyToId && styles.commentReplyItem]}>
+                          <Text translate={false} style={styles.commentModalAuthor}>{item.authorName || 'Anonyme'}</Text>
+                        {item.mediaType === 'audio' ? (
+                          <TouchableOpacity onPress={() => togglePlayComment(item)}>
+                            <Text style={styles.commentModalText}>{playingCommentId === item.id ? '⏸️ Pause note vocale' : '🔊 Écouter note vocale'}</Text>
+                          </TouchableOpacity>
+                        ) : (
+                          <Text translate={false} style={styles.commentModalText}>{item.text}</Text>
+                        )}
+                        <TouchableOpacity
+                          style={styles.replyCommentButton}
+                          onPress={() => setReplyingTo({ commentId: item.id, authorName: item.authorName || 'utilisateur' })}
+                        >
+                          <Text style={styles.replyCommentText}>Répondre</Text>
+                        </TouchableOpacity>
+                      </View>
+                    )}
+                    showsVerticalScrollIndicator={false}
+                    contentContainerStyle={styles.commentModalList}
+                  />
+                )}
+                {replyingTo ? (
+                  <View style={styles.replyingBanner}>
+                    <Text style={styles.replyingBannerText}>Réponse à @{replyingTo.authorName}</Text>
+                    <TouchableOpacity onPress={() => setReplyingTo(null)}>
+                      <Text style={styles.replyingBannerClose}>✕</Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : null}
+                <View style={styles.commentModalInputRow}>
+                  <TouchableOpacity
+                    style={[styles.voiceButton, modalRecording ? styles.voiceButtonRecording : null]}
+                    onPress={async () => {
+                      if (modalRecording) {
+                        await stopRecordingComment();
+                      } else {
+                        await startRecordingComment();
+                      }
+                    }}
+                  >
+                    <Text style={styles.voiceButtonText}>{modalRecording ? '⏹️' : '🎙️'}</Text>
+                  </TouchableOpacity>
+                  <TextInput
+                    style={styles.commentModalInput} 
+                    placeholder="Écrire un commentaire..."
+                    placeholderTextColor="#8a8a9a"
+                    value={modalCommentInput}
+                    onChangeText={setModalCommentInput}
+                  />
+                  <TouchableOpacity
+                    style={styles.commentButton}
+                    onPress={() => handleAddComment(activePost?.id, modalCommentInput)}
+                    disabled={modalAudioUploading}
+                  >
+                    <Text style={styles.commentButtonText}>{modalAudioUploading ? 'Envoi...' : 'Envoyer'}</Text>
+                  </TouchableOpacity>
+                </View>
+                {modalRecording ? (
+                  <Text style={styles.commentModalStatus}>Enregistrement : {Math.floor(modalRecordingDuration / 1000)}s</Text>
+                ) : null}
+              </KeyboardAvoidingView>
+            </View>
+          </Modal>
+
+          {/* Boutons d'options d'ajouts */}
+          <Animated.View style={[styles.createMenuContainer, { transform: [{ translateY: createMenuTranslate }] }]}> 
+            {showCreateMenu && (
+              <View style={styles.createMenuInner}>
+                <TouchableOpacity style={styles.createOption} onPress={() => navigation.navigate('StudioPostScreen', { type: 'image' })}>
+                  <Text style={styles.createEmoji}>🖼️</Text>
+                  <Text style={styles.createLabel}>Image</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.createOption} onPress={() => navigation.navigate('StudioPostScreen', { type: 'video' })}>
+                  <Text style={styles.createEmoji}>🎥</Text>
+                  <Text style={styles.createLabel}>Vidéo</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.createOption} onPress={() => navigation.navigate('StudioPostScreen', { type: 'text' })}>
+                  <Text style={styles.createEmoji}>✍️</Text>
+                  <Text style={styles.createLabel}>Texte</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.createOption} onPress={() => startLive()}>
+                  <Text style={styles.createEmoji}>🔴</Text>
+                  <Text style={styles.createLabel}>Live</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </Animated.View>
+
+        </>
+      )}
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#0a0a0c',
+  },
+  appHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 10,
+    backgroundColor: '#0a0a0c',
+    borderBottomWidth: 1,
+    borderColor: 'rgba(255,255,255,0.05)',
+  },
+  skeletonHeader: {
+    width: '70%',
+    height: 16,
+    borderRadius: 10,
+    marginBottom: 16,
+    backgroundColor: '#141418',
+  },
+  skeletonStoriesRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    width: '100%',
+    marginBottom: 18,
+    paddingHorizontal: 16,
+  },
+  skeletonStory: {
+    width: 72,
+    height: 92,
+    borderRadius: 18,
+    backgroundColor: '#141418',
+  },
+  skeletonLine: {
+    width: '90%',
+    height: 14,
+    borderRadius: 10,
+    marginBottom: 20,
+    alignSelf: 'center',
+    backgroundColor: '#141418',
+  },
+  skeletonPost: {
+    width: '90%',
+    height: 180,
+    borderRadius: 22,
+    marginBottom: 16,
+    alignSelf: 'center',
+    backgroundColor: '#141418',
+  },
+  headerMenuButton: {
+    padding: 4,
+  },
+  menuIcon: {
+    fontSize: 22,
+    color: '#fff',
+  },
+  logoText: {
+    fontSize: 24,
+    fontWeight: '900',
+    color: '#fff',
+    letterSpacing: 1.5,
+  },
+  profileHeaderButton: {
+    padding: 2,
+  },
+  headerProfileAvatar: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1,
+    borderColor: '#a613c4',
+  },
+  centerLoading: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  storiesContainer: {
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.05)',
+    marginBottom: 8,
+  },
+  storyCard: {
+    alignItems: 'center',
+    marginRight: 16,
+  },
+  storyImageContainer: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    borderWidth: 2,
+    borderColor: '#a613c4',
+    padding: 2,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  storyAvatar: {
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    backgroundColor: '#141418',
+  },
+  storyUsername: {
+    color: '#8a8a9a',
+    fontSize: 11,
+    marginTop: 6,
+    maxWidth: 68,
+    textAlign: 'center',
+  },
+  postContainer: {
+    backgroundColor: '#141418',
+    marginBottom: 10,
+    borderRadius: 16,
+    marginHorizontal: 12,
+    paddingVertical: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.03)',
+  },
+  postHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    marginBottom: 12,
+  },
+  postAvatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#0a0a0c',
+  },
+  postHeaderInfo: {
+    flex: 1,
+    marginLeft: 12,
+  },
+  postAuthorName: {
+    color: '#f0f0f2',
+    fontWeight: '700',
+    fontSize: 14,
+  },
+  postTime: {
+    color: '#6a6a7a',
+    fontSize: 11,
+    marginTop: 2,
+  },
+  moreButton: {
+    padding: 4,
+  },
+  moreButtonText: {
+    color: '#6a6a7a',
+    fontSize: 14,
+  },
+  postCaption: {
+    color: '#f0f0f2',
+    fontSize: 14,
+    lineHeight: 20,
+    paddingHorizontal: 14,
+    marginBottom: 12,
+  },
+  postMedia: {
+    width: '100%',
+    height: 300,
+    backgroundColor: '#0a0a0c',
+    marginBottom: 12,
+  },
+  videoPreview: {
+    width: '100%',
+    height: 300,
+    marginBottom: 12,
+    justifyContent: 'center',
+    backgroundColor: '#141418',
+  },
+  videoPreviewMedia: {
+    width: '100%',
+    height: '100%',
+  },
+  videoGestureHint: {
+    position: 'absolute',
+    left: 12,
+    bottom: 14,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 4,
+    backgroundColor: 'rgba(0, 0, 0, 0.62)',
+  },
+  videoGestureHintText: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  postActions: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingTop: 4,
+  },
+  leftActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  actionButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginRight: 20,
+  },
+  saveActionButton: {
+    width: 50,
+    height: 44,
+  },
+  actionText: {
+    color: '#8a8a9a',
+    fontSize: 13,
+    fontWeight: '600',
+    marginLeft: 6,
+  },
+  commentsSection: {
+    paddingHorizontal: 14,
+    marginTop: 8,
+  },
+  commentText: {
+    color: '#c6c6ce',
+    fontSize: 12,
+    marginBottom: 4,
+  },
+  commentAuthor: {
+    color: '#fff',
+    fontWeight: '700',
+  },
+  commentInputRow: {
+    flexDirection: 'row',
+    paddingHorizontal: 14,
+    marginTop: 10,
+    gap: 8,
+  },
+  commentInput: {
+    flex: 1,
+    backgroundColor: '#0a0a0c',
+    borderRadius: 10,
+    color: '#fff',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  commentButton: {
+    backgroundColor: '#a613c4',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    justifyContent: 'center',
+  },
+  commentButtonText: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  feedList: {
+    flex: 1,
+  },
+  scrollListPadding: {
+    paddingBottom: 90,
+  },
+  drawerOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 999,
+    flexDirection: 'row',
+  },
+  drawerBackdrop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+  },
+  drawerPanel: {
+    width: 300,
+    height: '100%',
+    backgroundColor: '#0a0a0c',
+  },
+  bottomTabBar: {
+    flexDirection: 'row',
+    backgroundColor: 'rgba(10, 10, 12, 0.85)',
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    borderTopWidth: 1, 
+    borderColor: 'rgba(255, 255, 255, 0.1)',
+    paddingBottom: 25, 
+    paddingTop: 14,
+    justifyContent: 'space-around',
+    alignItems: 'center',
+    boxShadow: '0px -4px 8px rgba(0, 0, 0, 0.2)',
+    elevation: 10,
+  },
+  tabItem: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 60,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: 'transparent'
+  },
+  tabIcon: {
+    fontSize: 24,
+    color: 'rgba(255, 255, 255, 0.5)',
+  },
+  tabIconActive: {
+    fontSize: 24,
+    color: '#ffffff',
+  },
+  tabLabel: {
+    color: 'rgba(255, 255, 255, 0.6)',
+    fontSize: 10,
+    marginTop: 2,
+    fontWeight: '500',
+  },
+  tabItemPlus: {
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  plusCircle: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#a613c4',
+    justifyContent: 'center',
+    alignItems: 'center',
+    boxShadow: '0px 4px 6px rgba(166, 19, 196, 0.3)',
+    elevation: 5,
+  },
+  plusIconText: {
+    color: '#fff',
+    fontSize: 28,
+    fontWeight: '600',
+    marginTop: -2,
+  },
+  createMenuContainer: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 80,
+    alignItems: 'center',
+    pointerEvents: 'box-none',
+    zIndex: 100,
+  },
+  createMenuInner: {
+    backgroundColor: 'rgba(20, 20, 24, 0.95)',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+    flexDirection: 'row',
+    gap: 18,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
+  },
+  createOption: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 68,
+  },
+  createEmoji: {
+    fontSize: 22,
+  },
+  createLabel: {
+    fontSize: 11,
+    color: '#fff',
+    marginTop: 6,
+  },
+  commentModalOverlay: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(0,0,0,0.4)',
+  },
+  commentModalBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  commentModalSheet: {
+    backgroundColor: '#141418',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingTop: 10,
+    maxHeight: '62%',
+    minHeight: '52%',
+  },
+  commentModalHandle: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#6a6a7a',
+    alignSelf: 'center',
+    marginBottom: 10,
+  },
+  commentModalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    marginBottom: 8,
+  },
+  commentModalTitle: {
+    color: '#fff',
+    fontWeight: '700',
+    fontSize: 16,
+  },
+  commentModalCloseButton: {
+    padding: 8,
+  },
+  commentModalClose: {
+    color: '#fff',
+    fontSize: 18,
+  },
+  commentModalSubtitle: {
+    color: '#8a8a9a',
+    fontSize: 12,
+    paddingHorizontal: 16,
+    marginBottom: 10,
+  },
+  commentModalList: {
+    paddingHorizontal: 0,
+    paddingBottom: 10,
+  },
+  commentModalItem: {
+    borderBottomWidth: 1,
+    borderColor: 'rgba(255,255,255,0.07)',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  commentReplyItem: {
+    marginLeft: 20,
+    borderLeftWidth: 2,
+    borderLeftColor: '#a613c4',
+  },
+  replyCommentButton: {
+    alignSelf: 'flex-start',
+    marginTop: 7,
+  },
+  replyCommentText: {
+    color: '#c56be0',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  replyingBanner: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginHorizontal: 16,
+    marginBottom: 8,
+    padding: 8,
+    borderRadius: 8,
+    backgroundColor: '#20202a',
+  },
+  replyingBannerText: {
+    color: '#c56be0',
+    fontSize: 12,
+  },
+  replyingBannerClose: {
+    color: '#fff',
+  },
+  commentModalAuthor: {
+    color: '#fff',
+    fontWeight: '700',
+    marginBottom: 4,
+    fontSize: 13,
+  },
+  commentModalText: {
+    color: '#c6c6ce',
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  commentEmpty: {
+    paddingHorizontal: 16,
+    paddingVertical: 24,
+    alignItems: 'center',
+  },
+  commentEmptyText: {
+    color: '#8a8a9a',
+    fontSize: 13,
+  },
+  commentModalInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingBottom: 14,
+  },
+  commentModalInput: {
+    flex: 1,
+    backgroundColor: '#0a0a0c',
+    borderRadius: 14,
+    color: '#fff',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    marginHorizontal: 10,
+    fontSize: 13,
+    maxHeight: 100,
+  },
+  commentModalStatus: {
+    color: '#8a8a9a',
+    fontSize: 12,
+    paddingHorizontal: 16,
+    paddingBottom: 10,
+  },
+  voiceButton: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: '#27272f',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  voiceButtonRecording: {
+    backgroundColor: '#c4295a',
+  },
+  voiceButtonText: {
+    fontSize: 18,
+  },
+  headerExtension: {
+    backgroundColor: '#0a0a0c',
+    paddingBottom: 10,
+  },
+  storiesSection: {
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderColor: 'rgba(255,255,255,0.03)',
+  },
+  sectionTitle: {
+    color: '#fff',
+    fontWeight: '700',
+    fontSize: 14,
+    marginLeft: 16,
+    marginBottom: 10,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  storiesListContent: {
+    paddingHorizontal: 16,
+    alignItems: 'center',
+  },
+  addStoryCard: {
+    alignItems: 'center',
+    marginRight: 14,
+    width: 65,
+  },
+  addStoryCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: '#141418',
+    borderWidth: 2,
+    borderColor: '#a613c4',
+    borderStyle: 'dashed',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  addStoryPlus: {
+    color: '#a613c4',
+    fontSize: 22,
+    fontWeight: 'bold',
+  },
+  searchBarContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#141418',
+    borderRadius: 12,
+    marginHorizontal: 16,
+    marginTop: 14,
+    marginBottom: 6,
+    paddingHorizontal: 12,
+    height: 44,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.05)',
+  },
+  searchIcon: {
+    fontSize: 16,
+    marginRight: 8,
+  },
+  searchInput: {
+    flex: 1,
+    color: '#fff',
+    fontSize: 14,
+    height: '100%',
+  },
+  clearSearchIcon: {
+    color: '#8a8a9a',
+    fontSize: 16,
+    padding: 4,
+  },
+  searchFilterBar: {
+    flexDirection: 'row',
+    marginHorizontal: 16,
+    marginTop: 8,
+    marginBottom: 4,
+    gap: 8,
+  },
+  filterChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: '#141418',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.06)',
+  },
+  filterChipActive: {
+    backgroundColor: '#a613c4',
+    borderColor: '#a613c4',
+  },
+  filterChipText: {
+    color: '#c8c8d0',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  filterChipTextActive: {
+    color: '#fff',
+  },
+  searchResultsContainer: {
+    flex: 1,
+    backgroundColor: '#0a0a0c',
+  },
+  searchResultsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 10,
+  },
+  backToFeedButton: {
+    paddingVertical: 6,
+  },
+  backToFeedText: {
+    color: '#fff',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  searchResultsTitle: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '800',
+  },
+  searchResultsList: {
+    paddingHorizontal: 12,
+    paddingTop: 8,
+    paddingBottom: 120,
+  },
+  emptySearchState: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 24,
+    paddingTop: 40,
+  },
+  emptySearchText: {
+    color: '#8a8a9a',
+    fontSize: 14,
+    textAlign: 'center',
+  },
+  searchResultRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#141418',
+    marginHorizontal: 12,
+    marginBottom: 10,
+    borderRadius: 14,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.04)',
+  },
+  searchResultAvatar: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: '#0a0a0c',
+  },
+  searchResultHashtagBadge: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: '#2b1234',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  searchResultHashtagText: {
+    color: '#fff',
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  searchResultInfo: {
+    flex: 1,
+    marginLeft: 12,
+  },
+  searchResultTitle: {
+    color: '#f0f0f2',
+    fontWeight: '700',
+    fontSize: 14,
+  },
+  searchResultSubtitle: {
+    color: '#8a8a9a',
+    fontSize: 12,
+    marginTop: 2,
+  },
+  searchResultAction: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: '#a613c4',
+  },
+  searchResultActionText: {
+    color: '#fff',
+    fontWeight: '700',
+    fontSize: 12,
+  },
+});

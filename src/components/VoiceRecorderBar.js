@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
 import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from "./I18nText";
 import { TrashIcon, SendIcon } from './icons';
@@ -9,7 +9,7 @@ export default function VoiceRecorderBar({
   onSend,
 }) {
   const [waveBars, setWaveBars] = useState([8, 14, 20, 10, 24, 16, 12, 18, 22, 14, 8, 16, 20, 10]);
-  const blinkAnim = useRef(new Animated.Value(1)).current;
+  const [blinkAnim] = useState(() => new Animated.Value(1));
 
   useEffect(() => {
     // Blinking red dot

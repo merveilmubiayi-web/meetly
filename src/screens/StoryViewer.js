@@ -1,5 +1,5 @@
 import { Video } from 'expo-video';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Dimensions, Image, PanResponder, Platform, StatusBar, StyleSheet, View } from 'react-native';
 import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
 import { supabase } from '../lib/supabase';
@@ -13,7 +13,7 @@ export default function StoryViewer({ navigation, route }) {
 
   const [stories, setStories] = useState([]);
   const [index, setIndex] = useState(startIndex);
-  const progress = useRef(new Animated.Value(0)).current;
+  const [progress] = useState(() => new Animated.Value(0));
   const timerRef = useRef(null);
   const videoRef = useRef(null);
   const [paused, setPaused] = useState(false);
@@ -21,13 +21,16 @@ export default function StoryViewer({ navigation, route }) {
   const [comments, setComments] = useState([]);
   const commentsListenerRef = useRef(null);
   const [reactions, setReactions] = useState([]);
+  const reactionSequenceRef = useRef(0);
 
   const addReaction = async () => {
     if (!story) return;
 
     // create local animated reaction with separate animated values
-    const id = `${Date.now()}_${Math.floor(Math.random() * 10000)}`;
-    const left = 10 + Math.floor(Math.random() * 60); // offset from right
+    reactionSequenceRef.current += 1;
+    const sequence = reactionSequenceRef.current;
+    const id = `reaction_${sequence}`;
+    const left = 10 + ((sequence * 17) % 60); // offset from right
     const animY = new Animated.Value(0);
     const animX = new Animated.Value(0);
     const animOpacity = new Animated.Value(1);
@@ -36,13 +39,13 @@ export default function StoryViewer({ navigation, route }) {
     setReactions((prev) => [...prev, newR]);
 
     // random horizontal drift between -30 and +30
-    const drift = (Math.random() * 60) - 30;
+    const drift = ((sequence * 13) % 61) - 30;
 
     // animate up, drift horizontally and fade out
     Animated.parallel([
-      Animated.timing(animY, { toValue: -220, duration: 1400 + Math.floor(Math.random() * 400), useNativeDriver: Platform.OS !== 'web' }),
-      Animated.timing(animX, { toValue: drift, duration: 1400 + Math.floor(Math.random() * 400), useNativeDriver: Platform.OS !== 'web' }),
-      Animated.timing(animOpacity, { toValue: 0, duration: 1400 + Math.floor(Math.random() * 400), useNativeDriver: Platform.OS !== 'web' }),
+      Animated.timing(animY, { toValue: -220, duration: 1600, useNativeDriver: Platform.OS !== 'web' }),
+      Animated.timing(animX, { toValue: drift, duration: 1600, useNativeDriver: Platform.OS !== 'web' }),
+      Animated.timing(animOpacity, { toValue: 0, duration: 1600, useNativeDriver: Platform.OS !== 'web' }),
     ]).start(() => {
       // cleanup
       setReactions((prev) => prev.filter((x) => x.id !== id));
@@ -121,14 +124,14 @@ export default function StoryViewer({ navigation, route }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [index, stories, paused]);
 
-  const stopCommentsListener = () => {
+  function stopCommentsListener() {
     if (commentsListenerRef.current) {
       try { commentsListenerRef.current(); } catch {};
       commentsListenerRef.current = null;
     }
-  };
+  }
 
-  const startProgress = async () => {
+  async function startProgress() {
     // determine duration: if current story is video, use its duration; else default
     const s = stories[index];
     let duration = DEFAULT_ADVANCE_MS;
@@ -154,48 +157,43 @@ export default function StoryViewer({ navigation, route }) {
     timerRef.current = setTimeout(() => {
       if (!paused) goNext();
     }, duration + 200);
-  };
+  }
 
-  const stopProgress = () => {
+  function stopProgress() {
     try { Animated.timing(progress).stop(); } catch {}
     if (timerRef.current) clearTimeout(timerRef.current);
-  };
+  }
 
-  const goNext = () => {
+  function goNext() {
     // animate transition
     fadeOutCurrent(() => {
       if (index < stories.length - 1) setIndex((i) => i + 1);
       else navigation.goBack();
     });
-  };
+  }
 
-  const goPrev = () => {
+  function goPrev() {
     fadeOutCurrent(() => {
       if (index > 0) setIndex((i) => i - 1);
       else navigation.goBack();
     });
-  };
+  }
 
   // Transition animation
-  const fadeAnim = useRef(new Animated.Value(1)).current;
-  const fadeOutCurrent = (cb) => {
+  const [fadeAnim] = useState(() => new Animated.Value(1));
+  function fadeOutCurrent(cb) {
     Animated.timing(fadeAnim, { toValue: 0, duration: 220, useNativeDriver: Platform.OS !== 'web' }).start(() => {
       fadeAnim.setValue(1);
       cb && cb();
     });
-  };
+  }
 
-  const pan = useRef({ dy: 0 }).current;
-
-  const panResponder = useRef(
-    PanResponder.create({
-      onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dy) > 10,
-      onPanResponderMove: (_, gesture) => { pan.dy = gesture.dy; },
-      onPanResponderRelease: (_, gesture) => {
-        if (gesture.dy > 120) navigation.goBack();
-      }
-    })
-  ).current;
+  const panResponder = useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dy) > 10,
+    onPanResponderRelease: (_, gesture) => {
+      if (gesture.dy > 120) navigation.goBack();
+    },
+  }), [navigation]);
 
   const story = stories[index];
   const progressWidth = progress.interpolate({ inputRange: [0, 1], outputRange: [0, width] });

@@ -65,7 +65,7 @@ export default function ActiveLivesBar({ navigation }) {
           <TouchableOpacity
             key={live.id}
             style={styles.item}
-            onPress={() => navigation.navigate('LiveViewerScreen', { room: live.room })}
+            onPress={() => navigation.navigate('LiveViewerScreen', { room: live.room, callSessionId: live.id })}
             accessibilityLabel={tFormat('{name} est en direct, rejoindre le live', { name: live.authorName })}
           >
             <View style={styles.avatarRing}>

@@ -25,19 +25,41 @@ Deno.serve(async (req) => {
     const { room } = await req.json();
     if (typeof room !== 'string' || !/^[\w-]{3,100}$/.test(room)) return json({ error: 'invalid room' }, 400);
 
-    // Dans un live, seul l'initiateur peut publier (caméra/micro). Les spectateurs ne font que regarder.
+    const { data: session, error: sessionError } = await supabase
+      .from('call_sessions')
+      .select('id, initiated_by, status, call_type, conversation_id')
+      .eq('room_name', room)
+      .maybeSingle();
+    if (sessionError || !session) return json({ error: 'call_not_available' }, 404);
+
     let canPublish = true;
-    if (room.startsWith('live_')) {
-      const { data: session } = await supabase
-        .from('call_sessions').select('initiated_by').eq('room_name', room).limit(1).maybeSingle();
-      canPublish = session?.initiated_by === user.id;
+    if (session.call_type === 'live') {
+      if (session.status !== 'started') return json({ error: 'live_not_available' }, 404);
+      canPublish = session.initiated_by === user.id;
+    } else {
+      if (!['audio', 'video'].includes(session.call_type)) return json({ error: 'invalid_call_type' }, 400);
+      if (!['ringing', 'accepted', 'connected'].includes(session.status)) {
+        return json({ error: 'call_not_available' }, 404);
+      }
+      // Vérifier l'appartenance pour les deux côtés, y compris l'initiateur :
+      // ne jamais émettre de jeton pour une conversation dont l'utilisateur
+      // n'est pas membre, même si une ligne call_sessions existe.
+      if (!session.conversation_id) return json({ error: 'forbidden' }, 403);
+      const { data: membership, error: membershipError } = await supabase
+        .from('conversation_members')
+        .select('user_id')
+        .eq('conversation_id', session.conversation_id)
+        .eq('user_id', user.id)
+        .maybeSingle();
+      if (membershipError || !membership) return json({ error: 'forbidden' }, 403);
+      canPublish = session.initiated_by === user.id;
     }
 
     const at = new AccessToken(Deno.env.get('LIVEKIT_API_KEY')!, Deno.env.get('LIVEKIT_API_SECRET')!, {
       identity: user.id,
       ttl: '2h',
     });
-    at.addGrant({ room, roomJoin: true, canPublish, canSubscribe: true, canPublishData: true });
+    at.addGrant({ room, roomJoin: true, canPublish, canSubscribe: true, canPublishData: canPublish });
 
     return json({ token: await at.toJwt(), room, identity: user.id, canPublish });
   } catch (error) {

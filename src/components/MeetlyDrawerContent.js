@@ -1,5 +1,5 @@
  import React, { useEffect, useState } from 'react';
-import { Image, SafeAreaView, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Image, SafeAreaView, ScrollView, StyleSheet, View } from 'react-native';
 import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from "./I18nText";
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
@@ -27,8 +27,6 @@ export default function MeetlyDrawerContent({ navigation, onClose }) {
   const { signOut } = useAuth();
   const goTo = (route, params) => { onClose?.(); navigation.navigate(route, params); };
   const [openSection, setOpenSection] = useState(null);
-  const [ghostMode, setGhostMode] = useState(false);
-  const [dataSaver, setDataSaver] = useState(false);
   const [userData, setUserData] = useState(null);
   const [languageModalVisible, setLanguageModalVisible] = useState(false);
   const [savingLanguage, setSavingLanguage] = useState(false);
@@ -129,7 +127,8 @@ export default function MeetlyDrawerContent({ navigation, onClose }) {
         
         {openSection === 'privacy' && (
           <View style={styles.dropdownChild}> 
-            <TouchableOpacity style={styles.subMenuItem} onPress={() => goTo('MeetlyPrivacyPolicy')}><Text style={styles.subMenuLabel}>Mode Fantôme et confidentialité</Text></TouchableOpacity>\n            <TouchableOpacity style={styles.subMenuItem} onPress={() => goTo('MeetlyBlockedUsers')}>
+            <TouchableOpacity style={styles.subMenuItem} onPress={() => goTo('MeetlyPrivacyPolicy')}><Text style={styles.subMenuLabel}>Mode Fantôme et confidentialité</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.subMenuItem} onPress={() => goTo('MeetlyBlockedUsers')}>
               <Text style={styles.subMenuLabel}>Utilisateurs Bloqués</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.subMenuItem} onPress={() => goTo('MeetlyProfileVisibility')}>
@@ -187,7 +186,12 @@ export default function MeetlyDrawerContent({ navigation, onClose }) {
         </TouchableOpacity>
 
         <TouchableOpacity style={styles.menuItem} onPress={() => goTo('MeetlyDataSaver')}> 
-          <View style={{flexDirection: 'row', alignItems: 'center'}}>\n            <GlassIconBadge icon={<EyeIcon size={18} color="#ffffff" />} size={34} />\n            <Text style={styles.menuLabel}>Économiseur de données</Text>\n          </View>\n          <ChevronRightIcon size={16} color="#8a8a9a" />\n        </TouchableOpacity>
+          <View style={{flexDirection: 'row', alignItems: 'center'}}>
+            <GlassIconBadge icon={<EyeIcon size={18} color="#ffffff" />} size={34} />
+            <Text style={styles.menuLabel}>Économiseur de données</Text>
+          </View>
+          <ChevronRightIcon size={16} color="#8a8a9a" />
+        </TouchableOpacity>
 
         {/* 🔒 SECTION 8 : CENTRE DE CONFIDENTIALITÉ */}
         <TouchableOpacity style={styles.dropdownHeader} onPress={() => toggleSection('privacyCenter')}>

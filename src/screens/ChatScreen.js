@@ -634,9 +634,9 @@ export default function ChatScreen({ navigation, route }) {
 
     try {
       const roomName = `meetly_call_${Crypto.randomUUID()}`;
-      const tokenResult = await requestLiveKitToken(roomName, currentUser.id);
 
-      // Créer la session d'appel avec statut 'ringing'
+      // Créer d'abord la session : le service de jetons vérifie ensuite que
+      // l'appelant appartient bien à cette conversation avant d'autoriser l'accès.
       const { data: callSession, error: callSessionError } = await supabase
         .from('call_sessions')
         .insert({
@@ -649,6 +649,17 @@ export default function ChatScreen({ navigation, route }) {
         .select('id')
         .maybeSingle();
       if (callSessionError || !callSession?.id) throw callSessionError || new Error('Impossible de créer la session d’appel.');
+
+      let tokenResult;
+      try {
+        tokenResult = await requestLiveKitToken(roomName);
+      } catch (tokenError) {
+        await supabase.from('call_sessions').update({
+          status: 'ended',
+          ended_at: new Date().toISOString(),
+        }).eq('id', callSession.id);
+        throw tokenError;
+      }
 
       // La notification push d'appel est envoyée par le serveur (webhook call_sessions -> send-push)
 
@@ -998,3 +1009,255 @@ export default function ChatScreen({ navigation, route }) {
             <TouchableOpacity style={styles.cancelAttachBtn} onPress={() => setAttachModalVisible(false)}>
               <Text style={styles.cancelAttachText}>Annuler</Text>
             </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
+
+      {/* ─── MODALE RÉPONSES RAPIDES ─── */}
+      <Modal visible={quickRepliesVisible} transparent animationType="slide" onRequestClose={() => setQuickRepliesVisible(false)}>
+        <TouchableOpacity style={styles.modalBackdrop} activeOpacity={1} onPress={() => setQuickRepliesVisible(false)}>
+          <View style={styles.attachSheet}>
+            <View style={styles.attachSheetHandle} />
+            <Text style={styles.attachSheetTitle}>⚡ Réponses rapides</Text>
+            {QUICK_REPLIES.map((reply, idx) => (
+              <TouchableOpacity key={idx} style={styles.quickReplyRow} onPress={() => handleSendQuickReply(tText(reply))}>
+                <Text style={styles.quickReplyText}>{reply}</Text>
+              </TouchableOpacity>
+            ))}
+            <TouchableOpacity style={styles.cancelAttachBtn} onPress={() => setQuickRepliesVisible(false)}>
+              <Text style={styles.cancelAttachText}>Fermer</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
+
+      {/* ─── MODALE CRÉATION DE SONDAGE ─── */}
+      <Modal visible={pollModalVisible} transparent animationType="slide" onRequestClose={() => setPollModalVisible(false)}>
+        <TouchableOpacity style={styles.modalBackdrop} activeOpacity={1} onPress={() => setPollModalVisible(false)}>
+          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.attachSheet}>
+            <View style={styles.attachSheetHandle} />
+            <Text style={styles.attachSheetTitle}>📊 Créer un sondage</Text>
+            <TextInput
+              style={styles.pollInput}
+              placeholder="Pose une question..."
+              placeholderTextColor="#8a8a9a"
+              value={pollQuestion}
+              onChangeText={setPollQuestion}
+            />
+            {pollOptions.map((opt, i) => (
+              <TextInput
+                key={i}
+                style={styles.pollInput}
+                placeholder={tFormat('Option {n}', { n: i + 1 })}
+                placeholderTextColor="#8a8a9a"
+                value={opt}
+                onChangeText={(text) => {
+                  const copy = [...pollOptions];
+                  copy[i] = text;
+                  setPollOptions(copy);
+                }}
+              />
+            ))}
+            {pollOptions.length < 5 && (
+              <TouchableOpacity style={styles.addOptionBtn} onPress={() => setPollOptions([...pollOptions, ''])}>
+                <Text style={styles.addOptionText}>+ Ajouter une option</Text>
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity style={styles.primaryPollBtn} onPress={handleCreatePoll}>
+              <Text style={styles.primaryPollText}>Créer et envoyer</Text>
+            </TouchableOpacity>
+          </KeyboardAvoidingView>
+        </TouchableOpacity>
+      </Modal>
+
+      {/* ─── MODALE D'ACTIONS SUR UN MESSAGE ─── */}
+      <Modal visible={Boolean(selectedMessageAction)} transparent animationType="fade" onRequestClose={() => setSelectedMessageAction(null)}>
+        <TouchableOpacity style={styles.modalBackdrop} activeOpacity={1} onPress={() => setSelectedMessageAction(null)}>
+          <View style={styles.actionMenuSheet}>
+            <View style={styles.attachSheetHandle} />
+            {selectedMessageAction?.status === 'failed' && (
+              <TouchableOpacity
+                style={styles.messageActionRow}
+                onPress={() => {
+                  const target = selectedMessageAction;
+                  setSelectedMessageAction(null);
+                  handleRetryMessage(target);
+                }}
+              >
+                <AlertCircleIcon size={18} color="#ef4444" />
+                <Text style={[styles.messageActionText, { color: '#ef4444' }]}>Réessayer l’envoi</Text>
+              </TouchableOpacity>
+            )}
+            {Boolean(selectedMessageAction?.text) && (
+              <TouchableOpacity
+                style={styles.messageActionRow}
+                onPress={async () => {
+                  await Clipboard.setStringAsync(selectedMessageAction.text);
+                  setSelectedMessageAction(null);
+                  localizedAlert('Copié', 'Texte copié dans le presse-papier.');
+                }}
+              >
+                <Text style={styles.messageActionEmoji}>📋</Text>
+                <Text style={styles.messageActionText}>Copier le texte</Text>
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity
+              style={styles.messageActionRow}
+              onPress={() => {
+                setMessages((prev) => prev.filter((m) => m.id !== selectedMessageAction.id));
+                setSelectedMessageAction(null);
+              }}
+            >
+              <Text style={styles.messageActionEmoji}>🗑️</Text>
+              <Text style={[styles.messageActionText, { color: '#ff3b30' }]}>Supprimer pour moi</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.cancelAttachBtn} onPress={() => setSelectedMessageAction(null)}>
+              <Text style={styles.cancelAttachText}>Fermer</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#0a0a0c' },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.06)',
+    backgroundColor: '#0a0a0c',
+  },
+  backButton: { padding: 6 },
+  headerUserPress: { flex: 1, flexDirection: 'row', alignItems: 'center', marginLeft: 4 },
+  headerAvatar: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#141418' },
+  headerInfo: { marginLeft: 10, flex: 1 },
+  recipientName: { color: '#ffffff', fontWeight: '700', fontSize: 15 },
+  statusText: { color: '#8a8a9a', fontSize: 11, fontWeight: '500', marginTop: 1 },
+  statusOnline: { color: '#34d399', fontWeight: '600' },
+  headerActions: { flexDirection: 'row', alignItems: 'center' },
+  callHeaderBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginLeft: 6,
+  },
+  centerLoading: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 20 },
+  skeletonSmall: { width: '45%', height: 40, borderRadius: 16, backgroundColor: '#141418', alignSelf: 'flex-start', marginBottom: 12 },
+  skeletonLarge: { width: '65%', height: 50, borderRadius: 16, backgroundColor: '#141418', alignSelf: 'flex-end', marginBottom: 12 },
+  messagesList: { paddingHorizontal: 12, paddingVertical: 14 },
+  dateSeparatorWrapper: { alignItems: 'center', marginVertical: 12 },
+  dateSeparatorBadge: { backgroundColor: 'rgba(255, 255, 255, 0.08)', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },
+  dateSeparatorText: { color: '#8a8a9a', fontSize: 11, fontWeight: '600' },
+  messageRow: { flexDirection: 'row', marginBottom: 8, width: '100%' },
+  myRow: { justifyContent: 'flex-end' },
+  theirRow: { justifyContent: 'flex-start' },
+  bubble: { maxWidth: '82%', paddingHorizontal: 12, paddingTop: 8, paddingBottom: 6, borderRadius: 16 },
+  myBubble: { backgroundColor: '#a613c4', borderBottomRightRadius: 4 },
+  theirBubble: { backgroundColor: '#18181f', borderBottomLeftRadius: 4, borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.05)' },
+  failedBubbleBorder: { borderWidth: 1, borderColor: '#ef4444' },
+  messageText: { fontSize: 14.5, lineHeight: 20 },
+  myMessageText: { color: '#ffffff' },
+  theirMessageText: { color: '#f0f0f2' },
+  metaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', marginTop: 3 },
+  myMetaRow: { alignSelf: 'flex-end' },
+  theirMetaRow: { alignSelf: 'flex-start' },
+  timeText: { fontSize: 10, marginRight: 3 },
+  myTimeText: { color: 'rgba(255, 255, 255, 0.75)' },
+  theirTimeText: { color: '#8a8a9a' },
+  statusIcon: { marginLeft: 2 },
+  failedStatusBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginLeft: 4,
+    backgroundColor: 'rgba(239, 68, 68, 0.15)',
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    borderRadius: 4,
+  },
+  retryText: { color: '#ef4444', fontSize: 10, fontWeight: '700', marginLeft: 3 },
+  imageWrapper: { width: 220, height: 160, borderRadius: 12, overflow: 'hidden', backgroundColor: '#000', marginBottom: 4 },
+  imageContent: { width: '100%', height: '100%' },
+  videoWrapper: { width: 220, height: 160, borderRadius: 12, overflow: 'hidden', backgroundColor: '#000', marginBottom: 4 },
+  videoPlayer: { width: '100%', height: '100%' },
+  pollContainer: { minWidth: 200, paddingVertical: 4 },
+  pollQuestion: { color: '#fff', fontWeight: '700', fontSize: 15, marginBottom: 8 },
+  pollOptionBtn: {
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    borderRadius: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    marginBottom: 6,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  pollOptionBtnActive: { borderColor: '#34d399', borderWidth: 1 },
+  pollProgressBar: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: 'rgba(52, 211, 153, 0.25)' },
+  pollOptionText: { color: '#fff', fontSize: 13, fontWeight: '600', zIndex: 1 },
+  pollOptionCount: { color: 'rgba(255,255,255,0.7)', fontSize: 11, zIndex: 1 },
+  inputKeyboardWrapper: { width: '100%' },
+  inputContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderTopWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.05)',
+    backgroundColor: '#0a0a0c',
+  },
+  attachButton: { width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center' },
+  input: {
+    flex: 1,
+    backgroundColor: '#141418',
+    color: '#ffffff',
+    borderRadius: 22,
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    marginHorizontal: 8,
+    maxHeight: 110,
+    fontSize: 14.5,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.06)',
+  },
+  sendButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#a613c4', justifyContent: 'center', alignItems: 'center' },
+  micButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#a613c4', justifyContent: 'center', alignItems: 'center' },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.65)', justifyContent: 'flex-end' },
+  attachSheet: {
+    backgroundColor: '#141418',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 20,
+    paddingBottom: 32,
+    borderTopWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  attachSheetHandle: { width: 36, height: 4, borderRadius: 2, backgroundColor: '#3a3a48', alignSelf: 'center', marginBottom: 16 },
+  attachSheetTitle: { color: '#ffffff', fontSize: 16, fontWeight: '700', marginBottom: 16 },
+  attachGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 14 },
+  gridOption: { width: '30%', alignItems: 'center', marginBottom: 10 },
+  gridIconCircle: { width: 52, height: 52, borderRadius: 26, justifyContent: 'center', alignItems: 'center', marginBottom: 6 },
+  gridOptionLabel: { color: '#f0f0f2', fontSize: 12, fontWeight: '600', textAlign: 'center' },
+  quickReplyRow: { paddingVertical: 12, borderBottomWidth: 1, borderColor: 'rgba(255,255,255,0.04)' },
+  quickReplyText: { color: '#ffffff', fontSize: 14, fontWeight: '500' },
+  pollInput: { backgroundColor: '#0a0a0c', color: '#fff', borderRadius: 12, padding: 12, marginBottom: 10, borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)' },
+  addOptionBtn: { paddingVertical: 8, alignItems: 'center', marginBottom: 14 },
+  addOptionText: { color: '#a613c4', fontWeight: '700', fontSize: 13 },
+  primaryPollBtn: { backgroundColor: '#a613c4', borderRadius: 12, paddingVertical: 12, alignItems: 'center' },
+  primaryPollText: { color: '#fff', fontWeight: '700', fontSize: 14 },
+  cancelAttachBtn: { marginTop: 14, paddingVertical: 12, alignItems: 'center', backgroundColor: '#20202a', borderRadius: 14 },
+  cancelAttachText: { color: '#ffffff', fontSize: 14, fontWeight: '700' },
+  actionMenuSheet: { backgroundColor: '#141418', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, paddingBottom: 32 },
+  messageActionRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14, borderBottomWidth: 1, borderColor: 'rgba(255, 255, 255, 0.04)' },
+  messageActionEmoji: { fontSize: 18, marginRight: 12 },
+  messageActionText: { color: '#f0f0f2', fontSize: 15, fontWeight: '600' },
+});

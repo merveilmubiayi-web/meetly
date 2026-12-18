@@ -23,8 +23,8 @@
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/tabIcons/android-icon-foreground.png",
-        "backgroundImage": "./assets/images/tabIcons/android-icon-background.png",
-        "monochromeImage": "./assets/images/tabIcons/android-icon-monochrome.png"
+        "backgroundImage": "./assets/images/android-icon-background.png",
+        "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.meetly.app",
@@ -48,7 +48,15 @@
       "expo-font",
       "expo-web-browser",
       "expo-audio",
-      "expo-video"
+      "expo-video",
+      "@livekit/react-native-expo-plugin",
+      [
+        "@config-plugins/react-native-webrtc",
+        {
+          "cameraPermission": "Meetly utilise la caméra pour les appels vidéo et les lives.",
+          "microphonePermission": "Meetly utilise le microphone pour les appels et les lives."
+        }
+      ]
     ],
     "extra": {
       "eas": {

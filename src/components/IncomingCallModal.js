@@ -1,11 +1,11 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useState } from 'react';
 import { Animated, Easing, Image, Modal, Pressable, StyleSheet, View } from 'react-native';
 import { getAvatarUri } from '../constants/assets';
 import { useI18n } from '../i18n/I18nContext';
 import { I18nText as Text } from './I18nText';
 
 export default function IncomingCallModal({ call, onAccept, onDecline }) {
-  const pulse = useRef(new Animated.Value(1)).current;
+  const [pulse] = useState(() => new Animated.Value(1));
   const { tText } = useI18n();
   useEffect(() => {
     if (!call) return undefined;

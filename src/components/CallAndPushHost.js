@@ -8,8 +8,8 @@ import { emitIncomingCall, subscribeIncomingCall } from '../utils/incomingCall';
 import { pushSupported, registerForPush } from '../utils/pushNotifications';
 import { useI18n } from '../i18n/I18nContext';
 import { showDialog } from '../utils/dialog';
+const { getCallExpiryDelay, isFreshIncomingCall } = require('../utils/callLifecycle');
 
-const CALL_MAX_AGE_MS = 45000; // au-delà, l'appel est considéré comme manqué
 
 async function loadCall(id) {
   const { data } = await supabase.from('call_sessions').select('id, room_name, conversation_id, initiated_by, call_type, status, started_at').eq('id', id).maybeSingle();
@@ -21,7 +21,6 @@ async function withCaller(call) {
   return { ...call, callerName: data?.name || data?.username || 'Appel Meetly', callerAvatar: data?.avatar_url || null };
 }
 
-const isFresh = (call) => call && call.status === 'ringing' && Date.now() - new Date(call.started_at || Date.now()).getTime() < CALL_MAX_AGE_MS;
 
 // Monté une fois dans AppNavigator quand l'utilisateur est connecté :
 //  1) enregistre le téléphone pour les notifications push,
@@ -37,7 +36,7 @@ export default function CallAndPushHost({ navigationRef, userId }) {
   }, [incoming]);
 
   const show = useCallback((call) => {
-    if (!call?.id || !isFresh(call) || call.initiated_by === userId) return;
+    if (!call?.id || !isFreshIncomingCall(call) || call.initiated_by === userId) return;
     if (incomingRef.current?.id === call.id) return;
     setIncoming(call);
   }, [userId]);
@@ -47,9 +46,28 @@ export default function CallAndPushHost({ navigationRef, userId }) {
     setIncoming(null);
     try {
       const fresh = await loadCall(call.id);
-      if (!fresh || fresh.status !== 'ringing') { showDialog({ title: tText('Appel terminé'), message: tText('Cet appel n’est plus disponible.') }); return; }
-      const { error } = await supabase.from('call_sessions').update({ status: 'accepted' }).eq('id', call.id);
+      if (!isFreshIncomingCall(fresh)) {
+        if (fresh?.status === 'ringing') {
+          await supabase.from('call_sessions')
+            .update({ status: 'missed', ended_at: new Date().toISOString() })
+            .eq('id', call.id)
+            .eq('status', 'ringing');
+        }
+        showDialog({ title: tText('Appel terminé'), message: tText('Cet appel n’est plus disponible.') });
+        return;
+      }
+      // Acceptation atomique : deux appareils ne peuvent pas répondre au même appel.
+      const { data: accepted, error } = await supabase.from('call_sessions')
+        .update({ status: 'accepted' })
+        .eq('id', call.id)
+        .eq('status', 'ringing')
+        .select('id')
+        .maybeSingle();
       if (error) throw error;
+      if (!accepted?.id) {
+        showDialog({ title: tText('Appel terminé'), message: tText('Cet appel a déjà été pris ou terminé.') });
+        return;
+      }
       const tokenResp = await requestLiveKitToken(call.room_name);
       navigationRef.current?.navigate('LiveCallScreen', {
         room: call.room_name, conversationId: call.conversation_id, mode: call.call_type,
@@ -57,6 +75,10 @@ export default function CallAndPushHost({ navigationRef, userId }) {
         recipientId: call.initiated_by, recipientName: call.callerName, recipientAvatar: call.callerAvatar,
       });
     } catch (error) {
+      await supabase.from('call_sessions').update({
+        status: 'ended',
+        ended_at: new Date().toISOString(),
+      }).eq('id', call.id);
       showDialog({ title: tText('Appel indisponible'), message: tText(error?.message || 'Impossible de rejoindre cet appel.') });
     }
   }, [navigationRef, tText]);
@@ -64,7 +86,10 @@ export default function CallAndPushHost({ navigationRef, userId }) {
   const decline = useCallback(async (call) => {
     if (!call?.id) return;
     setIncoming(null);
-    await supabase.from('call_sessions').update({ status: 'rejected', ended_at: new Date().toISOString() }).eq('id', call.id);
+    await supabase.from('call_sessions')
+      .update({ status: 'rejected', ended_at: new Date().toISOString() })
+      .eq('id', call.id)
+      .eq('status', 'ringing');
   }, []);
 
   // 1) Enregistrement push (+ renouvellement quand l'app revient au premier plan)
@@ -82,7 +107,7 @@ export default function CallAndPushHost({ navigationRef, userId }) {
       .channel(`incoming-calls-${userId}`)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'call_sessions' }, async ({ new: call }) => {
         if (!call?.id || call.call_type === 'live' || call.initiated_by === userId) return;
-        if (isFresh(call)) show(await withCaller(call));
+        if (isFreshIncomingCall(call)) show(await withCaller(call));
       })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'call_sessions' }, ({ new: call }) => {
         // L'appelant a raccroché avant qu'on réponde : on ferme l'écran
@@ -96,7 +121,17 @@ export default function CallAndPushHost({ navigationRef, userId }) {
   // L'appel expire tout seul si personne ne répond
   useEffect(() => {
     if (!incoming) return undefined;
-    const id = setTimeout(() => setIncoming(null), CALL_MAX_AGE_MS);
+    const id = setTimeout(async () => {
+      // Expire uniquement si l'appel est toujours en sonnerie : ne jamais
+      // écraser un accept/reject arrivé juste avant le délai.
+      const { error } = await supabase
+        .from('call_sessions')
+        .update({ status: 'missed', ended_at: new Date().toISOString() })
+        .eq('id', incoming.id)
+        .eq('status', 'ringing');
+      if (error) console.warn('Incoming call expiry failed:', error.message);
+      setIncoming(null);
+    }, getCallExpiryDelay(incoming));
     return () => clearTimeout(id);
   }, [incoming]);
 
