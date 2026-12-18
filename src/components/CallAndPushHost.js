@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { io } from 'socket.io-client';
 import { AppState } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import IncomingCallModal from './IncomingCallModal';
 import { getCall, getCallToken, listIncomingCalls, respondToCall } from '../services/callsApi';
+import { getBackendAccessToken, getBackendSocketUrl } from '../services/backendApi';
 import { resolveMediaReference } from '../services/privateMedia';
 import { pushSupported, registerForPush } from '../utils/pushNotifications';
 import { useI18n } from '../i18n/I18nContext';
@@ -83,12 +85,16 @@ export default function CallAndPushHost({ navigationRef, userId }) {
     return () => sub.remove();
   }, [userId]);
 
-  // Backend-managed polling keeps incoming calls working without direct client writes to call tables.
+  // Persistent Socket.IO events replace 4-second polling. A low-frequency fallback
+  // reconciles state only while disconnected, and once when the app returns to foreground.
   useEffect(() => {
     if (!userId) return undefined;
     let active = true;
-    const poll = async () => {
-      if (AppState.currentState !== 'active') return;
+    let socket = null;
+    let refreshingToken = false;
+
+    const reconcileIncoming = async () => {
+      if (!active || AppState.currentState !== 'active') return;
       try {
         const calls = await listIncomingCalls();
         if (!active) return;
@@ -97,13 +103,67 @@ export default function CallAndPushHost({ navigationRef, userId }) {
         console.warn('Incoming calls could not be refreshed:', error?.message || error);
       }
     };
-    poll();
-    const interval = setInterval(poll, 4000);
-    const sub = AppState.addEventListener('change', (state) => { if (state === 'active') poll(); });
+
+    const connect = async () => {
+      try {
+        const token = await getBackendAccessToken();
+        if (!active) return;
+        socket = io(`${getBackendSocketUrl()}/calls`, {
+          transports: ['websocket'],
+          auth: { token },
+          reconnection: true,
+          reconnectionAttempts: Infinity,
+          reconnectionDelay: 1000,
+          reconnectionDelayMax: 15000,
+          timeout: 10000,
+        });
+
+        socket.on('call:incoming', (call) => { void show(call); });
+        const clearIncoming = (event) => {
+          if (!event?.callId) return;
+          setIncoming((current) => current?.id === event.callId ? null : current);
+          if (incomingRef.current?.id === event.callId) incomingRef.current = null;
+        };
+        socket.on('call:accepted', clearIncoming);
+        socket.on('call:rejected', clearIncoming);
+        socket.on('call:ended', clearIncoming);
+        socket.on('call:missed', clearIncoming);
+        socket.on('connect', reconcileIncoming);
+        socket.on('connect_error', async (error) => {
+          console.warn('Calls realtime connection failed:', error?.message || error);
+          if (refreshingToken || !active) return;
+          refreshingToken = true;
+          try {
+            const freshToken = await getBackendAccessToken({ forceRefresh: true });
+            if (active && socket) {
+              socket.auth = { token: freshToken };
+              socket.connect();
+            }
+          } catch (refreshError) {
+            console.warn('Calls realtime authentication refresh failed:', refreshError?.message || refreshError);
+          } finally {
+            refreshingToken = false;
+          }
+        });
+      } catch (error) {
+        console.warn('Calls realtime could not start:', error?.message || error);
+      }
+    };
+
+    void connect();
+    const fallbackInterval = setInterval(() => {
+      if (!socket?.connected) void reconcileIncoming();
+    }, 15000);
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void reconcileIncoming();
+    });
+
     return () => {
       active = false;
-      clearInterval(interval);
+      clearInterval(fallbackInterval);
       sub.remove();
+      socket?.removeAllListeners();
+      socket?.disconnect();
     };
   }, [userId, show]);
 
