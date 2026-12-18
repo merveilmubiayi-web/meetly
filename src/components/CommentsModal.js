@@ -5,6 +5,7 @@ import { useI18nAlert } from '../i18n/useI18nAlert';
 import { I18nText as Text, I18nTextInput as TextInput, I18nTouchableOpacity as TouchableOpacity } from "./I18nText";
 import { getAvatarUri } from '../constants/assets';
 import { supabase } from '../lib/supabase';
+import { resolveMediaReference } from '../services/privateMedia';
 import { uniqueChannelName } from '../utils/realtime';
 
 export default function CommentsModal({ visible, post, onClose }) {
