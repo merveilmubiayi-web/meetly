@@ -38,6 +38,8 @@ export class MediaController {
     if (!body || typeof body.key !== 'string') {
       throw new BadRequestException('key is required');
     }
-    return this.media.createDownloadUrl(req.authUser!.userId, body.key);
+    const rawSupabaseToken = req.headers['x-supabase-access-token'];
+    const supabaseAccessToken = typeof rawSupabaseToken === 'string' ? rawSupabaseToken : undefined;
+    return this.media.createDownloadUrl(req.authUser!.userId, body.key, supabaseAccessToken);
   }
 }
