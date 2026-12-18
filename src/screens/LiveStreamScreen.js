@@ -17,6 +17,13 @@ export default function LiveStreamScreen({ navigation }) {
       const user = data.session?.user;
       if (!user) throw new Error('Connexion requise');
 
+      await supabase.from('call_sessions')
+        .update({ status: 'ended', ended_at: new Date().toISOString() })
+        .eq('initiated_by', user.id)
+        .eq('call_type', 'live')
+        .eq('status', 'started')
+        .lte('expires_at', new Date().toISOString());
+
       const room = `live_${Crypto.randomUUID()}`;
       const { data: session, error: sessionError } = await supabase
         .from('call_sessions')
