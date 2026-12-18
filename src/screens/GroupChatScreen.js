@@ -7,6 +7,7 @@ import { getAvatarUri } from '../constants/assets';
 import { useI18n } from '../i18n/I18nContext';
 import { useI18nAlert } from '../i18n/useI18nAlert';
 import { supabase } from '../lib/supabase';
+import { uniqueChannelName } from '../utils/realtime';
 
 const PAGE_SIZE = 40;
 const MAX_LENGTH = 2000;
@@ -102,7 +103,7 @@ export default function GroupChatScreen({ navigation, route }) {
   const leaveScreen = useCallback((message) => {
     if (exitedRef.current) return;
     exitedRef.current = true;
-    localizedAlert('Groupe', message, [{ text: 'OK', onPress: () => navigation.navigate('ChatListScreen') }]);
+    localizedAlert('Groupe', message, [{ text: 'OK', onPress: () => navigation.popTo('ChatListScreen') }]);
   }, [localizedAlert, navigation]);
 
   useEffect(() => {
@@ -121,7 +122,7 @@ export default function GroupChatScreen({ navigation, route }) {
       markRead();
 
       channel = supabase
-        .channel(`group-room-${conversationId}`)
+        .channel(uniqueChannelName(`group-room-${conversationId}`))
         .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `conversation_id=eq.${conversationId}` }, (payload) => {
           const incoming = payload.new;
           if (!incoming || incoming.deleted_at) return;

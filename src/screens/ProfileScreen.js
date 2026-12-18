@@ -11,6 +11,7 @@ import { useThemeStyles } from '../constants/themeStyles';
 import { supabase } from '../lib/supabase';
 import { appCache, CACHE_KEYS, CACHE_TTL } from '../utils/cache';
 import { uploadToCloudinary } from '../utils/cloudinaryUpload';
+import { uniqueChannelName } from '../utils/realtime';
 import {
   BackIcon,
   LogoutIcon,
@@ -151,7 +152,7 @@ export default function ProfileScreen() {
     if (!userId) return;
     let active = true;
     const channel = supabase
-      .channel(`profile-posts-${userId}`)
+      .channel(uniqueChannelName(`profile-posts-${userId}`))
       .on(
         'postgres_changes',
         { event: 'UPDATE', schema: 'public', table: 'posts', filter: `author_id=eq.${userId}` },
@@ -180,7 +181,7 @@ export default function ProfileScreen() {
     if (!userId) return;
     let active = true;
     const channel = supabase
-      .channel(`profile-follows-${userId}`)
+      .channel(uniqueChannelName(`profile-follows-${userId}`))
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'follows', filter: `following_id=eq.${userId}` },
@@ -351,7 +352,7 @@ export default function ProfileScreen() {
 
   const handleOpenPost = (post) => {
     // Navigue vers le HomeScreen avec le post ouvert ou un écran PostDetail si disponible
-    navigation.navigate('HomeScreen', { highlightPostId: post.id });
+    navigation.popTo('HomeScreen', { highlightPostId: post.id });
   };
 
   const renderGridItem = ({ item }) => (

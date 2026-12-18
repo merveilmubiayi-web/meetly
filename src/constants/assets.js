@@ -10,3 +10,15 @@ export const getAvatarUri = (avatarUrl, name = 'User') => {
   return `https://ui-avatars.com/api/?background=a613c4&color=fff&bold=true&name=${safeName}`;
 };
 
+
+const COVER_COLORS = ['#3a0f4d', '#10384d', '#4d1030', '#0f4d38', '#4d380f', '#1f1f5c'];
+
+// Couleur de couverture stable (même nom = même couleur) quand le profil n'a pas de photo de couverture.
+export const getCoverColor = (seed) => {
+  const text = String(seed || 'meetly');
+  let hash = 0;
+  for (let index = 0; index < text.length; index += 1) {
+    hash = (hash * 31 + text.charCodeAt(index)) | 0;
+  }
+  return COVER_COLORS[Math.abs(hash) % COVER_COLORS.length];
+};

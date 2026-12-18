@@ -22,6 +22,7 @@ async function rememberAccount(user) {
     await AsyncStorage.setItem(RECENT_ACCOUNTS_KEY, JSON.stringify(nextAccounts));
   } catch (error) {
     console.warn('Recent accounts could not be saved:', error.message);
+    __DEV__ && console.warn('Recent accounts could not be saved:', error.message);
   }
 }
 
@@ -51,63 +52,37 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     let mounted = true;
-    let authEventReceived = false;
-    let sessionRevision = 0;
-
-    // Never let a slow profile/database request keep the whole app behind
-    // the initial loading screen. Navigation only needs the auth session.
-    const applySession = (nextSession) => {
+    const applySession = async (nextSession) => {
       if (!mounted) return;
-      const revision = ++sessionRevision;
-      const nextUser = nextSession?.user || null;
-
       setSession(nextSession || null);
-      setUser(nextUser);
-      setLoading(false);
+      setUser(nextSession?.user || null);
 
-      if (nextUser) {
-        rememberAccount(nextUser);
-        presenceManager.initialize(nextUser.id).catch(() => {});
-        // Profile hydration is deliberately non-blocking for app startup.
-        ensureProfile(nextUser)
-          .then((nextProfile) => {
-            if (mounted && revision === sessionRevision) setProfile(nextProfile);
-          })
-          .catch((error) => {
-            console.warn('Profile initialization failed:', error.message);
-            if (mounted && revision === sessionRevision) setProfile(null);
-          });
+      if (nextSession?.user) {
+        rememberAccount(nextSession.user);
+        // ✅ Initialiser la présence globale dès le login (un seul canal Realtime pour toute l'app)
+        presenceManager.initialize(nextSession.user.id).catch(() => {});
       } else {
-        setProfile(null);
+        // 🔴 Nettoyer la présence au logout
         presenceManager.destroy().catch(() => {});
+      }
+
+      try {
+        setProfile(nextSession?.user ? await ensureProfile(nextSession.user) : null);
+      } catch (error) {
+        console.warn('Profile initialization failed:', error.message);
+        __DEV__ && console.warn('Profile initialization failed:', error.message);
+        setProfile(null);
+      } finally {
+        if (mounted) setLoading(false);
       }
     };
 
-    const loadingFallback = setTimeout(() => {
-      if (mounted) setLoading(false);
-    }, 8000);
-
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      authEventReceived = true;
-      applySession(nextSession);
-    });
-
-    supabase.auth.getSession()
-      .then(({ data, error }) => {
-        clearTimeout(loadingFallback);
-        if (error) console.warn('Session restoration failed:', error.message);
-        // An auth event is newer/more authoritative than this initial snapshot.
-        if (!authEventReceived) applySession(data?.session || null);
-      })
-      .catch((error) => {
-        clearTimeout(loadingFallback);
-        console.warn('Session restoration failed:', error.message);
-        if (mounted && !authEventReceived) setLoading(false);
-      });
-
+    supabase.auth.getSession().then(({ data }) => applySession(data.session));
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) =>
+      applySession(nextSession)
+    );
     return () => {
       mounted = false;
-      clearTimeout(loadingFallback);
       listener.subscription.unsubscribe();
     };
   }, []);
