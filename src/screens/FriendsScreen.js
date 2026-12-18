@@ -10,6 +10,7 @@ import { supabase } from '../lib/supabase';
 import { useSafeBottomPadding } from '../utils/safeAreaHelpers';
 import { BackIcon } from '../components/icons';
 import { uniqueChannelName } from '../utils/realtime';
+import { resolveMediaReference } from '../services/privateMedia';
 
 const PAGE_SIZE = 20;
 
@@ -85,7 +86,11 @@ export default function FriendsScreen({ navigation }) {
       });
       if (requestId !== requestIdRef.current) return;
       if (error) throw error;
-      const page = data || [];
+      const page = await Promise.all((data || []).map(async (item) => ({
+        ...item,
+        avatar_url: await resolveMediaReference(item.avatar_url || null).catch(() => null),
+      })));
+      if (requestId !== requestIdRef.current) return;
       setItems((prev) => (reset
         ? page
         : [...prev, ...page.filter((entry) => !prev.some((existing) => existing.id === entry.id))]));
