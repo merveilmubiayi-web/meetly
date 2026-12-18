@@ -3,6 +3,7 @@ import { AppState } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import IncomingCallModal from './IncomingCallModal';
 import { getCall, getCallToken, listIncomingCalls, respondToCall } from '../services/callsApi';
+import { resolveMediaReference } from '../services/privateMedia';
 import { pushSupported, registerForPush } from '../utils/pushNotifications';
 import { useI18n } from '../i18n/I18nContext';
 import { showDialog } from '../utils/dialog';
@@ -28,11 +29,15 @@ export default function CallAndPushHost({ navigationRef, userId }) {
 
   useEffect(() => { incomingRef.current = incoming; }, [incoming]);
 
-  const show = useCallback((rawCall) => {
+  const show = useCallback(async (rawCall) => {
     const call = normalizeCall(rawCall);
     if (!call?.id || !isFreshIncomingCall(call) || call.initiated_by === userId) return;
     if (incomingRef.current?.id === call.id) return;
-    setIncoming(call);
+    incomingRef.current = call;
+    const callerAvatar = await resolveMediaReference(call.callerAvatar).catch(() => null);
+    const readyCall = { ...call, callerAvatar };
+    incomingRef.current = readyCall;
+    setIncoming(readyCall);
   }, [userId]);
 
   const accept = useCallback(async (call) => {
@@ -87,7 +92,7 @@ export default function CallAndPushHost({ navigationRef, userId }) {
       try {
         const calls = await listIncomingCalls();
         if (!active) return;
-        for (const call of calls || []) show(call);
+        for (const call of calls || []) await show(call);
       } catch (error) {
         console.warn('Incoming calls could not be refreshed:', error?.message || error);
       }
@@ -117,7 +122,7 @@ export default function CallAndPushHost({ navigationRef, userId }) {
         try {
           const call = await getCall(callId);
           const normalized = normalizeCall(call);
-          if (normalized.status === 'RINGING') show(normalized);
+          if (normalized.status === 'RINGING') await show(normalized);
         } catch (error) {
           console.warn('Notification call is no longer available:', error?.message || error);
         }
