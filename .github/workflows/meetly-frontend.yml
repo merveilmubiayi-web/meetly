@@ -11,6 +11,7 @@ on:
       - "package-lock.json"
       - "src/**"
       - "tests/**"
+      - "supabase/functions/**"
       - ".github/workflows/meetly-frontend.yml"
   push:
     branches:
