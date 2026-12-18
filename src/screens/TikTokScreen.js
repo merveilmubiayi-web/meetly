@@ -12,6 +12,7 @@ import { supabase } from '../lib/supabase';
 import { debounce } from '../utils/debounce';
 import { CommentIcon, HeartIcon, HomeIcon, ShareIcon } from '../components/icons';
 import { uniqueChannelName } from '../utils/realtime';
+import { resolveMediaReference } from '../services/privateMedia';
 
 const getNowTimestamp = () => Date.now();
 
@@ -94,7 +95,21 @@ export default function TikTokScreen({ navigation, route }) {
       setLoading(false);
       return;
     }
-    const videoList = (data || []).map(toVideo);
+    const mediaCache = new Map();
+    const resolveOnce = (reference) => {
+      if (!reference) return Promise.resolve(null);
+      if (!mediaCache.has(reference)) {
+        mediaCache.set(reference, resolveMediaReference(reference).catch(() => null));
+      }
+      return mediaCache.get(reference);
+    };
+    const videoList = await Promise.all((data || []).map(async (item) => {
+      const [mediaUrl, authorAvatar] = await Promise.all([
+        resolveOnce(item.media_url || null),
+        resolveOnce(item.author_avatar || null),
+      ]);
+      return { ...toVideo(item), mediaUrl, authorAvatar };
+    }));
 
     if (!hasLoadedRef.current) {
       // Premier chargement : on ouvre directement sur la vidéo touchée dans l'accueil.
@@ -320,7 +335,7 @@ export default function TikTokScreen({ navigation, route }) {
           {/* Avatar avec bouton Follow */}
           <View style={styles.avatarWrapper}>
             <Image
-              source={{ uri: getAvatarUri(item.author_avatar, item.authorName) }}
+              source={{ uri: getAvatarUri(item.authorAvatar, item.authorName) }}
               style={styles.authorAvatar}
               accessibilityLabel={tFormat('Photo de profil de {name}', { name: item.authorName || tText('l’auteur') })}
             />
