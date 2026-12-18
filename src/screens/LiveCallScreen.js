@@ -137,10 +137,23 @@ export default function LiveCallScreen({ navigation, route }) {
         return;
       }
       if (!callSessionIdRef.current && conversationId) {
-        const { data: session } = await supabase.from('call_sessions').insert({ conversation_id: conversationId, room_name: roomName, call_type: mode === 'video' ? 'video' : 'audio', status: 'ringing' }).select('id').maybeSingle();
-        if (session?.id) callSessionIdRef.current = session.id;
+        const { data: { user }, error: authError } = await supabase.auth.getUser();
+        if (authError || !user) throw new Error('Connectez-vous pour démarrer cet appel.');
+        const { data: session, error: sessionError } = await supabase
+          .from('call_sessions')
+          .insert({
+            conversation_id: conversationId,
+            room_name: roomName,
+            initiated_by: user.id,
+            call_type: mode === 'video' ? 'video' : 'audio',
+            status: 'ringing',
+          })
+          .select('id')
+          .single();
+        if (sessionError) throw sessionError;
+        callSessionIdRef.current = session.id;
       }
-      const token = providedToken || (await requestLiveKitToken(roomName, `user_${Date.now()}`).then((result) => result?.token).catch(() => null));
+      const token = providedToken || (await requestLiveKitToken(roomName).then((result) => result?.token).catch(() => null));
       if (!token || !livekitConfig?.url) throw new Error('Connexion LiveKit indisponible');
       const room = new Room({ adaptiveStream: true, dynacast: true });
       await room.prepareConnection(livekitConfig.url, token);
@@ -177,6 +190,7 @@ export default function LiveCallScreen({ navigation, route }) {
       callTimerRef.current = setInterval(() => setCallDuration((value) => value + 1), 1000);
     } catch (joinError) {
       console.warn('Appel indisponible :', joinError);
+      await AudioSession.stopAudioSession().catch(() => {});
       localizedAlert('Appel indisponible', 'La connexion a echoue. Vous pouvez reessayer.');
       setCallStatus(CALL_STATUS.RINGING);
     } finally { setConnecting(false); }
