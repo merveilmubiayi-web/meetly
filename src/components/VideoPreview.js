@@ -37,7 +37,6 @@ export default function VideoPreview({ post, active, onOpen }) {
       if (attempt?.catch) attempt.catch(() => setPlaying(false));
     } else {
       el.pause();
-      setPlaying(false);
     }
   }, [active]);
 
