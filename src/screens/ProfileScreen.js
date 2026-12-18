@@ -202,26 +202,23 @@ export default function ProfileScreen() {
     setFollowLoading(true);
     try {
       if (isFollowing) {
-        await supabase
+        const { error } = await supabase
           .from('follows')
           .delete()
           .eq('follower_id', sessionUser.id)
           .eq('following_id', userId);
+        if (error) throw error;
         setIsFollowing(false);
-        setFollowersCount((c) => Math.max(0, c - 1));
+        setFollowersCount((count) => Math.max(0, count - 1));
       } else {
-        await supabase
+        const status = userData?.is_public ? 'ACCEPTED' : 'PENDING';
+        const { error } = await supabase
           .from('follows')
-          .insert({ follower_id: sessionUser.id, following_id: userId, status: userData?.is_public ? 'ACCEPTED' : 'PENDING' });
+          .insert({ follower_id: sessionUser.id, following_id: userId, status });
+        if (error) throw error;
         setIsFollowing(true);
-        setFollowersCount((c) => c + 1);
-        // Créer une notification pour la personne suivie
-        await supabase.from('notifications').insert({
-          recipient_id: userId,
-          sender_id: sessionUser.id,
-          type: 'follow',
-          message: 'a commencé à te suivre.',
-        });
+        if (status === 'ACCEPTED') setFollowersCount((count) => count + 1);
+        else localizedAlert('Demande envoyée', 'Ta demande sera visible après validation du profil.');
       }
     } catch (err) {
       console.error('Erreur follow:', err);
