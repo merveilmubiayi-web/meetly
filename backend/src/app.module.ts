@@ -26,6 +26,8 @@ import { CallsModule } from './calls/calls.module';
         HOST: Joi.string().default('0.0.0.0'),
         CORS_ORIGINS: Joi.string().allow('').default(''),
         REDIS_URL: Joi.string().uri({ scheme: ['redis', 'rediss'] }).allow(''),
+        SUPABASE_URL: Joi.string().uri({ scheme: ['https'] }).allow('').default(''),
+        SUPABASE_ANON_KEY: Joi.string().allow('').default(''),
         JWT_SECRET: Joi.when('NODE_ENV', {
           is: 'production',
           then: Joi.string().min(32).required(),
