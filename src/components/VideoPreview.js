@@ -1,4 +1,4 @@
-import { createElement, useEffect, useRef, useState } from 'react';
+import { createElement, useCallback, useEffect, useRef, useState } from 'react';
 import { Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Video from 'react-native-video';
 import { useI18n } from '../i18n/I18nContext';
@@ -26,6 +26,7 @@ export default function VideoPreview({ post, active, onOpen }) {
   const [duration, setDuration] = useState(0);
   const { tText } = useI18n();
   const webVideoRef = useRef(null);
+  const setWebVideoRef = useCallback((node) => { webVideoRef.current = node; }, []);
   const thumb = thumbFailed ? null : getVideoThumbnailUri(post);
 
   useEffect(() => {
@@ -48,7 +49,7 @@ export default function VideoPreview({ post, active, onOpen }) {
         Platform.OS === 'web' ? (
           // #t=0.001 force Safari/iOS à afficher la première image au lieu d'un rectangle noir
           createElement('video', {
-            ref: webVideoRef,
+            ref: setWebVideoRef,
             src: `${post.mediaUrl}#t=0.001`,
             muted: true,
             loop: true,
