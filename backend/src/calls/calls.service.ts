@@ -215,6 +215,47 @@ export class CallsService {
     }
   }
 
+  async liveStreamToken(userId: string, roomName: string, isHost: boolean, supabaseAccessToken?: string) {
+    const supabaseUrl = this.config.get<string>('SUPABASE_URL');
+    const anonKey = this.config.get<string>('SUPABASE_ANON_KEY');
+    if (!supabaseUrl || !anonKey || !supabaseAccessToken) {
+      throw new ForbiddenException('A valid Supabase session is required for live access');
+    }
+
+    const headers = { apikey: anonKey, Authorization: 'Bearer ' + supabaseAccessToken };
+    const authResponse = await fetch(new URL('/auth/v1/user', supabaseUrl), { headers });
+    if (!authResponse.ok) throw new ForbiddenException('Supabase session is invalid');
+    const supabaseUser = await authResponse.json() as { id?: string };
+    if (supabaseUser.id !== userId) throw new ForbiddenException('Session identity mismatch');
+
+    const endpoint = new URL('/rest/v1/call_sessions', supabaseUrl);
+    endpoint.searchParams.set('room_name', 'eq.' + roomName);
+    endpoint.searchParams.set('status', 'eq.started');
+    endpoint.searchParams.set('select', 'id,room_name,initiated_by,status');
+    const liveResponse = await fetch(endpoint, { headers });
+    if (!liveResponse.ok) throw new ForbiddenException('Live access could not be verified');
+    const rows = await liveResponse.json() as Array<{ room_name: string; initiated_by: string; status: string }>;
+    const live = rows.find((row) => row.room_name === roomName && row.status === 'started');
+    if (!live) throw new NotFoundException('Live room is no longer active');
+    if (isHost && live.initiated_by !== userId) {
+      throw new ForbiddenException('Only the live owner can publish');
+    }
+
+    const apiKey = this.config.get<string>('LIVEKIT_API_KEY');
+    const secret = this.config.get<string>('LIVEKIT_API_SECRET');
+    const serverUrl = this.config.get<string>('LIVEKIT_URL');
+    if (!apiKey || !secret || !serverUrl) throw new BadRequestException('LiveKit is not configured');
+    const token = await this.jwt.signAsync({
+      iss: apiKey,
+      sub: userId,
+      video: { roomJoin: true, room: roomName, canPublish: isHost, canSubscribe: true },
+    }, {
+      secret, algorithm: 'HS256', expiresIn: '2h',
+      header: { typ: 'JWT', alg: 'HS256' },
+    });
+    return { serverUrl, token, expiresIn: 7200 };
+  }
+
   async token(userId: string, callId: string) {
     const member = await this.participant(userId, callId);
     if (member.call.status !== 'ACCEPTED' || member.response !== 'ACCEPTED') {
