@@ -16,7 +16,6 @@ import {
   BackIcon,
   LogoutIcon,
   CameraIcon,
-  EditIcon,
   GridIcon,
   HeartIcon,
   PinIcon,
@@ -331,7 +330,7 @@ export default function ProfileScreen() {
       setUserData((prev) => ({ ...prev, bio: bioDraft }));
       setBioModalVisible(false);
       localizedAlert('Profil', 'Description mise à jour.');
-    } catch (error) {
+    } catch (_error) {
       localizedAlert('Erreur', "Impossible de mettre à jour ta description.");
     }
   };
