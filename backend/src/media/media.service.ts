@@ -169,6 +169,7 @@ export class MediaService {
         ['profiles', 'cover_url'],
         ['stories', 'media_url'],
         ['post_media', 'url'],
+        ['comments', 'media_url'],
         ['message_attachments', 'storage_key'],
       ];
       for (const [table, column] of resources) {
