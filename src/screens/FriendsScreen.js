@@ -141,6 +141,7 @@ export default function FriendsScreen({ navigation }) {
         .channel(uniqueChannelName(`friends-graph-${uid}`))
         .on('postgres_changes', { event: '*', schema: 'public', table: 'follows', filter: `following_id=eq.${uid}` }, refresh)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'follows', filter: `follower_id=eq.${uid}` }, refresh)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'follows', filter: `following_id=eq.${uid}` }, refresh)
         .subscribe();
     });
 
