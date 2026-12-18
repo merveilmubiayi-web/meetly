@@ -33,7 +33,7 @@ import { getAvatarUri } from '../constants/assets';
 import { supabase } from '../lib/supabase';
 import { createAudioRecorder } from '../utils/audioRecorder';
 import { usePresence } from '../utils/presenceManager';
-import { uploadToCloudinary } from '../utils/cloudinaryUpload';
+import { uploadPrivateMedia, getPrivateMediaDownloadUrl } from '../services/privateMedia';
 import { uniqueChannelName } from '../utils/realtime';
 
 const formatMessageTime = (dateStr, language) => {
@@ -104,7 +104,6 @@ export default function ChatScreen({ navigation, route }) {
   const recordTimerRef = useRef(null);
   const typingTimeoutRef = useRef(null);
   const broadcastChannelRef = useRef(null);
-  const uploadCounterRef = useRef(0);
   const lastMarkedReadRef = useRef(null);
 
   // 1. Charger utilisateur
@@ -162,7 +161,7 @@ export default function ChatScreen({ navigation, route }) {
     const loadMessages = async () => {
       const { data, error } = await supabase
         .from('messages')
-        .select('*')
+        .select('*, message_attachments(*)')
         .eq('conversation_id', chatId)
         .is('deleted_at', null)
         .order('created_at', { ascending: true })
@@ -175,16 +174,36 @@ export default function ChatScreen({ navigation, route }) {
       }
       if (!active) return;
 
-      const serverMessages = (data || []).map((msg) => ({
-        id: msg.id,
-        senderId: msg.sender_id,
-        mediaType: msg.media_type || 'text',
-        mediaUrl: msg.media_url,
-        timestamp: msg.created_at,
-        text: msg.body,
-        readAt: null,
-        status: 'sent',
-        pollData: msg.media_type === 'poll' && msg.body?.startsWith('{') ? JSON.parse(msg.body) : null,
+      const serverMessages = await Promise.all((data || []).map(async (msg) => {
+        const attachment = msg.message_attachments?.[0] || null;
+        const mimeType = attachment?.mime_type || '';
+        const mediaType = mimeType.startsWith('image/') ? 'image'
+          : mimeType.startsWith('video/') ? 'video'
+          : mimeType.startsWith('audio/') ? 'audio'
+          : 'text';
+        let mediaUrl = attachment?.storage_key ? `tigris://${attachment.storage_key}` : null;
+        if (attachment?.storage_key && msg.sender_id === currentUser?.id) {
+          try {
+            mediaUrl = await getPrivateMediaDownloadUrl(attachment.storage_key);
+          } catch (mediaError) {
+            console.warn('Own attachment preview is unavailable:', mediaError?.message || mediaError);
+          }
+        }
+        let pollData = null;
+        if (msg.body?.startsWith('{')) {
+          try { pollData = JSON.parse(msg.body); } catch { pollData = null; }
+        }
+        return {
+          id: msg.id,
+          senderId: msg.sender_id,
+          mediaType,
+          mediaUrl,
+          timestamp: msg.created_at,
+          text: msg.body,
+          readAt: null,
+          status: 'sent',
+          pollData,
+        };
       }));
 
       setMessages((prev) => {
@@ -200,7 +219,7 @@ export default function ChatScreen({ navigation, route }) {
       const lastIncoming = [...serverMessages].reverse().find((m) => m.senderId !== currentUser?.id);
       if (currentUser?.id && lastIncoming && lastIncoming.id !== lastMarkedReadRef.current) {
         lastMarkedReadRef.current = lastIncoming.id;
-        supabase.rpc('mark_conversation_read', { p_conversation_id: chatId }).then(() => {}, () => {});
+        supabase.from('message_receipts').upsert({ message_id: lastIncoming.id, user_id: currentUser.id, read_at: new Date().toISOString() }).then(({ error: receiptError }) => { if (receiptError) console.warn('Read receipt failed:', receiptError.message); });
       }
 
       setTimeout(() => {
@@ -251,55 +270,64 @@ export default function ChatScreen({ navigation, route }) {
     }
   };
 
-  // ─── 🚀 ENVOI OPTIMISTE GÉNÉRIQUE ───
+  const persistAttachmentMessage = async ({ uri, mimeType, fileName, text }) => {
+    const uploaded = await uploadPrivateMedia(uri, { fileName, mimeType });
+    const { data: message, error: messageError } = await supabase
+      .from('messages')
+      .insert({
+        conversation_id: chatId,
+        sender_id: currentUser.id,
+        body: text,
+        type: 'TEXT',
+        client_message_id: Crypto.randomUUID(),
+      })
+      .select('id, created_at')
+      .single();
+    if (messageError) throw messageError;
+
+    const { error: attachmentError } = await supabase.from('message_attachments').insert({
+      message_id: message.id,
+      storage_key: uploaded.key,
+      file_name: fileName,
+      mime_type: uploaded.mimeType,
+      size_bytes: uploaded.sizeBytes,
+    });
+    if (attachmentError) {
+      await supabase.from('messages').delete().eq('id', message.id);
+      throw attachmentError;
+    }
+    let mediaUrl = `tigris://${uploaded.key}`;
+    try { mediaUrl = await getPrivateMediaDownloadUrl(uploaded.key); } catch {}
+    return { ...message, mediaUrl, mediaType: uploaded.mimeType.startsWith('image/') ? 'image' : uploaded.mimeType.startsWith('video/') ? 'video' : 'audio' };
+  };
+
+  // ─── ENVOI OPTIMISTE : LE SCHÉMA MESSAGES NE CONTIENT QUE BODY/TYPE ───
   const sendOptimisticPayload = async ({ text, mediaType = 'text', mediaUrl = null, pollData = null }) => {
     if (!currentUser || !chatId) return;
-
     const tempId = makeTempId('temp');
     const nowIso = getIsoNow();
-
     const optimisticMessage = {
-      id: tempId,
-      senderId: currentUser.id,
-      mediaType,
-      mediaUrl,
-      timestamp: nowIso,
-      text,
-      pollData,
-      readAt: null,
-      status: 'sending',
+      id: tempId, senderId: currentUser.id, mediaType, mediaUrl,
+      timestamp: nowIso, text, pollData, readAt: null, status: 'sending',
     };
-
     setMessages((prev) => [...prev, optimisticMessage]);
     setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 50);
 
     try {
-      const { data, error } = await supabase
-        .from('messages')
-        .insert({
-          conversation_id: chatId,
-          sender_id: currentUser.id,
-          body: pollData ? JSON.stringify(pollData) : text,
-          media_type: mediaType,
-          media_url: mediaUrl,
-        })
-        .select()
-        .single();
-
+      const { data, error } = await supabase.from('messages').insert({
+        conversation_id: chatId,
+        sender_id: currentUser.id,
+        body: pollData ? JSON.stringify(pollData) : text,
+        type: 'TEXT',
+        client_message_id: Crypto.randomUUID(),
+      }).select('id, created_at').single();
       if (error) throw error;
-
-      setMessages((prev) =>
-        prev.map((msg) =>
-          msg.id === tempId
-            ? { ...msg, id: data.id, timestamp: data.created_at, status: 'sent' }
-            : msg
-        )
-      );
+      setMessages((prev) => prev.map((msg) =>
+        msg.id === tempId ? { ...msg, id: data.id, timestamp: data.created_at, status: 'sent' } : msg
+      ));
     } catch (error) {
       console.error('Erreur envoi message :', error);
-      setMessages((prev) =>
-        prev.map((msg) => (msg.id === tempId ? { ...msg, status: 'failed' } : msg))
-      );
+      setMessages((prev) => prev.map((msg) => msg.id === tempId ? { ...msg, status: 'failed' } : msg));
     }
   };
 
@@ -312,47 +340,35 @@ export default function ChatScreen({ navigation, route }) {
 
   const handleRetryMessage = async (failedMsg) => {
     if (!failedMsg || !currentUser || !chatId) return;
-
-    setMessages((prev) =>
-      prev.map((m) => (m.id === failedMsg.id ? { ...m, status: 'sending' } : m))
-    );
-
+    setMessages((prev) => prev.map((m) => m.id === failedMsg.id ? { ...m, status: 'sending' } : m));
     try {
-      let mediaUrl = failedMsg.mediaUrl;
-      if (failedMsg.mediaUrl && (failedMsg.mediaUrl.startsWith('file://') || failedMsg.mediaUrl.startsWith('blob:'))) {
-        uploadCounterRef.current += 1;
-        mediaUrl = await uploadToCloudinary(failedMsg.mediaUrl, {
-          resourceType: failedMsg.mediaType === 'audio' ? 'audio' : failedMsg.mediaType === 'video' ? 'video' : 'image',
-          fileName: `retry_${uploadCounterRef.current}`,
+      let data;
+      if (failedMsg.mediaUrl && /^(file|content|blob):/i.test(failedMsg.mediaUrl)) {
+        const mimeType = failedMsg.mediaType === 'audio' ? 'audio/mp4'
+          : failedMsg.mediaType === 'video' ? 'video/mp4' : 'image/jpeg';
+        data = await persistAttachmentMessage({
+          uri: failedMsg.mediaUrl,
+          mimeType,
+          fileName: `retry_${Date.now()}.${mimeType === 'audio/mp4' ? 'm4a' : mimeType === 'video/mp4' ? 'mp4' : 'jpg'}`,
+          text: failedMsg.text || 'Média',
         });
-      }
-
-      const { data, error } = await supabase
-        .from('messages')
-        .insert({
+      } else {
+        const result = await supabase.from('messages').insert({
           conversation_id: chatId,
           sender_id: currentUser.id,
-          body: failedMsg.text,
-          media_type: failedMsg.mediaType,
-          media_url: mediaUrl,
-        })
-        .select()
-        .single();
-
-      if (error) throw error;
-
-      setMessages((prev) =>
-        prev.map((m) =>
-          m.id === failedMsg.id
-            ? { ...m, id: data.id, mediaUrl: data.media_url, timestamp: data.created_at, status: 'sent' }
-            : m
-        )
-      );
+          body: failedMsg.text || '',
+          type: 'TEXT',
+          client_message_id: Crypto.randomUUID(),
+        }).select('id, created_at').single();
+        if (result.error) throw result.error;
+        data = result.data;
+      }
+      setMessages((prev) => prev.map((m) => m.id === failedMsg.id
+        ? { ...m, id: data.id, mediaUrl: data.mediaUrl || m.mediaUrl, timestamp: data.created_at, status: 'sent' }
+        : m));
     } catch (err) {
       console.error('Retry failed:', err);
-      setMessages((prev) =>
-        prev.map((m) => (m.id === failedMsg.id ? { ...m, status: 'failed' } : m))
-      );
+      setMessages((prev) => prev.map((m) => m.id === failedMsg.id ? { ...m, status: 'failed' } : m));
     }
   };
 
@@ -392,63 +408,27 @@ export default function ChatScreen({ navigation, route }) {
     if (!audioRecorderRef.current) return;
     if (recordTimerRef.current) clearInterval(recordTimerRef.current);
     setIsRecordingActive(false);
-
     try {
       const { uri, duration } = await audioRecorderRef.current.stop();
       audioRecorderRef.current = null;
-
-      if (!uri || duration < 0.8) {
-        return;
-      }
-
+      if (!uri || duration < 0.8) return;
       const tempId = makeTempId('temp_voice');
-      const nowIso = getIsoNow();
-
-      const optimisticVoice = {
-        id: tempId,
-        senderId: currentUser.id,
-        mediaType: 'audio',
-        mediaUrl: uri,
-        timestamp: nowIso,
-        text: 'Note vocale',
-        readAt: null,
-        status: 'sending',
-      };
-
-      setMessages((prev) => [...prev, optimisticVoice]);
-      setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 50);
-
-      const mediaUrl = await uploadToCloudinary(uri, {
-        resourceType: 'audio',
+      setMessages((prev) => [...prev, {
+        id: tempId, senderId: currentUser.id, mediaType: 'audio', mediaUrl: uri,
+        timestamp: getIsoNow(), text: 'Note vocale', readAt: null, status: 'sending',
+      }]);
+      const data = await persistAttachmentMessage({
+        uri,
+        mimeType: 'audio/mp4',
         fileName: `voice_${chatId}_${Date.now()}.m4a`,
+        text: 'Note vocale',
       });
-
-      const { data, error } = await supabase
-        .from('messages')
-        .insert({
-          conversation_id: chatId,
-          sender_id: currentUser.id,
-          body: 'Note vocale',
-          media_type: 'audio',
-          media_url: mediaUrl,
-        })
-        .select()
-        .single();
-
-      if (error) throw error;
-
-      setMessages((prev) =>
-        prev.map((m) =>
-          m.id === tempId ? { ...m, id: data.id, mediaUrl: data.media_url, status: 'sent' } : m
-        )
-      );
+      setMessages((prev) => prev.map((m) => m.id === tempId
+        ? { ...m, id: data.id, mediaUrl: data.mediaUrl, timestamp: data.created_at, status: 'sent' }
+        : m));
     } catch (error) {
       console.error('Erreur envoi note vocale :', error);
-      setMessages((prev) =>
-        prev.map((m) =>
-          m.id.startsWith('temp_voice_') ? { ...m, status: 'failed' } : m
-        )
-      );
+      setMessages((prev) => prev.map((m) => m.id.startsWith('temp_voice_') ? { ...m, status: 'failed' } : m));
     }
   };
 
@@ -456,7 +436,6 @@ export default function ChatScreen({ navigation, route }) {
   const handlePickMedia = async (type = 'gallery') => {
     setAttachModalVisible(false);
     if (!chatId || !currentUser) return;
-
     try {
       let result;
       if (type === 'camera') {
@@ -465,87 +444,46 @@ export default function ChatScreen({ navigation, route }) {
           localizedAlert('Permission requise', 'L’accès à la caméra est nécessaire.');
           return;
         }
-        result = await ImagePicker.launchCameraAsync({
-          mediaTypes: ['images', 'videos'],
-          allowsEditing: false,
-          quality: 0.8,
-        });
+        result = await ImagePicker.launchCameraAsync({ mediaTypes: ['images', 'videos'], allowsEditing: false, quality: 0.8 });
       } else {
         const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
         if (!perm.granted) {
           localizedAlert('Permission requise', 'L’accès à la galerie est nécessaire.');
           return;
         }
-        result = await ImagePicker.launchImageLibraryAsync({
-          mediaTypes: ['images', 'videos'],
-          allowsEditing: false,
-          quality: 0.8,
-        });
+        result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images', 'videos'], allowsEditing: false, quality: 0.8 });
       }
-
       if (result.canceled || !result.assets?.length) return;
       const asset = result.assets[0];
       if (!asset.uri) return;
-
-      const isVideo = asset.type === 'video' || asset.uri.endsWith('.mp4') || asset.uri.endsWith('.mov');
+      const isVideo = asset.type === 'video' || /\.(mp4|mov|webm)$/i.test(asset.uri);
+      const mimeType = isVideo ? 'video/mp4' : 'image/jpeg';
       const tempId = `temp_media_${Date.now()}`;
-      const nowIso = new Date().toISOString();
-
-      const optimisticMedia = {
-        id: tempId,
-        senderId: currentUser.id,
-        mediaType: isVideo ? 'video' : 'image',
-        mediaUrl: asset.uri,
-        timestamp: nowIso,
-        text: isVideo ? 'Vidéo' : 'Photo',
-        readAt: null,
-        status: 'sending',
-      };
-
-      setMessages((prev) => [...prev, optimisticMedia]);
-      setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 50);
-
-      const uploadedUrl = await uploadToCloudinary(asset.uri, {
-        resourceType: isVideo ? 'video' : 'image',
+      const label = isVideo ? 'Vidéo' : 'Photo';
+      setMessages((prev) => [...prev, {
+        id: tempId, senderId: currentUser.id, mediaType: isVideo ? 'video' : 'image',
+        mediaUrl: asset.uri, timestamp: getIsoNow(), text: label, readAt: null, status: 'sending',
+      }]);
+      const data = await persistAttachmentMessage({
+        uri: asset.uri,
+        mimeType,
         fileName: `chat_media_${Date.now()}.${isVideo ? 'mp4' : 'jpg'}`,
+        text: label,
       });
-
-      const { data, error } = await supabase
-        .from('messages')
-        .insert({
-          conversation_id: chatId,
-          sender_id: currentUser.id,
-          body: isVideo ? 'Vidéo' : 'Photo',
-          media_type: isVideo ? 'video' : 'image',
-          media_url: uploadedUrl,
-        })
-        .select()
-        .single();
-
-      if (error) throw error;
-
-      setMessages((prev) =>
-        prev.map((m) =>
-          m.id === tempId ? { ...m, id: data.id, mediaUrl: data.media_url, status: 'sent' } : m
-        )
-      );
-    } catch (err) {
-      console.error('Erreur média :', err);
-      setMessages((prev) =>
-        prev.map((m) => (m.id.startsWith('temp_media_') ? { ...m, status: 'failed' } : m))
-      );
+      setMessages((prev) => prev.map((m) => m.id === tempId
+        ? { ...m, id: data.id, mediaUrl: data.mediaUrl, timestamp: data.created_at, status: 'sent' }
+        : m));
+    } catch (error) {
+      console.error('Erreur média :', error);
+      localizedAlert('Envoi du média', error?.message || 'Le média n’a pas pu être envoyé.');
+      setMessages((prev) => prev.map((m) => m.id.startsWith('temp_media_') ? { ...m, status: 'failed' } : m));
     }
   };
 
   // 📄 Partage de document
   const handlePickDocument = async () => {
     setAttachModalVisible(false);
-    // Simuler/envoyer un document sélectionné
-    await sendOptimisticPayload({
-      text: '📄 Document_Meetly.pdf (1.2 MB)',
-      mediaType: 'document',
-      mediaUrl: 'https://meetly.app/docs/sample.pdf',
-    });
+    localizedAlert('Documents', 'La sélection et le partage de documents seront activés avec le sélecteur de fichiers sécurisé.');
   };
 
   // 📍 Partage de localisation GPS
