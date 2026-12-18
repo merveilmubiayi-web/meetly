@@ -73,3 +73,52 @@ jobs:
 
       - name: Lint frontend
         run: npx eslint App.js index.js src
+
+
+  native-android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout reviewed branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.ref || github.ref }}
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Install exact locked dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Generate Android native project
+        run: npx expo prebuild --platform android --no-install --non-interactive
+      - name: Compile Android debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
+
+  native-ios:
+    runs-on: macos-15
+    steps:
+      - name: Checkout reviewed branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.ref || github.ref }}
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install exact locked dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Generate iOS native project
+        run: npx expo prebuild --platform ios --no-install --non-interactive
+      - name: Install CocoaPods
+        working-directory: ios
+        run: pod install --repo-update
+      - name: Compile iOS simulator app
+        working-directory: ios
+        run: xcodebuild -workspace Meetly.xcworkspace -scheme Meetly -sdk iphonesimulator -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
