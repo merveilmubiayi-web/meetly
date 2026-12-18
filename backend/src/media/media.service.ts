@@ -41,29 +41,33 @@ export class MediaService {
     return createHmac('sha256', key).update(value).digest();
   }
 
-  private presign(method: 'PUT' | 'GET', objectKey: string): string {
+  private presign(method: 'PUT' | 'GET', objectKey: string, contentType?: string): string {
     const config = this.configuration();
     const now = new Date();
-    const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, '');
+    const amzDate = now.toISOString().replace(/[:-]|\\.\\d{3}/g, '');
     const dateStamp = amzDate.slice(0, 8);
     const host = config.endpoint.host;
     const path = `/${this.encode(config.bucket)}/${objectKey.split('/').map((part) => this.encode(part)).join('/')}`;
     const scope = `${dateStamp}/${config.region}/s3/aws4_request`;
+    const signedHeaders = contentType ? 'content-type;host' : 'host';
     const params: Record<string, string> = {
       'X-Amz-Algorithm': 'AWS4-HMAC-SHA256',
       'X-Amz-Credential': `${config.accessKey}/${scope}`,
       'X-Amz-Date': amzDate,
       'X-Amz-Expires': String(URL_TTL_SECONDS),
-      'X-Amz-SignedHeaders': 'host',
+      'X-Amz-SignedHeaders': signedHeaders,
     };
     const canonicalQuery = Object.entries(params)
       .map(([key, value]) => [this.encode(key), this.encode(value)] as const)
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
       .map(([key, value]) => `${key}=${value}`)
       .join('&');
-    const canonicalRequest = [method, path, canonicalQuery, `host:${host}\n`, 'host', 'UNSIGNED-PAYLOAD'].join('\n');
+    const canonicalHeaders = contentType
+      ? `content-type:${contentType}\\nhost:${host}\\n`
+      : `host:${host}\\n`;
+    const canonicalRequest = [method, path, canonicalQuery, canonicalHeaders, signedHeaders, 'UNSIGNED-PAYLOAD'].join('\\n');
     const stringToSign = ['AWS4-HMAC-SHA256', amzDate, scope,
-      createHash('sha256').update(canonicalRequest).digest('hex')].join('\n');
+      createHash('sha256').update(canonicalRequest).digest('hex')].join('\\n');
     const dateKey = this.sign(`AWS4${config.secretKey}`, dateStamp);
     const regionKey = this.sign(dateKey, config.region);
     const serviceKey = this.sign(regionKey, 's3');
@@ -73,7 +77,8 @@ export class MediaService {
   }
 
   createUploadUrl(userId: string, input: { fileName: string; mimeType: string; sizeBytes: number }) {
-    const extension = ALLOWED_TYPES[input.mimeType.toLowerCase()];
+    const mimeType = input.mimeType.toLowerCase();
+    const extension = ALLOWED_TYPES[mimeType];
     if (!extension) throw new BadRequestException('Unsupported media type');
     if (!Number.isSafeInteger(input.sizeBytes) || input.sizeBytes < 1 || input.sizeBytes > MAX_FILE_SIZE) {
       throw new BadRequestException('File size must be between 1 byte and 25 MB');
@@ -84,16 +89,16 @@ export class MediaService {
     const key = `users/${userId}/${randomUUID()}.${extension}`;
     return {
       key,
-      uploadUrl: this.presign('PUT', key),
+      uploadUrl: this.presign('PUT', key, mimeType),
       method: 'PUT',
-      headers: { 'Content-Type': input.mimeType.toLowerCase() },
+      headers: { 'Content-Type': mimeType },
       expiresIn: URL_TTL_SECONDS,
       maxSizeBytes: MAX_FILE_SIZE,
     };
   }
 
   createDownloadUrl(userId: string, key: string) {
-    if (!key.startsWith(`users/${userId}/`) || key.includes('..') || key.includes('\\') || key.length > 512) {
+    if (!key.startsWith(`users/${userId}/`) || key.includes('..') || key.includes('\\\\') || key.length > 512) {
       throw new NotFoundException('Media object not found');
     }
     return {
