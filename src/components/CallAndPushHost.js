@@ -100,7 +100,17 @@ export default function CallAndPushHost({ navigationRef, userId }) {
   // L'appel expire tout seul si personne ne répond
   useEffect(() => {
     if (!incoming) return undefined;
-    const id = setTimeout(() => setIncoming(null), CALL_MAX_AGE_MS);
+    const id = setTimeout(async () => {
+      // Expire uniquement si l'appel est toujours en sonnerie : ne jamais
+      // écraser un accept/reject arrivé juste avant le délai.
+      const { error } = await supabase
+        .from('call_sessions')
+        .update({ status: 'missed', ended_at: new Date().toISOString() })
+        .eq('id', incoming.id)
+        .eq('status', 'ringing');
+      if (error) console.warn('Incoming call expiry failed:', error.message);
+      setIncoming(null);
+    }, CALL_MAX_AGE_MS);
     return () => clearTimeout(id);
   }, [incoming]);
 
