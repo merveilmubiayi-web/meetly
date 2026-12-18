@@ -8,6 +8,7 @@ import { getAvatarUri } from '../constants/assets';
 import { useThemeStyles } from '../constants/themeStyles';
 import { useI18n } from '../i18n/I18nContext';
 import { supabase } from '../lib/supabase';
+import { resolveMediaReference } from '../services/privateMedia';
 import { uniqueChannelName } from '../utils/realtime';
 
 const PAGE_SIZE = 30;
@@ -114,7 +115,10 @@ export default function ChatListScreen({ navigation }) {
       });
       if (requestId !== requestIdRef.current) return;
       if (error) throw error;
-      const page = data || [];
+      const page = await Promise.all((data || []).map(async (entry) => ({
+        ...entry,
+        other_avatar_url: await resolveMediaReference(entry.other_avatar_url || null).catch(() => null),
+      })));
       setItems((prev) => (reset
         ? page
         : [...prev, ...page.filter((entry) => !prev.some((existing) => existing.conversation_id === entry.conversation_id))]));
