@@ -138,7 +138,7 @@ export default function ProfileScreen() {
       .eq('following_id', userId)
       .maybeSingle();
     setIsFollowing(!!data);
-  }, [sessionUser?.id, userId, isOwnProfile]);
+  }, [sessionUser, userId, isOwnProfile];
 
   useFocusEffect(
     useCallback(() => {
@@ -200,10 +200,6 @@ export default function ProfileScreen() {
       supabase.removeChannel(channel);
     };
   }, [userId]);
-
-  useEffect(() => {
-    setBioDraft(userData?.bio || '');
-  }, [userData]);
 
   // --- Actions ---
 
@@ -552,7 +548,7 @@ export default function ProfileScreen() {
               {isOwnProfile ? (
                 <TouchableOpacity
                   style={styles.primaryButton}
-                  onPress={() => setBioModalVisible(true)}
+                  onPress={() => { setBioDraft(userData?.bio || ''); setBioModalVisible(true); }}
                   disabled={uploading}
                 >
                   <Text style={styles.primaryButtonText}>
