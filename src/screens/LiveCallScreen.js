@@ -238,8 +238,16 @@ export default function LiveCallScreen({ navigation, route }) {
   useEffect(() => {
     if (autoJoin || !initialSessionId || callStatus !== CALL_STATUS.RINGING) return undefined;
     const timeout = setTimeout(async () => {
-      await updateCallSession('missed', { ended_at: new Date().toISOString() });
-      setCallStatus(CALL_STATUS.ENDED);
+      // N'expire que si l'appel sonne encore : un accept arrivé au même instant
+      // doit gagner la course contre le délai.
+      const { data: missed, error } = await supabase.from('call_sessions')
+        .update({ status: 'missed', ended_at: new Date().toISOString() })
+        .eq('id', initialSessionId)
+        .eq('status', 'ringing')
+        .select('id')
+        .maybeSingle();
+      if (error) console.warn('Call timeout update failed:', error.message);
+      if (missed?.id) setCallStatus(CALL_STATUS.ENDED);
     }, CALL_MAX_AGE_MS);
     return () => clearTimeout(timeout);
   }, [autoJoin, callStatus, initialSessionId, updateCallSession]);
