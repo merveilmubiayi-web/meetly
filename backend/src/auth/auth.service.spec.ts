@@ -208,6 +208,7 @@ describe('AuthService', () => {
   it('rejects an invalid Supabase access token', async () => {
     jest.spyOn(global, 'fetch').mockResolvedValue({
       ok: false,
+      status: 401,
       json: async () => ({}),
     } as Response);
     await expect(
