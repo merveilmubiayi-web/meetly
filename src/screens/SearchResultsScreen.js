@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import SkeletonLoader from '../components/SkeletonLoader';
 import { getAvatarUri } from '../constants/assets';
 import { supabase } from '../lib/supabase';
+import { resolveMediaReference } from '../services/privateMedia';
 import { useSafeBottomPadding } from '../utils/safeAreaHelpers';
 
 export default function SearchResultsScreen({ navigation, route }) {
@@ -36,17 +37,26 @@ export default function SearchResultsScreen({ navigation, route }) {
   useEffect(() => {
     let active = true;
     const loadPosts = async () => {
-      const { data, error } = await supabase.from('posts').select('*').order('created_at', { ascending: false });
+      const { data, error } = await supabase.from('posts').select('*').order('created_at', { ascending: false }).limit(100);
       if (!active) return;
       if (error) console.warn('Search posts failed:', error.message);
-      setPosts((data || []).map((post) => ({
+      const avatarCache = new Map();
+      const resolveAvatar = (reference) => {
+        if (!reference) return Promise.resolve(null);
+        if (!avatarCache.has(reference)) {
+          avatarCache.set(reference, resolveMediaReference(reference).catch(() => null));
+        }
+        return avatarCache.get(reference);
+      };
+      const nextPosts = await Promise.all((data || []).map(async (post) => ({
         ...post,
         authorId: post.author_id,
         authorName: post.author_name,
-        authorAvatar: post.author_avatar,
+        authorAvatar: await resolveAvatar(post.author_avatar || null),
         mediaUrl: post.media_url,
         createdAt: post.created_at,
       })));
+      if (active) setPosts(nextPosts);
       setLoading(false);
     };
     loadPosts();
