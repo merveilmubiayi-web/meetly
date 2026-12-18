@@ -198,7 +198,7 @@ export default function GroupChatScreen({ navigation, route }) {
         .limit(PAGE_SIZE);
       if (error) throw error;
       const page = data || [];
-      setMessages((prev) => [...prev, ...page.filter((m) => !prev.some((existing) => existing.id === m.id))]);
+      setMessages((prev) => [...prev, ...page.map(mapGroupMessage).filter((m) => !prev.some((existing) => existing.id === m.id))]);
       setHasOlder(page.length === PAGE_SIZE);
     } catch (error) {
       console.error('Erreur chargement des anciens messages :', error);
