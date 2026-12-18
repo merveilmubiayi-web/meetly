@@ -56,7 +56,7 @@ export default function PostCard({ post, onComment, onOpenProfile }) {
     };
     loadPostState().catch((error) => console.warn('Post state could not be loaded:', error?.message || error));
     return () => { active = false; };
-  }, [post.id, post.media_url, post.author_avatar, post.profile?.avatar_url]);
+  }, [post.id, post.media_url, post.author_avatar, post.profile?.avatar_url, post.type]);
 
   const requireUser = async () => {
     const { data } = await supabase.auth.getUser();
