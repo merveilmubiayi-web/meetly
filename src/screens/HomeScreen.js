@@ -14,7 +14,7 @@ import SkeletonLoader from '../components/SkeletonLoader';
 import { getAvatarUri } from '../constants/assets';
 import ActiveLivesBar from './ActiveLivesBar';
 import { supabase } from '../lib/supabase';
-import { uploadPrivateMedia, getPrivateMediaDownloadUrl } from '../services/privateMedia';
+import { uploadPrivateMedia, getPrivateMediaDownloadUrl, resolveMediaReference } from '../services/privateMedia';
 import { uniqueChannelName } from '../utils/realtime';
 import {
   MenuIcon,
@@ -450,7 +450,15 @@ export default function HomeScreen({ navigation, route }) {
       latestComments: Array.isArray(item.latest_comments) ? item.latest_comments : [],
     });
 
-    const postsList = (postsResult.data || []).map(mapPost).filter((item) => ['text', 'image', 'video'].includes(item.type));
+    const postsList = (await Promise.all((postsResult.data || []).map(async (row) => {
+      const post = mapPost(row);
+      const [mediaUrl, authorAvatar, thumbnailUrl] = await Promise.all([
+        resolveMediaReference(post.mediaUrl).catch(() => null),
+        resolveMediaReference(post.authorAvatar).catch(() => null),
+        resolveMediaReference(post.thumbnailUrl).catch(() => null),
+      ]);
+      return { ...post, mediaUrl, authorAvatar, thumbnailUrl };
+    }))).filter((item) => ['text', 'image', 'video'].includes(item.type));
     const storiesList = (storiesResult.data || []).map(mapPost).filter((item) => isStoryVisible(item.createdAt));
 
     setStories(storiesList);
