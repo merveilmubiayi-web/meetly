@@ -81,3 +81,9 @@ export async function getPrivateMediaDownloadUrl(key) {
   if (!result.downloadUrl) throw new Error('Le serveur n’a pas fourni de lien de lecture.');
   return result.downloadUrl;
 }
+
+export async function resolveMediaReference(reference) {
+  if (typeof reference !== 'string' || !reference) return null;
+  if (!reference.startsWith('tigris://')) return reference;
+  return getPrivateMediaDownloadUrl(reference.slice('tigris://'.length));
+}
