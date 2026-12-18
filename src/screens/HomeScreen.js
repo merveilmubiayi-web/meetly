@@ -1016,6 +1016,10 @@ export default function HomeScreen({ navigation, route }) {
                 {activePost ? (
                   <Text style={styles.commentModalSubtitle}>Publication de {activePost.authorName || 'Anonyme'}</Text>
                 ) : null}
+                {modalComments.length === 0 ? (
+                  <View style={styles.commentEmpty}>
+                    <Text style={styles.commentEmptyText}>Aucun commentaire pour l’instant.</Text>
+                  </View>
                 ) : (
                   <FlatList
                     data={modalComments}
