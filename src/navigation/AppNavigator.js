@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 import BottomTabBar from '../components/BottomTabBar';
 import CallAndPushHost from '../components/CallAndPushHost';
+import CallAndPushHost from '../components/CallAndPushHost';
 import { useAuth } from '../contexts/AuthContext';
 import { useApp } from '../contexts/AppContext';
 import { useThemeMode } from '../contexts/ThemeContext';
@@ -21,6 +22,7 @@ import HomeScreen from '../screens/HomeScreen';
 import GroupChatScreen from '../screens/GroupChatScreen';
 import GroupInfoScreen from '../screens/GroupInfoScreen';
 import LiveCallScreen from '../screens/LiveCallScreen';
+import LiveRoomScreen from '../screens/LiveRoomScreen';
 import LiveStreamScreen from '../screens/LiveStreamScreen';
 import LiveViewerScreen from '../screens/LiveViewerScreen';
 import LoginScreen from '../screens/LoginScreen';
@@ -111,7 +113,7 @@ export default function AppNavigator() {
               <Stack.Screen name="CallScreen" component={CallScreen} />
               <Stack.Screen name="StudioPostScreen" component={StudioPostScreen} />
               <Stack.Screen name="LiveCallScreen" component={LiveCallScreen} />
-              <Stack.Screen name="LiveRoomScreen" getComponent={() => require('../screens/LiveRoomScreen').default} />
+              <Stack.Screen name="LiveRoomScreen" component={LiveRoomScreen} />
               <Stack.Screen name="LiveStreamScreen" component={LiveStreamScreen} />
               <Stack.Screen name="LiveViewerScreen" component={LiveViewerScreen} />
               <Stack.Screen name="TikTokScreen" component={TikTokScreen} options={{ gestureEnabled: false }} />
