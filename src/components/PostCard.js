@@ -5,7 +5,7 @@ import { useI18nAlert } from '../i18n/useI18nAlert';
 import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from "./I18nText";
 import { getAvatarUri } from '../constants/assets';
 import { supabase } from '../lib/supabase';
-import { getPrivateMediaDownloadUrl } from '../services/privateMedia';
+import { resolveMediaReference } from '../services/privateMedia';
 
 export default function PostCard({ post, onComment, onOpenProfile }) {
   const localizedAlert = useI18nAlert();
@@ -14,6 +14,7 @@ export default function PostCard({ post, onComment, onOpenProfile }) {
   const [saved, setSaved] = useState(false);
   const [likes, setLikes] = useState(Number(post.likes_count || 0));
   const [mediaUrl, setMediaUrl] = useState(null);
+  const [authorAvatarUrl, setAuthorAvatarUrl] = useState(null);
   const [authorAvatar, setAuthorAvatar] = useState(null);
 
   useEffect(() => {
@@ -49,18 +50,18 @@ export default function PostCard({ post, onComment, onOpenProfile }) {
       }
 
       const storedUrl = mediaResult.data?.[0]?.url || post.media_url || null;
-      if (!storedUrl) return;
-      if (/^https:\/\//i.test(storedUrl)) {
-        setMediaUrl(storedUrl);
-      } else if (storedUrl.startsWith('tigris://')) {
-        // Private assets are owner-readable until shared-resource authorization is enabled server-side.
-        try {
-          const key = storedUrl.slice('tigris://'.length);
-          const signedUrl = await getPrivateMediaDownloadUrl(key);
-          if (active) setMediaUrl(signedUrl);
-        } catch (error) {
-          console.warn('Post media is not yet authorized for this viewer:', error?.message || error);
+      const avatarReference = post.author_avatar || post.profile?.avatar_url || null;
+      try {
+        const [resolvedMedia, resolvedAvatar] = await Promise.all([
+          storedUrl ? resolveMediaReference(storedUrl) : Promise.resolve(null),
+          avatarReference ? resolveMediaReference(avatarReference) : Promise.resolve(null),
+        ]);
+        if (active) {
+          setMediaUrl(resolvedMedia);
+          setAuthorAvatarUrl(resolvedAvatar);
         }
+      } catch (error) {
+        console.warn('Post media could not be resolved for this viewer:', error?.message || error);
       }
     };
     loadPostState().catch((error) => console.warn('Post state could not be loaded:', error?.message || error));
@@ -122,7 +123,7 @@ export default function PostCard({ post, onComment, onOpenProfile }) {
   return (
     <View style={styles.card}>
       <TouchableOpacity style={styles.authorRow} onPress={() => onOpenProfile?.(post.author_id)}>
-        <Image source={{ uri: authorAvatar || getAvatarUri(post.author_avatar || post.profile?.avatar_url, authorName) }} style={styles.avatar} />
+        <Image source={{ uri: authorAvatar || getAvatarUri(authorAvatarUrl, authorName) }} style={styles.avatar} />
         <View>
           <Text translate={false} style={styles.author}>{authorName}</Text>
           <Text style={styles.date} translate={false}>{new Date(post.created_at).toLocaleDateString(language)}</Text>
