@@ -49,7 +49,7 @@ export class CallsService {
       orderBy: { createdAt: 'desc' },
       take: 20,
       select: {
-        id: true, type: true, status: true, expiresAt: true, createdAt: true,
+        id: true, type: true, status: true, roomName: true, expiresAt: true, createdAt: true,
         startedBy: { select: { id: true, displayName: true, username: true, avatarUrl: true } },
       },
     });
@@ -67,7 +67,7 @@ export class CallsService {
 
     // Serialize call creation for both participants. Transaction-scoped advisory
     // locks close the race where concurrent requests both observe no active call.
-    return this.db.$transaction(async (tx) => {
+    const created = await this.db.$transaction(async (tx) => {
       for (const participantId of participantIds) {
         await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${participantId}, 0))`;
       }
@@ -95,6 +95,22 @@ export class CallsService {
         },
       });
     });
+    this.gateway.emitToUser(targetUserId, 'call:incoming', created);
+    return created;
+  }
+
+  async getForParticipant(userId: string, callId: string) {
+    const call = await this.db.call.findFirst({
+      where: { id: callId, participants: { some: { userId } } },
+      select: {
+        id: true, type: true, status: true, roomName: true,
+        expiresAt: true, createdAt: true, acceptedAt: true, endedAt: true,
+        startedBy: { select: { id: true, displayName: true, username: true, avatarUrl: true } },
+        participants: { select: { userId: true, response: true, joinedAt: true, leftAt: true } },
+      },
+    });
+    if (!call) throw new NotFoundException('Call not found');
+    return call;
   }
 
   async respond(userId: string, callId: string, response: 'ACCEPTED' | 'REJECTED') {
