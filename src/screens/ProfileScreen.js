@@ -53,6 +53,7 @@ export default function ProfileScreen() {
   const [followersCount, setFollowersCount] = useState(0);
   const [followingCount, setFollowingCount] = useState(0);
   const [isFollowing, setIsFollowing] = useState(false);
+  const [followStatus, setFollowStatus] = useState(null);
   const [followLoading, setFollowLoading] = useState(false);
 
   // Charger l'utilisateur connecté
@@ -159,7 +160,8 @@ export default function ProfileScreen() {
       .eq('follower_id', sessionUser.id)
       .eq('following_id', userId)
       .maybeSingle();
-    setIsFollowing(!!data);
+    setFollowStatus(data?.status || null);
+    setIsFollowing(Boolean(data));
   }, [sessionUser, userId, isOwnProfile]);
 
   useFocusEffect(
@@ -209,7 +211,8 @@ export default function ProfileScreen() {
           .eq('following_id', userId);
         if (error) throw error;
         setIsFollowing(false);
-        setFollowersCount((count) => Math.max(0, count - 1));
+        if (followStatus === 'ACCEPTED') setFollowersCount((count) => Math.max(0, count - 1));
+        setFollowStatus(null);
       } else {
         const status = userData?.is_public ? 'ACCEPTED' : 'PENDING';
         const { error } = await supabase
@@ -217,6 +220,7 @@ export default function ProfileScreen() {
           .insert({ follower_id: sessionUser.id, following_id: userId, status });
         if (error) throw error;
         setIsFollowing(true);
+        setFollowStatus(status);
         if (status === 'ACCEPTED') setFollowersCount((count) => count + 1);
         else localizedAlert('Demande envoyée', 'Ta demande sera visible après validation du profil.');
       }
@@ -564,7 +568,7 @@ export default function ProfileScreen() {
                           <UserPlusIcon size={16} color="#ffffff" />
                         )}
                         <Text style={styles.primaryButtonText}>
-                          {isFollowing ? 'Abonné' : 'Suivre'}
+                          {isFollowing ? (followStatus === 'PENDING' ? 'Demande envoyée' : 'Abonné') : 'Suivre'}
                         </Text>
                       </View>
                     )}
