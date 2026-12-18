@@ -10,6 +10,7 @@ on:
       - "package.json"
       - "package-lock.json"
       - "src/**"
+      - "tests/**"
       - ".github/workflows/meetly-frontend.yml"
   push:
     branches:
