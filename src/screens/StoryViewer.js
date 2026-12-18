@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Dimensions, Image, PanResponder, Platform, StatusBar, StyleSheet, View } from 'react-native';
 import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
 import { supabase } from '../lib/supabase';
-import { getPrivateMediaDownloadUrl } from '../services/privateMedia';
+import { resolveMediaReference } from '../services/privateMedia';
 
 const { width } = Dimensions.get('window');
 const DEFAULT_ADVANCE_MS = 5000;
@@ -85,20 +85,21 @@ export default function StoryViewer({ navigation, route }) {
         const profileById = new Map(resolvedProfiles);
         const list = await Promise.all(rows.map(async (item) => {
           const profile = profileById.get(item.author_id);
-          let mediaUrl = item.media_url;
-          if (typeof mediaUrl === 'string' && mediaUrl.startsWith('tigris://')) {
-            try {
-              mediaUrl = await getPrivateMediaDownloadUrl(mediaUrl.slice('tigris://'.length));
-            } catch (error) {
-              console.warn('Story media is not authorized for this viewer yet:', error?.message || error);
-              mediaUrl = null;
-            }
+          let mediaUrl = null;
+          let authorAvatar = null;
+          try {
+            [mediaUrl, authorAvatar] = await Promise.all([
+              resolveMediaReference(item.media_url),
+              resolveMediaReference(profile?.avatar_url || null),
+            ]);
+          } catch (error) {
+            console.warn('Story media could not be resolved:', error?.message || error);
           }
           return {
             ...item,
             authorId: item.author_id,
             authorName: profile?.name || 'Meetly',
-            authorAvatar: profile?.avatar_url || null,
+            authorAvatar,
             mediaUrl,
             type: item.media_type,
             createdAt: item.created_at,
