@@ -1,4 +1,4 @@
-import React, { createElement, useCallback, useEffect, useRef, useState } from 'react';
+import React, { createElement, useCallback, useEffect, useState } from 'react';
 import { SafeAreaView, StyleSheet, View } from 'react-native';
 import { Room, RoomEvent, Track } from 'livekit-client';
 import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from '../components/I18nText';
@@ -7,16 +7,15 @@ import { livekitConfig } from '../config/livekit';
 import { supabase } from '../lib/supabase';
 
 function BrowserTrack({ track }) {
-  const elementRef = useRef(null);
+  const [element, setElement] = useState(null);
   useEffect(() => {
-    const element = elementRef.current;
     if (!element || !track) return undefined;
     track.attach(element);
     return () => { try { track.detach(element); } catch {} };
-  }, [track]);
+  }, [element, track]);
   const isVideo = track?.kind === Track.Kind.Video;
   return createElement(isVideo ? 'video' : 'audio', {
-    ref: elementRef,
+    ref: setElement,
     autoPlay: true,
     playsInline: true,
     muted: track?.isMuted || false,
@@ -28,7 +27,7 @@ function BrowserTrack({ track }) {
 export default function LiveCallScreen({ navigation, route }) {
   const { room: roomName, mode = 'audio', token: providedToken, callSessionId, autoJoin = true } = route?.params || {};
   const roomRef = useRef(null);
-  const [status, setStatus] = useState('Connexion…');
+  const [status, setStatus] = useState(autoJoin ? 'Connexion…' : callSessionId ? 'Appel en attente de réponse…' : 'Appel en attente de réponse…');
   const [tracks, setTracks] = useState([]);
   const [muted, setMuted] = useState(false);
   const [camera, setCamera] = useState(mode === 'video');
@@ -71,7 +70,6 @@ export default function LiveCallScreen({ navigation, route }) {
     };
     if (autoJoin) start();
     else if (callSessionId) {
-      setStatus('Appel en attente de réponse…');
       const channel = supabase
         .channel(`call-session-web-${callSessionId}`)
         .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'call_sessions', filter: `id=eq.${callSessionId}` }, ({ new: next }) => {
@@ -85,7 +83,7 @@ export default function LiveCallScreen({ navigation, route }) {
         room?.disconnect().catch(() => {});
         roomRef.current = null;
       };
-    } else setStatus('Appel en attente de réponse…');
+    }
     return () => {
       active = false;
       room?.disconnect().catch(() => {});
