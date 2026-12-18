@@ -402,7 +402,9 @@ export default function HomeScreen({ navigation, route }) {
         return;
       }
       const profile = profileResult.data;
-      setCurrentUserProfile(profile ? { ...profile, displayName: profile.name, photoURL: profile.avatar_url } : null);
+      const photoURL = await resolveMediaReference(profile?.avatar_url || null).catch(() => null);
+      if (!active) return;
+      setCurrentUserProfile(profile ? { ...profile, displayName: profile.name, photoURL } : null);
       setSavedPostIds((savedResult.data || []).map((item) => item.post_id));
 
       const reactionMap = Object.fromEntries((likesResult.data || []).map((item) => [item.post_id, 'love']));
