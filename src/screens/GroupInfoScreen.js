@@ -7,6 +7,7 @@ import { getAvatarUri } from '../constants/assets';
 import { useI18n } from '../i18n/I18nContext';
 import { useI18nAlert } from '../i18n/useI18nAlert';
 import { supabase } from '../lib/supabase';
+import { uniqueChannelName } from '../utils/realtime';
 
 const MAX_TITLE = 60;
 
@@ -43,7 +44,7 @@ export default function GroupInfoScreen({ navigation, route }) {
   const exitToList = useCallback((message) => {
     if (exitedRef.current) return;
     exitedRef.current = true;
-    localizedAlert('Groupe', message, [{ text: 'OK', onPress: () => navigation.navigate('ChatListScreen') }]);
+    localizedAlert('Groupe', message, [{ text: 'OK', onPress: () => navigation.popTo('ChatListScreen') }]);
   }, [localizedAlert, navigation]);
 
   const load = useCallback(async () => {
@@ -86,7 +87,7 @@ export default function GroupInfoScreen({ navigation, route }) {
       };
 
       channel = supabase
-        .channel(`group-info-${conversationId}`)
+        .channel(uniqueChannelName(`group-info-${conversationId}`))
         .on('postgres_changes', { event: '*', schema: 'public', table: 'conversation_members', filter: `conversation_id=eq.${conversationId}` }, scheduleReload)
         .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'conversations', filter: `id=eq.${conversationId}` }, scheduleReload)
         .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'conversations', filter: `id=eq.${conversationId}` }, () => exitToList('Ce groupe a été supprimé.'))
@@ -186,7 +187,7 @@ export default function GroupInfoScreen({ navigation, route }) {
         onPress: async () => {
           exitedRef.current = true;
           if (await callRpc('leave_group', { p_conversation_id: conversationId })) {
-            navigation.navigate('ChatListScreen');
+            navigation.popTo('ChatListScreen');
           } else {
             exitedRef.current = false;
           }
@@ -204,7 +205,7 @@ export default function GroupInfoScreen({ navigation, route }) {
         onPress: async () => {
           exitedRef.current = true;
           if (await callRpc('delete_group', { p_conversation_id: conversationId })) {
-            navigation.navigate('ChatListScreen');
+            navigation.popTo('ChatListScreen');
           } else {
             exitedRef.current = false;
           }
