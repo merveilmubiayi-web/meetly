@@ -1,5 +1,5 @@
 import { useNavigation } from '@react-navigation/native';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Animated, FlatList, Image, StatusBar, StyleSheet, View } from 'react-native';
 import { useI18n } from '../i18n/I18nContext';
 import { useI18nAlert } from '../i18n/useI18nAlert';
@@ -45,7 +45,7 @@ const formatTime = (dateStr, tText, tFormat, language) => {
 // ──────────────────────────────────────────────────────────────
 function NotificationRow({ item, onPress, onDelete }) {
   const { tText, tFormat, language } = useI18n();
-  const translateX = useRef(new Animated.Value(0)).current;
+  const [translateX] = useState(() => new Animated.Value(0));
   const [revealed, setRevealed] = useState(false);
   const meta = getTypeMeta(item.type);
 
