@@ -1,6 +1,8 @@
 import { backendPost } from './backendApi';
 
 const MAX_MEDIA_BYTES = 25 * 1024 * 1024;
+const DOWNLOAD_URL_CACHE_MS = 4 * 60 * 1000;
+const downloadUrlCache = new Map();
 
 function inferMimeType(fileName, suppliedType, blobType) {
   if (suppliedType) return suppliedType.toLowerCase();
@@ -77,8 +79,11 @@ export async function uploadPrivateMedia(uri, {
 
 export async function getPrivateMediaDownloadUrl(key) {
   if (!key || typeof key !== 'string') throw new Error('Clé de média invalide.');
+  const cached = downloadUrlCache.get(key);
+  if (cached && cached.expiresAt > Date.now()) return cached.url;
   const result = await backendPost('/media/download-url', { key });
   if (!result.downloadUrl) throw new Error('Le serveur n’a pas fourni de lien de lecture.');
+  downloadUrlCache.set(key, { url: result.downloadUrl, expiresAt: Date.now() + DOWNLOAD_URL_CACHE_MS });
   return result.downloadUrl;
 }
 
