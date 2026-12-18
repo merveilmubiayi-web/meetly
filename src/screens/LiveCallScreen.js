@@ -216,7 +216,6 @@ export default function LiveCallScreen({ navigation, route }) {
     await closeCallSession(callStatus === CALL_STATUS.RINGING ? 'CANCELLED' : 'ENDED');
     setJoined(false);
     setReconnecting(false);
-    setRetryAvailable(false);
     setCallStatus(CALL_STATUS.ENDED);
     setIsMuted(false);
     if (goBack) navigation.goBack();
