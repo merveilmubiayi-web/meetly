@@ -21,6 +21,11 @@ export class CallsController {
     return this.calls.listIncoming(req.authUser!.userId);
   }
 
+  @Get(':callId')
+  getOne(@Req() req: AuthenticatedRequest, @Param('callId') id: string) {
+    return this.calls.getForParticipant(req.authUser!.userId, id);
+  }
+
   @Post()
   create(@Req() req: AuthenticatedRequest, @Body() body: CreateCallDto) {
     return this.calls.create(req.authUser!.userId, body.targetUserId, body.type);
