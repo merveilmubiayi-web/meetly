@@ -997,8 +997,25 @@ export default function HomeScreen({ navigation, route }) {
               </View>
             }
           />
-                    <Text style={styles.commentEmptyText}>Aucun commentaire pour l’instant.</Text>
-                  </View>
+
+          {/* Commentaire modal half screen */}
+          <Modal visible={commentModalVisible} transparent animationType="slide">
+            <View style={styles.commentModalOverlay}>
+              <TouchableOpacity style={styles.commentModalBackdrop} activeOpacity={1} onPress={closeCommentsModal} />
+              <KeyboardAvoidingView
+                behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+                style={styles.commentModalSheet} 
+              >
+                <View style={styles.commentModalHandle} />
+                <View style={styles.commentModalHeader}>
+                  <Text style={styles.commentModalTitle}>Commentaires</Text>
+                  <TouchableOpacity onPress={closeCommentsModal} style={styles.commentModalCloseButton}>
+                    <Text style={styles.commentModalClose}>✕</Text>
+                  </TouchableOpacity>
+                </View>
+                {activePost ? (
+                  <Text style={styles.commentModalSubtitle}>Publication de {activePost.authorName || 'Anonyme'}</Text>
+                ) : null}
                 ) : (
                   <FlatList
                     data={modalComments}
