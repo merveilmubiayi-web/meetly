@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Image, SafeAreaView, StatusBar, StyleSheet, View } from 'react-native';
+import { Animated, Easing, Image, Platform, SafeAreaView, StatusBar, StyleSheet, View } from 'react-native';
 import { useI18n } from '../i18n/I18nContext';
 import { useI18nAlert } from '../i18n/useI18nAlert';
 import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
 import { requestRecordingPermissionsAsync, setAudioModeAsync } from 'expo-audio';
-import { AudioSession, LiveKitRoom, VideoTrack, isTrackReference, useTracks } from '@livekit/react-native';
+import { AndroidAudioTypePresets, AudioSession, LiveKitRoom, VideoTrack, isTrackReference, useTracks } from '@livekit/react-native';
 import { Track } from 'livekit-client';
 import { Room, RoomEvent } from 'livekit-client';
 import { BackIcon, PhoneIcon, VideoIcon, MicIcon } from '../components/icons';
@@ -109,6 +109,13 @@ export default function LiveCallScreen({ navigation, route }) {
       const { granted } = await requestRecordingPermissionsAsync();
       if (!granted) return false;
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+      await AudioSession.configureAudio({
+        ios: { defaultOutput: 'earpiece' },
+        android: {
+          preferredOutputList: ['bluetooth', 'headset', 'earpiece', 'speaker'],
+          audioTypeOptions: AndroidAudioTypePresets.communication,
+        },
+      });
       await AudioSession.startAudioSession();
       return granted;
     } catch {
@@ -237,7 +244,21 @@ export default function LiveCallScreen({ navigation, route }) {
     if (room?.localParticipant) room.localParticipant.setMicrophoneEnabled(isMuted).catch(() => {});
     setIsMuted((value) => !value);
   };
-  const toggleSpeaker = () => setIsSpeaker((value) => !value);
+  const toggleSpeaker = async () => {
+    const nextSpeakerState = !isSpeaker;
+    try {
+      const outputs = await AudioSession.getAudioOutputs();
+      const output = Platform.OS === 'ios'
+        ? (nextSpeakerState ? 'force_speaker' : 'default')
+        : (nextSpeakerState ? 'speaker' : 'earpiece');
+      if (!outputs.includes(output)) throw new Error('Sortie audio indisponible');
+      await AudioSession.selectAudioOutput(output);
+      setIsSpeaker(nextSpeakerState);
+    } catch (error) {
+      console.warn('Changement de sortie audio impossible :', error);
+      localizedAlert('Sortie audio indisponible', 'Impossible de modifier la sortie audio sur cet appareil.');
+    }
+  };
   const toggleCamera = () => {
     const room = roomRef.current;
     if (room?.localParticipant?.setCameraEnabled) room.localParticipant.setCameraEnabled(!isCameraEnabled).catch(() => {});
