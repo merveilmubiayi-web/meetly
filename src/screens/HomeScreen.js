@@ -552,7 +552,8 @@ export default function HomeScreen({ navigation, route }) {
       if (isRemoving) {
         await supabase.from('post_reactions').delete().eq('post_id', post.id).eq('user_id', currentUserId).eq('type', 'LIKE');
       } else {
-        await supabase.from('post_reactions').upsert({ post_id: post.id, user_id: currentUserId, type: 'LIKE' });
+        const { error } = await supabase.from('post_reactions').insert({ post_id: post.id, user_id: currentUserId, type: 'LIKE' });
+        if (error && error.code !== '23505') throw error;
       }
       // Les compteurs sont recalculés côté base par le trigger post_reactions_sync_counters.
     } catch (err) {
