@@ -40,7 +40,8 @@ export class CallsService {
   }
 
   async registerPushToken(userId: string, token: string, platform: string) {
-    if (!token || token.length > 512 || !/^(Expo|Exponent)PushToken\\[.+\\]$/.test(token)) {
+    const validExpoToken = token?.startsWith('ExpoPushToken[') || token?.startsWith('ExponentPushToken[');
+    if (!validExpoToken || !token.endsWith(']') || token.length > 512) {
       throw new BadRequestException('Invalid Expo push token');
     }
     const normalizedPlatform = ['ios', 'android'].includes(platform) ? platform : 'unknown';
