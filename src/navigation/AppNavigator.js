@@ -1,7 +1,7 @@
-import { createNavigationContainerRef, NavigationContainer, StackActions } from '@react-navigation/native';
+import { CommonActions, createNavigationContainerRef, NavigationContainer } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
 import { useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 import BottomTabBar from '../components/BottomTabBar';
 import { useAuth } from '../contexts/AuthContext';
 import { useApp } from '../contexts/AppContext';
@@ -38,12 +38,41 @@ import TikTokScreen from '../screens/TikTokScreen';
 const Stack = createStackNavigator();
 const navigationRef = createNavigationContainerRef();
 
+const TAB_ROUTES = ['HomeScreen', 'FriendsScreen', 'ChatListScreen', 'NotificationScreen'];
+// Onglets : pas de transition ni de balayage « retour », comme une vraie barre d'onglets.
+const TAB_OPTIONS = { animation: 'none', gestureEnabled: false };
+
+const SCREEN_OPTIONS = {
+  headerShown: false,
+  gestureEnabled: true,
+  gestureDirection: 'horizontal',
+  // Web : sans ceci, un écran qui remplit la fenêtre passe en mode « page qui défile ». Comme le body
+  // est en overflow hidden, les listes s'étirent sans fin et plus aucun balayage ne fonctionne.
+  ...(Platform.OS === 'web' && { cardStyle: { flex: 1, minHeight: 0, overflow: 'hidden' } }),
+};
+
+// La pile reste [Accueil] ou [Accueil, onglet] : l'Accueil déjà ouvert est réutilisé (position
+// conservée) au lieu d'être recréé ou empilé en double.
+function openTab(name) {
+  if (!navigationRef.isReady()) return;
+  const { routes } = navigationRef.getRootState();
+  const home = routes.find((route) => route.name === 'HomeScreen') ?? { name: 'HomeScreen' };
+
+  if (name === 'HomeScreen' && navigationRef.getCurrentRoute()?.name === 'HomeScreen') {
+    navigationRef.navigate('HomeScreen', { scrollToTopAt: Date.now() });
+    return;
+  }
+
+  const nextRoutes = name === 'HomeScreen' ? [home] : [home, routes.findLast((route) => route.name === name) ?? { name }];
+  navigationRef.dispatch(CommonActions.reset({ index: nextRoutes.length - 1, routes: nextRoutes }));
+}
+
 export default function AppNavigator() {
   const { user, loading } = useAuth();
   const { unreadCounts } = useApp();
   const { theme } = useThemeMode();
 
-  const [currentRoute, setCurrentRoute] = useState('ChatListScreen');
+  const [currentRoute, setCurrentRoute] = useState('HomeScreen');
 
   if (loading) {
     return (
@@ -58,22 +87,22 @@ export default function AppNavigator() {
       ref={navigationRef}
       onReady={() => {
         const r = navigationRef.getCurrentRoute();
-        setCurrentRoute(r?.name ?? 'ChatListScreen');
+        setCurrentRoute(r?.name ?? 'HomeScreen');
       }}
       onStateChange={() => {
         const r = navigationRef.getCurrentRoute();
-        setCurrentRoute(r?.name ?? 'ChatListScreen');
+        setCurrentRoute(r?.name ?? 'HomeScreen');
       }}
     >
       <View style={[styles.appShell, { backgroundColor: theme.background }]}>
         <View style={[styles.navigatorContainer, { backgroundColor: theme.background }]}>
           {user ? (
-            <Stack.Navigator initialRouteName="ChatListScreen" screenOptions={{ headerShown: false, gestureEnabled: true, gestureDirection: 'horizontal' }}>
-              <Stack.Screen name="ChatListScreen" component={ChatListScreen} />
+            <Stack.Navigator screenOptions={SCREEN_OPTIONS}>
               <Stack.Screen name="HomeScreen" component={HomeScreen} />
               <Stack.Screen name="ProfileScreen" component={ProfileScreen} />
               <Stack.Screen name="AccountSettingsScreen" component={AccountSettingsScreen} />
-              <Stack.Screen name="FriendsScreen" component={FriendsScreen} />
+              <Stack.Screen name="FriendsScreen" component={FriendsScreen} options={TAB_OPTIONS} />
+              <Stack.Screen name="ChatListScreen" component={ChatListScreen} options={TAB_OPTIONS} />
               <Stack.Screen name="ChatRoom" component={ChatScreen} />
               <Stack.Screen name="GroupChatScreen" component={GroupChatScreen} />
               <Stack.Screen name="GroupInfoScreen" component={GroupInfoScreen} />
@@ -85,7 +114,7 @@ export default function AppNavigator() {
               <Stack.Screen name="LiveViewerScreen" component={LiveViewerScreen} />
               <Stack.Screen name="TikTokScreen" component={TikTokScreen} options={{ gestureEnabled: false }} />
               <Stack.Screen name="StoryViewer" component={StoryViewer} />
-              <Stack.Screen name="NotificationScreen" component={NotificationScreen} />
+              <Stack.Screen name="NotificationScreen" component={NotificationScreen} options={TAB_OPTIONS} />
               <Stack.Screen name="HelpScreen" component={HelpScreen} />
               <Stack.Screen name="SavedPosts" component={SavedPostsScreen} />
               <Stack.Screen name="SearchResults" component={SearchResultsScreen} />
@@ -95,7 +124,7 @@ export default function AppNavigator() {
               <Stack.Screen name="Certifications" component={CertificationsScreen} />
             </Stack.Navigator>
           ) : (
-            <Stack.Navigator screenOptions={{ headerShown: false, gestureEnabled: true, gestureDirection: 'horizontal' }}>
+            <Stack.Navigator screenOptions={SCREEN_OPTIONS}>
               <Stack.Screen name="RecentAccounts" component={RecentAccountsScreen} />
               <Stack.Screen name="LoginScreen" component={LoginScreen} />
               <Stack.Screen name="Register" component={RegisterScreen} />
@@ -103,16 +132,13 @@ export default function AppNavigator() {
           )}
         </View>
 
-        {user && ['HomeScreen', 'ChatListScreen', 'NotificationScreen', 'ProfileScreen'].includes(currentRoute) && (
+        {user && [...TAB_ROUTES, 'ProfileScreen'].includes(currentRoute) && (
           <BottomTabBar
-            navigation={{
-              navigate: (name, params) => navigationRef.current?.navigate(name, params),
-              replace: (name, params) => navigationRef.current?.dispatch(StackActions.replace(name, params)),
-            }}
+            onTabPress={openTab}
             activeTab={currentRoute}
             unreadMessages={unreadCounts.messages}
             unreadNotifs={unreadCounts.notifications}
-            onPlusPress={() => navigationRef.current?.navigate('StudioPostScreen')}
+            onPlusPress={() => navigationRef.navigate('StudioPostScreen')}
           />
         )}
       </View>
