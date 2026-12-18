@@ -46,9 +46,28 @@ export default function CallAndPushHost({ navigationRef, userId }) {
     setIncoming(null);
     try {
       const fresh = await loadCall(call.id);
-      if (!fresh || fresh.status !== 'ringing') { showDialog({ title: tText('Appel terminé'), message: tText('Cet appel n’est plus disponible.') }); return; }
-      const { error } = await supabase.from('call_sessions').update({ status: 'accepted' }).eq('id', call.id);
+      if (!isFreshIncomingCall(fresh)) {
+        if (fresh?.status === 'ringing') {
+          await supabase.from('call_sessions')
+            .update({ status: 'missed', ended_at: new Date().toISOString() })
+            .eq('id', call.id)
+            .eq('status', 'ringing');
+        }
+        showDialog({ title: tText('Appel terminé'), message: tText('Cet appel n’est plus disponible.') });
+        return;
+      }
+      // Acceptation atomique : deux appareils ne peuvent pas répondre au même appel.
+      const { data: accepted, error } = await supabase.from('call_sessions')
+        .update({ status: 'accepted' })
+        .eq('id', call.id)
+        .eq('status', 'ringing')
+        .select('id')
+        .maybeSingle();
       if (error) throw error;
+      if (!accepted?.id) {
+        showDialog({ title: tText('Appel terminé'), message: tText('Cet appel a déjà été pris ou terminé.') });
+        return;
+      }
       const tokenResp = await requestLiveKitToken(call.room_name);
       navigationRef.current?.navigate('LiveCallScreen', {
         room: call.room_name, conversationId: call.conversation_id, mode: call.call_type,
@@ -67,7 +86,10 @@ export default function CallAndPushHost({ navigationRef, userId }) {
   const decline = useCallback(async (call) => {
     if (!call?.id) return;
     setIncoming(null);
-    await supabase.from('call_sessions').update({ status: 'rejected', ended_at: new Date().toISOString() }).eq('id', call.id);
+    await supabase.from('call_sessions')
+      .update({ status: 'rejected', ended_at: new Date().toISOString() })
+      .eq('id', call.id)
+      .eq('status', 'ringing');
   }, []);
 
   // 1) Enregistrement push (+ renouvellement quand l'app revient au premier plan)
