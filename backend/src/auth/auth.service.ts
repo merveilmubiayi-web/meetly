@@ -158,6 +158,7 @@ export class AuthService {
           ...(username ? { username } : {}),
           ...(phoneNumber ? { phoneNumber } : {}),
         },
+        select: { id: true, email: true, displayName: true, createdAt: true },
       });
       return this.createSession(
         user,
