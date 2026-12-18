@@ -349,8 +349,6 @@ export class CallsService {
 
   async token(userId: string, callId: string, supabaseAccessToken?: string) {
     const member = await this.participant(userId, callId);
-    const otherUserId = member.call.participants.find((participant) => participant.userId !== userId)?.userId;
-    if (otherUserId) await this.assertSupabaseNotBlocked(userId, otherUserId, supabaseAccessToken);
     if (member.call.status !== 'ACCEPTED' || member.response !== 'ACCEPTED') {
       throw new ForbiddenException('Call has not been accepted');
     }
@@ -359,6 +357,7 @@ export class CallsService {
       select: { userId: true },
     });
     if (!otherParticipant) throw new NotFoundException('Call participant not found');
+    await this.assertSupabaseNotBlocked(userId, otherParticipant.userId, supabaseAccessToken);
     await this.assertParticipantsNotBlocked(userId, otherParticipant.userId);
 
     const apiKey = this.config.get<string>('LIVEKIT_API_KEY');
