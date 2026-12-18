@@ -230,8 +230,7 @@ export default function ChatScreen({ navigation, route }) {
         }
       }, 100);
 
-      // Aucune colonne de lecture fiable n'est définie dans le schéma actuel des messages.
-      // Les confirmations de lecture seront réintroduites uniquement lorsque le backend les exposera.
+      // Les accusés de lecture sont stockés dans message_receipts, séparément du contenu du message.
     };
 
     loadMessages();
@@ -241,6 +240,11 @@ export default function ChatScreen({ navigation, route }) {
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'messages', filter: `conversation_id=eq.${chatId}` },
+        loadMessages
+      )
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'message_attachments', filter: `conversation_id=eq.${chatId}` },
         loadMessages
       )
       .subscribe();
