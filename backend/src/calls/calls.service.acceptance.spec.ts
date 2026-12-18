@@ -35,7 +35,13 @@ describe('CallsService accepted call access', () => {
       userBlock: { findFirst: jest.fn().mockResolvedValue(null) },
       $transaction: jest.fn(async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx)),
     };
-    const service = new CallsService(db as never, {} as never, {} as never, gateway as never);
+    const service = new CallsService(
+      db as never,
+      {} as never,
+      { get: jest.fn() } as never,
+      gateway as never,
+    );
+    jest.spyOn(service as never, 'assertSupabaseNotBlocked').mockResolvedValue(undefined);
 
     await service.respond(calleeId, callId, 'ACCEPTED');
 
