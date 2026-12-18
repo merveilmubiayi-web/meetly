@@ -219,6 +219,12 @@ export default function ProfileScreen() {
           .from('follows')
           .insert({ follower_id: sessionUser.id, following_id: userId, status });
         if (error) throw error;
+        await supabase.from('notifications').insert({
+          recipient_id: userId,
+          sender_id: sessionUser.id,
+          type: status === 'PENDING' ? 'follow_request' : 'follow',
+          message: status === 'PENDING' ? 'vous a envoyé une demande de suivi.' : 'a commencé à vous suivre.',
+        });
         setIsFollowing(true);
         setFollowStatus(status);
         if (status === 'ACCEPTED') setFollowersCount((count) => count + 1);
