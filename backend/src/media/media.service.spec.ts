@@ -21,7 +21,7 @@ describe('MediaService', () => {
     const result = service.createUploadUrl('user-123', {
       fileName: 'photo.jpg', mimeType: 'image/jpeg', sizeBytes: 1024,
     });
-    expect(result.key).toMatch(/^users\\/user-123\\/[0-9a-f-]+\\.jpg$/);
+    expect(result.key).toMatch(/^users\/user-123\/[0-9a-f-]+\.jpg$/);
     expect(result.uploadUrl).toContain('https://t3.storage.dev/meetly-media/users/user-123/');
     expect(result.uploadUrl).toContain('X-Amz-Expires=300');
     expect(result.uploadUrl).toContain('X-Amz-SignedHeaders=content-type%3Bhost');
