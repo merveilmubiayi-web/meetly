@@ -33,7 +33,7 @@ export class MediaService {
 
   private encode(value: string): string {
     return encodeURIComponent(value).replace(/[!'()*]/g, (character) =>
-      \`%\${character.charCodeAt(0).toString(16).toUpperCase()}\`,
+      '%' + character.charCodeAt(0).toString(16).toUpperCase(),
     );
   }
 
@@ -47,12 +47,13 @@ export class MediaService {
     const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, '');
     const dateStamp = amzDate.slice(0, 8);
     const host = config.endpoint.host;
-    const path = \`/\${this.encode(config.bucket)}/\${objectKey.split('/').map((part) => this.encode(part)).join('/')}\`;
-    const scope = \`\${dateStamp}/\${config.region}/s3/aws4_request\`;
+    const path = '/' + this.encode(config.bucket) + '/' +
+      objectKey.split('/').map((part) => this.encode(part)).join('/');
+    const scope = dateStamp + '/' + config.region + '/s3/aws4_request';
     const signedHeaders = contentType ? 'content-type;host' : 'host';
     const params: Record<string, string> = {
       'X-Amz-Algorithm': 'AWS4-HMAC-SHA256',
-      'X-Amz-Credential': \`\${config.accessKey}/\${scope}\`,
+      'X-Amz-Credential': config.accessKey + '/' + scope,
       'X-Amz-Date': amzDate,
       'X-Amz-Expires': String(URL_TTL_SECONDS),
       'X-Amz-SignedHeaders': signedHeaders,
@@ -60,20 +61,20 @@ export class MediaService {
     const canonicalQuery = Object.entries(params)
       .map(([key, value]) => [this.encode(key), this.encode(value)] as const)
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-      .map(([key, value]) => \`\${key}=\${value}\`)
+      .map(([key, value]) => key + '=' + value)
       .join('&');
     const canonicalHeaders = contentType
-      ? \`content-type:\${contentType}\nhost:\${host}\n\`
-      : \`host:\${host}\n\`;
+      ? ['content-type:' + contentType, 'host:' + host, ''].join('\n')
+      : ['host:' + host, ''].join('\n');
     const canonicalRequest = [method, path, canonicalQuery, canonicalHeaders, signedHeaders, 'UNSIGNED-PAYLOAD'].join('\n');
     const stringToSign = ['AWS4-HMAC-SHA256', amzDate, scope,
       createHash('sha256').update(canonicalRequest).digest('hex')].join('\n');
-    const dateKey = this.sign(\`AWS4\${config.secretKey}\`, dateStamp);
+    const dateKey = this.sign('AWS4' + config.secretKey, dateStamp);
     const regionKey = this.sign(dateKey, config.region);
     const serviceKey = this.sign(regionKey, 's3');
     const signingKey = this.sign(serviceKey, 'aws4_request');
     const signature = createHmac('sha256', signingKey).update(stringToSign).digest('hex');
-    return \`\${config.endpoint.origin}\${path}?\${canonicalQuery}&X-Amz-Signature=\${signature}\`;
+    return config.endpoint.origin + path + '?' + canonicalQuery + '&X-Amz-Signature=' + signature;
   }
 
   createUploadUrl(userId: string, input: { fileName: string; mimeType: string; sizeBytes: number }) {
@@ -86,7 +87,7 @@ export class MediaService {
     if (!input.fileName.trim() || input.fileName.length > 255) {
       throw new BadRequestException('Invalid file name');
     }
-    const key = \`users/\${userId}/\${randomUUID()}.\${extension}\`;
+    const key = 'users/' + userId + '/' + randomUUID() + '.' + extension;
     return {
       key,
       uploadUrl: this.presign('PUT', key, mimeType),
@@ -98,7 +99,7 @@ export class MediaService {
   }
 
   createDownloadUrl(userId: string, key: string) {
-    if (!key.startsWith(\`users/\${userId}/\`) || key.includes('..') || key.includes('\\\\') || key.length > 512) {
+    if (!key.startsWith('users/' + userId + '/') || key.includes('..') || key.includes('\\') || key.length > 512) {
       throw new NotFoundException('Media object not found');
     }
     return {
