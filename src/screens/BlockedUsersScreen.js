@@ -8,6 +8,7 @@ import SkeletonLoader from '../components/SkeletonLoader';
 import { useThemeStyles } from '../constants/themeStyles';
 import { getAvatarUri } from '../constants/assets';
 import { supabase } from '../lib/supabase';
+import { resolveMediaReference } from '../services/privateMedia';
 import { uniqueChannelName } from '../utils/realtime';
 
 export default function BlockedUsersScreen({ navigation }) {
@@ -41,12 +42,13 @@ export default function BlockedUsersScreen({ navigation }) {
       }
       const { data: profiles, error: profilesError } = await supabase.from('profiles').select('*').in('id', ids);
       if (profilesError) console.warn('Blocked profiles load failed:', profilesError.message);
-      setBlockedUsers((profiles || []).map((profile) => ({
+      const resolvedProfiles = await Promise.all((profiles || []).map(async (profile) => ({
         ...profile,
         id: profile.id,
         displayName: profile.name,
-        photoURL: profile.avatar_url,
+        photoURL: await resolveMediaReference(profile.avatar_url || null).catch(() => null),
       })));
+      setBlockedUsers(resolvedProfiles);
       setLoading(false);
     };
     loadBlocked();
