@@ -137,7 +137,7 @@ export default function LiveCallScreen({ navigation, route }) {
         localizedAlert('Microphone requis', 'Autorisez l’accès au microphone pour démarrer un appel.');
         // Le correspondant a déjà accepté : libérer la session si le micro
         // est refusé, afin que l'appelant ne reste pas bloqué en sonnerie.
-        await closeCallSession('rejected');
+        await closeCallSession('ended');
         joinAttemptRef.current = false;
         setCallStatus(CALL_STATUS.ENDED);
         return;
