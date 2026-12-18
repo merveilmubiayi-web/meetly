@@ -367,7 +367,11 @@ export default function HomeScreen({ navigation, route }) {
 
     try {
       await stopAudioPlayback();
-      const player = createAudioPlayer(comment.mediaUrl, { updateInterval: 500 });
+      let audioSource = comment.mediaUrl;
+      if (audioSource.startsWith('tigris://')) {
+        audioSource = await getPrivateMediaDownloadUrl(audioSource.slice('tigris://'.length));
+      }
+      const player = createAudioPlayer(audioSource, { updateInterval: 500 });
       audioSubscriptionRef.current = player.addListener('playbackStatusUpdate', (status) => {
         if (status.didJustFinish) {
           stopAudioPlayback();
