@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Param, Post, Req, UseGuards } from '@nestjs/common';
 import { AccessTokenGuard, AuthenticatedRequest } from '../auth/access-token.guard';
-import { IsIn, IsUUID } from 'class-validator';
+import { IsBoolean, IsIn, IsNotEmpty, IsString, IsUUID, MaxLength } from 'class-validator';
 import { CallsService } from './calls.service';
 
 class CreateCallDto {
@@ -9,6 +9,10 @@ class CreateCallDto {
 }
 class RespondCallDto {
   @IsIn(['ACCEPTED', 'REJECTED']) response!: 'ACCEPTED' | 'REJECTED';
+}
+class LiveTokenDto {
+  @IsString() @IsNotEmpty() @MaxLength(256) roomName!: string;
+  @IsBoolean() isHost!: boolean;
 }
 
 @Controller('calls')
@@ -24,6 +28,13 @@ export class CallsController {
   @Get(':callId')
   getOne(@Req() req: AuthenticatedRequest, @Param('callId') id: string) {
     return this.calls.getForParticipant(req.authUser!.userId, id);
+  }
+
+  @Post('live-token')
+  liveToken(@Req() req: AuthenticatedRequest, @Body() body: LiveTokenDto) {
+    const rawSupabaseToken = req.headers['x-supabase-access-token'];
+    const supabaseAccessToken = typeof rawSupabaseToken === 'string' ? rawSupabaseToken : undefined;
+    return this.calls.liveStreamToken(req.authUser!.userId, body.roomName, body.isHost, supabaseAccessToken);
   }
 
   @Post()
