@@ -1,0 +1,72 @@
+name: Meetly frontend validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "App.js"
+      - "index.js"
+      - "app.json"
+      - "package.json"
+      - "package-lock.json"
+      - "src/**"
+      - ".github/workflows/meetly-frontend.yml"
+  push:
+    branches:
+      - "fix/remise-en-fonctionnement-complete"
+    paths:
+      - "App.js"
+      - "index.js"
+      - "app.json"
+      - "package.json"
+      - "package-lock.json"
+      - "src/**"
+      - ".github/workflows/meetly-frontend.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: meetly-frontend-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout reviewed branch
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Regenerate dependency lockfile
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
+      - name: Commit synchronized lockfile
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        run: |
+          if ! git diff --quiet -- package-lock.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add package-lock.json
+            git commit -m "chore: synchronize frontend dependency lockfile"
+            git push
+          fi
+
+      - name: Install exact locked dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Validate Expo configuration
+        run: npx expo config --type public
+
+      - name: Lint frontend
+        run: npm run lint
+
+      - name: Export web application
+        run: npx expo export --platform web
