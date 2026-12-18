@@ -153,35 +153,38 @@ export class MediaService {
     const anonKey = process.env.SUPABASE_ANON_KEY;
     if (!baseUrl || !anonKey || !supabaseAccessToken) return false;
 
-    const headers = {
-      apikey: anonKey,
-      Authorization: 'Bearer ' + supabaseAccessToken,
-    };
+    // Decode only the subject/expiry here. Supabase PostgREST verifies the JWT signature
+    // on each RLS query below, while the subject must match the backend-authenticated user.
     try {
-      const authResponse = await fetch(new URL('/auth/v1/user', baseUrl), { headers });
-      if (!authResponse.ok) return false;
-      const supabaseUser = await authResponse.json() as { id?: string };
-      if (supabaseUser.id !== userId) return false;
+      const parts = supabaseAccessToken.split('.');
+      if (parts.length !== 3) return false;
+      const claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')) as { sub?: string; exp?: number };
+      if (claims.sub !== userId || (claims.exp && claims.exp * 1000 <= Date.now())) return false;
 
+      const headers = { apikey: anonKey, Authorization: 'Bearer ' + supabaseAccessToken };
       const reference = 'tigris://' + key;
-      const resources: Array<[string, string]> = [
-        ['profiles', 'avatar_url'],
-        ['profiles', 'cover_url'],
-        ['stories', 'media_url'],
-        ['post_media', 'url'],
-        ['comments', 'media_url'],
-        ['message_attachments', 'storage_key'],
+      const resources: Array<[string, string, string]> = [
+        ['profiles', 'avatar_url', reference],
+        ['profiles', 'cover_url', reference],
+        ['stories', 'media_url', reference],
+        ['post_media', 'url', reference],
+        ['comments', 'media_url', reference],
+        ['message_attachments', 'storage_key', key],
       ];
-      for (const [table, column] of resources) {
+      const checks = await Promise.all(resources.map(async ([table, column, value]) => {
         const endpoint = new URL('/rest/v1/' + table, baseUrl);
-        endpoint.searchParams.set(column, 'eq.' + (column === 'storage_key' ? key : reference));
+        endpoint.searchParams.set(column, 'eq.' + value);
         endpoint.searchParams.set('select', 'id');
-        const response = await fetch(endpoint, { headers });
-        if (!response.ok) continue;
-        const rows = await response.json() as Array<{ id?: string }>;
-        if (Array.isArray(rows) && rows.length > 0) return true;
-      }
-      return false;
+        try {
+          const response = await fetch(endpoint, { headers });
+          if (!response.ok) return false;
+          const rows = await response.json() as Array<{ id?: string }>;
+          return Array.isArray(rows) && rows.length > 0;
+        } catch {
+          return false;
+        }
+      }));
+      return checks.some(Boolean);
     } catch {
       return false;
     }
