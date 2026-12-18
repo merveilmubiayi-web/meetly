@@ -138,7 +138,7 @@ export default function ProfileScreen() {
       .eq('following_id', userId)
       .maybeSingle();
     setIsFollowing(!!data);
-  }, [sessionUser, userId, isOwnProfile];
+  }, [sessionUser, userId, isOwnProfile]);
 
   useFocusEffect(
     useCallback(() => {
