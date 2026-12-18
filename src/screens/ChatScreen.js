@@ -182,7 +182,7 @@ export default function ChatScreen({ navigation, route }) {
           : mimeType.startsWith('audio/') ? 'audio'
           : 'text';
         let mediaUrl = attachment?.storage_key ? `tigris://${attachment.storage_key}` : null;
-        if (attachment?.storage_key && msg.sender_id === currentUser?.id) {
+        if (attachment?.storage_key) {
           try {
             mediaUrl = await getPrivateMediaDownloadUrl(attachment.storage_key);
           } catch (mediaError) {
