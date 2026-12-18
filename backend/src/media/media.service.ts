@@ -58,7 +58,7 @@ export class MediaService {
     };
     const canonicalQuery = Object.entries(params)
       .map(([key, value]) => [this.encode(key), this.encode(value)] as const)
-      .sort(([a], [b]) => a.localeCompare(b))
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
       .map(([key, value]) => `${key}=${value}`)
       .join('&');
     const canonicalRequest = [method, path, canonicalQuery, `host:${host}\n`, 'host', 'UNSIGNED-PAYLOAD'].join('\n');
