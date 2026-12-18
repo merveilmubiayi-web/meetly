@@ -36,6 +36,23 @@ async function postJson(path, body, accessToken) {
   return payload;
 }
 
+async function getJson(path, accessToken) {
+  const response = await fetch(API_BASE_URL + path, {
+    method: 'GET',
+    headers: {
+      Accept: 'application/json',
+      ...(accessToken ? { Authorization: 'Bearer ' + accessToken } : {}),
+    },
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new Error(payload.message || 'Le serveur Meetly est indisponible.');
+    error.status = response.status;
+    throw error;
+  }
+  return payload;
+}
+
 async function createBackendSession(userId) {
   const { data, error } = await supabase.auth.getSession();
   if (error) throw error;
@@ -104,6 +121,17 @@ export async function backendPost(path, body, { retryUnauthorized = true } = {})
     if (!retryUnauthorized || (error.status !== 401 && error.status !== 403)) throw error;
     token = await getBackendAccessToken({ forceRefresh: true });
     return postJson(path, body, token);
+  }
+}
+
+export async function backendGet(path, { retryUnauthorized = true } = {}) {
+  let token = await getBackendAccessToken();
+  try {
+    return await getJson(path, token);
+  } catch (error) {
+    if (!retryUnauthorized || (error.status !== 401 && error.status !== 403)) throw error;
+    token = await getBackendAccessToken({ forceRefresh: true });
+    return getJson(path, token);
   }
 }
 
