@@ -343,7 +343,7 @@ export default function LiveCallScreen({ navigation, route }) {
         )}
         <View style={styles.nameRow}><Text style={styles.recipientName}>{recipient.name}</Text><View style={[styles.onlineDot, recipientOnline && styles.onlineDotActive]} /></View>
         <Text style={styles.roomName}>{roomName}</Text>
-        <Text style={styles.callStatus}>{reconnecting ? 'Reconnexion...' : joined ? tFormat('En communication ({time})', { time: formatTimer(callDuration) }) : isRinging ? (recipientOnline ? 'Ça sonne...' : 'En attente...') : connecting ? 'Connexion en cours...' : (callStatus === CALL_STATUS.ENDED && retryAvailable) ? 'Connexion perdue' : 'Prêt à appeler'}</Text>
+        <Text style={styles.callStatus}>{reconnecting ? 'Reconnexion...' : joined ? tFormat('En communication ({time})', { time: formatTimer(callDuration) }) : isRinging ? (recipientOnline ? 'Ça sonne...' : 'En attente...') : connecting ? 'Connexion en cours...' : (callStatus === CALL_STATUS.ENDED && retryAvailable) ? 'Connexion perdue' : 'Appel terminé'}</Text>
         {!joined ? ((callStatus === CALL_STATUS.ENDED && retryAvailable) ? retryControls : waitingControls) : (
           <View style={styles.inCallControls}>
             <TouchableOpacity style={[styles.controlBtn, isMuted && styles.controlBtnActive]} onPress={toggleMute}><MicIcon size={24} color={isMuted ? '#ff3b30' : '#ffffff'} /><Text style={styles.controlLabel}>{isMuted ? 'Muet' : 'Micro'}</Text></TouchableOpacity>
