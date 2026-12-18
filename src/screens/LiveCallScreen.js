@@ -7,7 +7,7 @@ import { requestRecordingPermissionsAsync, setAudioModeAsync } from 'expo-audio'
 import { AndroidAudioTypePresets, AudioSession, LiveKitRoom, VideoTrack, isTrackReference, useTracks } from '@livekit/react-native';
 import { Room, RoomEvent, Track } from 'livekit-client';
 import { BackIcon, PhoneIcon, VideoIcon, MicIcon } from '../components/icons';
-import { requestLiveKitToken } from '../config/api';
+import { backendPost } from '../services/backendApi';
 import { cancelCall, endCall, getCall, getCallToken } from '../services/callsApi';
 import { livekitConfig } from '../config/livekit';
 import { supabase } from '../lib/supabase';
@@ -70,6 +70,7 @@ export default function LiveCallScreen({ navigation, route }) {
   const [isSpeaker, setIsSpeaker] = useState(false);
   const [isCameraEnabled, setIsCameraEnabled] = useState(mode === 'video');
   const [connecting, setConnecting] = useState(false);
+  const [serverUrl, setServerUrl] = useState(livekitConfig.url);
   const [reconnecting, setReconnecting] = useState(false);
   const [retryAvailable, setRetryAvailable] = useState(false);
   const [sessionChannelRetry, setSessionChannelRetry] = useState(0);
@@ -148,7 +149,9 @@ export default function LiveCallScreen({ navigation, route }) {
         token = tokenResult?.token;
       }
       if (!token && isLiveStream) {
-        token = (await requestLiveKitToken(roomName)).token;
+        const liveToken = await backendPost('/calls/live-token', { roomName, isHost: true });
+        token = liveToken.token;
+        setServerUrl(liveToken.serverUrl || livekitConfig.url);
       }
       if (!token || !livekitConfig?.url) throw new Error('Connexion LiveKit indisponible');
       const room = new Room({ adaptiveStream: true, dynacast: true });
