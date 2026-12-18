@@ -4,6 +4,8 @@ import { useI18n } from '../i18n/I18nContext';
 import { useI18nAlert } from '../i18n/useI18nAlert';
 import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
 import { requestRecordingPermissionsAsync, setAudioModeAsync } from 'expo-audio';
+import { AudioSession, LiveKitRoom, VideoTrack, isTrackReference, useTracks } from '@livekit/react-native';
+import { Track } from 'livekit-client';
 import { Room, RoomEvent } from 'livekit-client';
 import { BackIcon, PhoneIcon, VideoIcon, MicIcon } from '../components/icons';
 import { requestLiveKitToken } from '../config/api';
@@ -37,6 +39,22 @@ function RingingRing({ size, color, delay = 0 }) {
   return <Animated.View style={{ position: 'absolute', width: size, height: size, borderRadius: size / 2, borderWidth: 2, borderColor: color, transform: [{ scale }], opacity }} />;
 }
 
+function CallVideoStage() {
+  const tracks = useTracks([Track.Source.Camera]);
+  const visibleTracks = tracks.filter(isTrackReference);
+  return (
+    <View style={styles.videoStage}>
+      {visibleTracks.length ? visibleTracks.map((track) => (
+        <VideoTrack
+          key={track.publication.trackSid || track.participant.identity}
+          trackRef={track}
+          style={styles.videoTrack}
+        />
+      )) : <Text style={styles.videoWaiting}>En attente de la vidéo…</Text>}
+    </View>
+  );
+}
+
 const createRoomName = () => `meetly-${Math.floor(Math.random() * 9000 + 1000)}`;
 
 export default function LiveCallScreen({ navigation, route }) {
@@ -45,6 +63,7 @@ export default function LiveCallScreen({ navigation, route }) {
   const { room: roomParam = '', conversationId = null, mode = 'audio', token: providedToken = null, callSessionId: initialSessionId = null, autoJoin = false, recipientId = null, recipientName = null, recipientAvatar = null, isLiveStream = false } = route?.params || {};
   const [roomName] = useState(roomParam || createRoomName());
   const [joined, setJoined] = useState(false);
+  const [activeRoom, setActiveRoom] = useState(null);
   const [callStatus, setCallStatus] = useState(autoJoin ? CALL_STATUS.CONNECTING : CALL_STATUS.RINGING);
   const [isMuted, setIsMuted] = useState(false);
   const [isSpeaker, setIsSpeaker] = useState(false);
@@ -90,6 +109,7 @@ export default function LiveCallScreen({ navigation, route }) {
       const { granted } = await requestRecordingPermissionsAsync();
       if (!granted) return false;
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+      await AudioSession.startAudioSession();
       return granted;
     } catch {
       console.warn('Microphone permission error');
@@ -119,10 +139,12 @@ export default function LiveCallScreen({ navigation, route }) {
       await room.prepareConnection(livekitConfig.url, token);
       await room.connect(livekitConfig.url, token, { autoSubscribe: true });
       roomRef.current = room;
+      setActiveRoom(room);
       await room.localParticipant.setMicrophoneEnabled(true).catch(() => {});
       if (mode === 'video') await room.localParticipant.setCameraEnabled(isCameraEnabled).catch(() => {});
       const onDisconnected = () => {
         setJoined(false);
+        setActiveRoom(null);
         setReconnecting(false);
         setCallStatus(CALL_STATUS.ENDED);
         setRetryAvailable(true);
@@ -163,6 +185,8 @@ export default function LiveCallScreen({ navigation, route }) {
       room.disconnect().catch(() => {});
       roomRef.current = null;
     }
+    setActiveRoom(null);
+    await AudioSession.stopAudioSession().catch(() => {});
     await closeCallSession();
     setJoined(false);
     setReconnecting(false);
@@ -204,6 +228,7 @@ export default function LiveCallScreen({ navigation, route }) {
   useEffect(() => () => {
     if (callTimerRef.current) clearInterval(callTimerRef.current);
     if (roomRef.current) roomRef.current.disconnect().catch(() => {});
+    AudioSession.stopAudioSession().catch(() => {});
     closeCallSession();
   }, [closeCallSession]);
 
@@ -255,10 +280,16 @@ export default function LiveCallScreen({ navigation, route }) {
         <View style={{ width: 24 }} />
       </View>
       <View style={styles.centerCard}>
-        <View style={styles.avatarWrap}>
-          {isRinging && <RingingRing size={132} color="#a613c4" />}
-          {recipient.avatar ? <Image source={{ uri: recipient.avatar }} style={styles.avatar} /> : (mode === 'video' ? <VideoIcon size={44} color="#a613c4" /> : <PhoneIcon size={44} color="#a613c4" />)}
-        </View>
+        {mode === 'video' && activeRoom ? (
+          <LiveKitRoom room={activeRoom} serverUrl={livekitConfig.url} token={providedToken || ''} connect={false}>
+            <CallVideoStage />
+          </LiveKitRoom>
+        ) : (
+          <View style={styles.avatarWrap}>
+            {isRinging && <RingingRing size={132} color="#a613c4" />}
+            {recipient.avatar ? <Image source={{ uri: recipient.avatar }} style={styles.avatar} /> : (mode === 'video' ? <VideoIcon size={44} color="#a613c4" /> : <PhoneIcon size={44} color="#a613c4" />)}
+          </View>
+        )}
         <View style={styles.nameRow}><Text style={styles.recipientName}>{recipient.name}</Text><View style={[styles.onlineDot, recipientOnline && styles.onlineDotActive]} /></View>
         <Text style={styles.roomName}>{roomName}</Text>
         <Text style={styles.callStatus}>{reconnecting ? 'Reconnexion...' : joined ? tFormat('En communication ({time})', { time: formatTimer(callDuration) }) : isRinging ? (recipientOnline ? 'Ça sonne...' : 'En attente...') : connecting ? 'Connexion en cours...' : (callStatus === CALL_STATUS.ENDED && retryAvailable) ? 'Connexion perdue' : 'Prêt à appeler'}</Text>
@@ -282,6 +313,9 @@ const styles = StyleSheet.create({
   backButton: { padding: 6 },
   headerTitle: { color: '#ffffff', fontWeight: '700', fontSize: 16 },
   centerCard: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
+  videoStage: { width: '100%', minHeight: 260, maxHeight: 420, backgroundColor: '#15151b', borderRadius: 18, overflow: 'hidden', justifyContent: 'center', alignItems: 'center', marginBottom: 18 },
+  videoTrack: { width: '100%', height: 320 },
+  videoWaiting: { color: '#aaa', padding: 24 },
   avatarWrap: { width: 132, height: 132, justifyContent: 'center', alignItems: 'center', marginBottom: 20 },
   avatar: { width: 96, height: 96, borderRadius: 48, borderWidth: 2, borderColor: '#a613c4' },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
