@@ -634,9 +634,9 @@ export default function ChatScreen({ navigation, route }) {
 
     try {
       const roomName = `meetly_call_${Crypto.randomUUID()}`;
-      const tokenResult = await requestLiveKitToken(roomName, currentUser.id);
 
-      // Créer la session d'appel avec statut 'ringing'
+      // Créer d'abord la session : le service de jetons vérifie ensuite que
+      // l'appelant appartient bien à cette conversation avant d'autoriser l'accès.
       const { data: callSession, error: callSessionError } = await supabase
         .from('call_sessions')
         .insert({
@@ -649,6 +649,17 @@ export default function ChatScreen({ navigation, route }) {
         .select('id')
         .maybeSingle();
       if (callSessionError || !callSession?.id) throw callSessionError || new Error('Impossible de créer la session d’appel.');
+
+      let tokenResult;
+      try {
+        tokenResult = await requestLiveKitToken(roomName);
+      } catch (tokenError) {
+        await supabase.from('call_sessions').update({
+          status: 'ended',
+          ended_at: new Date().toISOString(),
+        }).eq('id', callSession.id);
+        throw tokenError;
+      }
 
       // La notification push d'appel est envoyée par le serveur (webhook call_sessions -> send-push)
 
