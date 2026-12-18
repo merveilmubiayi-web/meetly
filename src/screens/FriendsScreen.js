@@ -266,6 +266,10 @@ export default function FriendsScreen({ navigation }) {
     try {
       const { error } = await supabase.from('blocked_users').insert({ blocker_id: currentUserId, blocked_id: item.id });
       if (error && error.code !== '23505') throw error;
+      await Promise.all([
+        supabase.from('follows').delete().eq('follower_id', currentUserId).eq('following_id', item.id),
+        supabase.from('follows').delete().eq('follower_id', item.id).eq('following_id', currentUserId),
+      ]);
       removeItem(item.id);
       loadCounts();
     } catch (error) {
