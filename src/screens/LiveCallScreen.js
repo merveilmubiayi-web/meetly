@@ -194,8 +194,10 @@ export default function LiveCallScreen({ navigation, route }) {
     } catch (joinError) {
       console.warn('Appel indisponible :', joinError);
       await AudioSession.stopAudioSession().catch(() => {});
-      localizedAlert('Appel indisponible', 'La connexion a echoue. Vous pouvez reessayer.');
-      setCallStatus(CALL_STATUS.RINGING);
+      await closeCallSession('ended');
+      localizedAlert('Appel indisponible', 'La connexion a échoué. Relancez un nouvel appel depuis la conversation.');
+      setRetryAvailable(false);
+      setCallStatus(CALL_STATUS.ENDED);
     } finally { setConnecting(false); }
   }, [autoJoin, closeCallSession, connecting, conversationId, isCameraEnabled, isLiveStream, localizedAlert, mode, providedToken, roomName, updateCallSession]);
 
