@@ -4,7 +4,7 @@ import { AudioSession, LiveKitRoom, VideoTrack, isTrackReference, useTracks } fr
 import { Room, Track } from 'livekit-client';
 import { requestRecordingPermissionsAsync } from 'expo-audio';
 import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from '../components/I18nText';
-import { requestLiveKitToken } from '../config/api';
+import { backendPost } from '../services/backendApi';
 import { livekitConfig } from '../config/livekit';
 import { supabase } from '../lib/supabase';
 
@@ -77,6 +77,7 @@ function LiveStage({ isHost, onLeave, room, connecting, error }) {
 export default function LiveRoomScreen({ navigation, route }) {
   const { room: roomName, isHost = false, callSessionId = null } = route?.params || {};
   const [token, setToken] = useState(null);
+  const [serverUrl, setServerUrl] = useState(livekitConfig.url);
   const [connecting, setConnecting] = useState(true);
   const [error, setError] = useState(null);
   const room = useMemo(() => new Room({ adaptiveStream: true, dynacast: true }), []);
@@ -91,9 +92,12 @@ export default function LiveRoomScreen({ navigation, route }) {
           if (!permission.granted) throw new Error('Autorisez le microphone pour démarrer le live.');
         }
         await AudioSession.startAudioSession();
-        const response = await requestLiveKitToken(roomName);
+        const response = await backendPost('/calls/live-token', { roomName, isHost: Boolean(isHost) });
         if (!response?.token) throw new Error('Le serveur n’a pas fourni de jeton LiveKit.');
-        if (active) setToken(response.token);
+        if (active) {
+          setServerUrl(response.serverUrl || livekitConfig.url);
+          setToken(response.token);
+        }
       } catch (e) {
         await AudioSession.stopAudioSession().catch(() => {});
         if (isHost && callSessionId) {
@@ -142,7 +146,7 @@ export default function LiveRoomScreen({ navigation, route }) {
   return (
     <LiveKitRoom
       room={room}
-      serverUrl={livekitConfig.url}
+      serverUrl={serverUrl}
       token={token}
       connect={Boolean(token)}
       audio={Boolean(isHost)}
