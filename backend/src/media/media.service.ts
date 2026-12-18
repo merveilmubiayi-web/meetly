@@ -37,7 +37,7 @@ export class MediaService {
     );
   }
 
-  private sign(key: string, value: string): Buffer {
+  private sign(key: string | Buffer, value: string): Buffer {
     return createHmac('sha256', key).update(value).digest();
   }
 
