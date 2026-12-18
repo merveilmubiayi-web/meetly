@@ -37,26 +37,29 @@ Deno.serve(async (req) => {
       if (session.status !== 'started') return json({ error: 'live_not_available' }, 404);
       canPublish = session.initiated_by === user.id;
     } else {
+      if (!['audio', 'video'].includes(session.call_type)) return json({ error: 'invalid_call_type' }, 400);
       if (!['ringing', 'accepted', 'connected'].includes(session.status)) {
         return json({ error: 'call_not_available' }, 404);
       }
-      if (session.initiated_by !== user.id) {
-        if (!session.conversation_id) return json({ error: 'forbidden' }, 403);
-        const { data: membership, error: membershipError } = await supabase
-          .from('conversation_members')
-          .select('user_id')
-          .eq('conversation_id', session.conversation_id)
-          .eq('user_id', user.id)
-          .maybeSingle();
-        if (membershipError || !membership) return json({ error: 'forbidden' }, 403);
-      }
+      // Vérifier l'appartenance pour les deux côtés, y compris l'initiateur :
+      // ne jamais émettre de jeton pour une conversation dont l'utilisateur
+      // n'est pas membre, même si une ligne call_sessions existe.
+      if (!session.conversation_id) return json({ error: 'forbidden' }, 403);
+      const { data: membership, error: membershipError } = await supabase
+        .from('conversation_members')
+        .select('user_id')
+        .eq('conversation_id', session.conversation_id)
+        .eq('user_id', user.id)
+        .maybeSingle();
+      if (membershipError || !membership) return json({ error: 'forbidden' }, 403);
+      canPublish = session.initiated_by === user.id;
     }
 
     const at = new AccessToken(Deno.env.get('LIVEKIT_API_KEY')!, Deno.env.get('LIVEKIT_API_SECRET')!, {
       identity: user.id,
       ttl: '2h',
     });
-    at.addGrant({ room, roomJoin: true, canPublish, canSubscribe: true, canPublishData: true });
+    at.addGrant({ room, roomJoin: true, canPublish, canSubscribe: true, canPublishData: canPublish });
 
     return json({ token: await at.toJwt(), room, identity: user.id, canPublish });
   } catch (error) {
