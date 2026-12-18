@@ -221,7 +221,7 @@ export default function GroupChatScreen({ navigation, route }) {
       setMessages((prev) => prev.map((m) => (m.id === temp.id ? { ...m, status: 'failed' } : m)));
       return;
     }
-    const mapped = mapGroupMessage(data);
+    const mapped = await mapGroupMessage(data);
     setMessages((prev) => {
       const withoutTemp = prev.filter((m) => m.id !== temp.id);
       return withoutTemp.some((m) => m.id === mapped.id) ? withoutTemp : [mapped, ...withoutTemp];
