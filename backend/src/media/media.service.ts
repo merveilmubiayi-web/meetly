@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, InternalServerErrorException, NotFoundException } from '@nestjs/common';
-import { createHmac, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomUUID } from 'node:crypto';
 
 const MAX_FILE_SIZE = 25 * 1024 * 1024;
 const URL_TTL_SECONDS = 300;
@@ -63,7 +63,7 @@ export class MediaService {
       .join('&');
     const canonicalRequest = [method, path, canonicalQuery, `host:${host}\n`, 'host', 'UNSIGNED-PAYLOAD'].join('\n');
     const stringToSign = ['AWS4-HMAC-SHA256', amzDate, scope,
-      createHmac('sha256', Buffer.from('')).update(canonicalRequest).digest('hex')].join('\n');
+      createHash('sha256').update(canonicalRequest).digest('hex')].join('\n');
     const dateKey = this.sign(`AWS4${config.secretKey}`, dateStamp);
     const regionKey = this.sign(dateKey, config.region);
     const serviceKey = this.sign(regionKey, 's3');
