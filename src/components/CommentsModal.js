@@ -5,6 +5,7 @@ import { useI18nAlert } from '../i18n/useI18nAlert';
 import { I18nText as Text, I18nTextInput as TextInput, I18nTouchableOpacity as TouchableOpacity } from "./I18nText";
 import { getAvatarUri } from '../constants/assets';
 import { supabase } from '../lib/supabase';
+import { uniqueChannelName } from '../utils/realtime';
 
 export default function CommentsModal({ visible, post, onClose }) {
   const localizedAlert = useI18nAlert();
@@ -31,7 +32,7 @@ export default function CommentsModal({ visible, post, onClose }) {
       })));
     };
     load();
-    const channel = supabase.channel(`comments-modal-${post.id}`).on('postgres_changes', { event: '*', schema: 'public', table: 'comments', filter: `post_id=eq.${post.id}` }, load).subscribe();
+    const channel = supabase.channel(uniqueChannelName(`comments-modal-${post.id}`)).on('postgres_changes', { event: '*', schema: 'public', table: 'comments', filter: `post_id=eq.${post.id}` }, load).subscribe();
     return () => { active = false; supabase.removeChannel(channel); };
   }, [visible, post?.id]);
 
