@@ -76,6 +76,7 @@ export default function LiveCallScreen({ navigation, route }) {
   const [recipient, setRecipient] = useState({ name: recipientName || 'Correspondant', avatar: recipientAvatar || null });
   const { isOnline: recipientOnline } = usePresence(recipientId);
   const roomRef = useRef(null);
+  const joinAttemptRef = useRef(false);
   const callSessionIdRef = useRef(initialSessionId);
   const callTimerRef = useRef(null);
   const disconnectedHandlerRef = useRef(null);
@@ -125,7 +126,8 @@ export default function LiveCallScreen({ navigation, route }) {
   };
 
   const handleJoin = useCallback(async () => {
-    if (!roomName.trim() || connecting) return;
+    if (!roomName.trim() || connecting || joinAttemptRef.current) return;
+    joinAttemptRef.current = true;
     setCallStatus(CALL_STATUS.CONNECTING);
     setConnecting(true);
     setReconnecting(false);
@@ -136,6 +138,7 @@ export default function LiveCallScreen({ navigation, route }) {
         // Le correspondant a déjà accepté : libérer la session si le micro
         // est refusé, afin que l'appelant ne reste pas bloqué en sonnerie.
         if (autoJoin) await closeCallSession('rejected');
+        joinAttemptRef.current = false;
         setCallStatus(CALL_STATUS.ENDED);
         return;
       }
@@ -166,6 +169,7 @@ export default function LiveCallScreen({ navigation, route }) {
       await room.localParticipant.setMicrophoneEnabled(true).catch(() => {});
       if (mode === 'video') await room.localParticipant.setCameraEnabled(isCameraEnabled).catch(() => {});
       const onDisconnected = () => {
+        joinAttemptRef.current = false;
         setJoined(false);
         setActiveRoom(null);
         setReconnecting(false);
@@ -192,6 +196,7 @@ export default function LiveCallScreen({ navigation, route }) {
       if (callTimerRef.current) clearInterval(callTimerRef.current);
       callTimerRef.current = setInterval(() => setCallDuration((value) => value + 1), 1000);
     } catch (joinError) {
+      joinAttemptRef.current = false;
       console.warn('Appel indisponible :', joinError);
       await AudioSession.stopAudioSession().catch(() => {});
       await closeCallSession('ended');
@@ -202,6 +207,7 @@ export default function LiveCallScreen({ navigation, route }) {
   }, [autoJoin, closeCallSession, connecting, conversationId, isCameraEnabled, isLiveStream, localizedAlert, mode, providedToken, roomName, updateCallSession]);
 
   const handleHangup = useCallback(async (goBack = true) => {
+    joinAttemptRef.current = false;
     if (callTimerRef.current) clearInterval(callTimerRef.current);
     const room = roomRef.current;
     if (room) {
@@ -275,6 +281,7 @@ export default function LiveCallScreen({ navigation, route }) {
   }, [callStatus, handleHangup, handleJoin, sessionChannelRetry]);
 
   useEffect(() => () => {
+    joinAttemptRef.current = false;
     if (callTimerRef.current) clearInterval(callTimerRef.current);
     if (roomRef.current) roomRef.current.disconnect().catch(() => {});
     AudioSession.stopAudioSession().catch(() => {});
