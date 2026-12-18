@@ -6,7 +6,7 @@
     "@expo/metro-runtime": "~57.0.15",
     "@livekit/components-react": "^2.9.23",
     "@livekit/react-native": "^2.11.1",
-    "@livekit/react-native-webrtc": "^144.1.1",
+    "@livekit/react-native-webrtc": "144.1.2",
     "@lottiefiles/dotlottie-react": "^0.19.16",
     "@react-native-async-storage/async-storage": "^2.2.0",
     "@react-navigation/native": "^7.1.8",
