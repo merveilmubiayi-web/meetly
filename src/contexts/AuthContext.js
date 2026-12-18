@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../lib/supabase';
 import { presenceManager } from '../utils/presenceManager';
 import { unregisterPush } from '../utils/pushNotifications';
+import { clearBackendSession } from '../services/backendApi';
 
 const AuthContext = createContext(null);
 const RECENT_ACCOUNTS_KEY = '@meetly/recent-accounts';
@@ -94,7 +95,11 @@ export function AuthProvider({ children }) {
       profile,
       loading,
       isAuthenticated: Boolean(user),
-      signOut: async () => { await unregisterPush(); return supabase.auth.signOut(); },
+      signOut: async () => {
+        await unregisterPush();
+        await clearBackendSession();
+        return supabase.auth.signOut();
+      },
       refreshProfile: async () => {
         if (!user) return null;
         const nextProfile = await ensureProfile(user);
