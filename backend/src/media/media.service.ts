@@ -47,7 +47,7 @@ export class MediaService {
   private presign(method: 'PUT' | 'GET' | 'HEAD', objectKey: string, contentType?: string): string {
     const config = this.configuration();
     const now = new Date();
-    const amzDate = now.toISOString().replace(/[:-]|\.\\d{3}/g, '');
+    const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, '');
     const dateStamp = amzDate.slice(0, 8);
     const host = config.endpoint.host;
     const path = '/' + this.encode(config.bucket) + '/' +
