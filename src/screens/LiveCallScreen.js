@@ -223,15 +223,10 @@ export default function LiveCallScreen({ navigation, route }) {
   }, [closeCallSession, navigation]);
 
   useEffect(() => {
-    const timeout = setTimeout(() => {
-      if (autoJoin) {
-        handleJoin();
-      } else if (initialSessionId) {
-        updateCallSession('ringing');
-      }
-    }, 0);
+    if (!autoJoin) return undefined;
+    const timeout = setTimeout(() => handleJoin(), 0);
     return () => clearTimeout(timeout);
-  }, [autoJoin, handleJoin, initialSessionId, updateCallSession]);
+  }, [autoJoin, handleJoin]);
 
   // L'appelant ne doit jamais rester indéfiniment sur « Ça sonne… » si
   // l'autre appareil est hors ligne ou ne reçoit pas la notification.
@@ -260,10 +255,19 @@ export default function LiveCallScreen({ navigation, route }) {
       if (nextSession?.status === 'accepted' && callStatus === CALL_STATUS.RINGING) handleJoin();
       if (nextSession?.status === 'rejected' || nextSession?.status === 'ended' || nextSession?.status === 'missed') handleHangup(false);
     }).subscribe((status) => {
+      if (cancelled) return;
+      if (status === 'SUBSCRIBED') {
+        // Rattraper une acceptation/refus survenu avant l'abonnement Realtime.
+        supabase.from('call_sessions').select('status').eq('id', sessionId).maybeSingle().then(({ data, error }) => {
+          if (cancelled || error || !data) return;
+          if (data.status === 'accepted' && callStatus === CALL_STATUS.RINGING) handleJoin();
+          if (['rejected', 'ended', 'missed'].includes(data.status)) handleHangup(false);
+        });
+      }
       // Le canal Supabase peut se couper pendant un appel en sonnerie (perte réseau
       // côté correspondant) ; on le recrée après un court délai plutôt que de laisser
       // l'appel bloqué sans jamais recevoir la mise à jour "accepted"/"rejected".
-      if (!cancelled && (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT')) {
+      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
         setTimeout(() => { if (!cancelled) setSessionChannelRetry((value) => value + 1); }, 1500);
       }
     });
