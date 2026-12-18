@@ -77,6 +77,8 @@ export default function LiveRoomScreen({ navigation, route }) {
         refreshTracks(room);
         setStatus(isHost ? 'Vous diffusez en direct' : 'Vous regardez le live');
       } catch (e) {
+        await room?.disconnect().catch(() => {});
+        if (roomRef.current === room) roomRef.current = null;
         if (isHost && callSessionId) {
           await supabase.from('call_sessions')
             .update({ status: 'ended', ended_at: new Date().toISOString() })
