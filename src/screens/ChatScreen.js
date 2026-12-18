@@ -28,7 +28,7 @@ import {
   LocationIcon,
   ZapIcon,
 } from '../components/icons';
-import { requestLiveKitToken } from '../config/api';
+import { createCall } from '../services/callsApi';
 import { getAvatarUri } from '../constants/assets';
 import { supabase } from '../lib/supabase';
 import { createAudioRecorder } from '../utils/audioRecorder';
@@ -565,59 +565,27 @@ export default function ChatScreen({ navigation, route }) {
   // ─── 📞 APPELS LIVEKIT FLUIDES ET RÉSISTANTS ───
   // ─── 📞 APPELS LIVEKIT — NIVEAU PRODUCTION ───────────────────
   const initiateCall = async (mode /* 'audio' | 'video' */) => {
-    if (!chatId || !currentUser?.id) {
-      localizedAlert('Appel indisponible', 'La conversation n\'est pas prête.');
+    if (!chatId || !currentUser?.id || !recipientId) {
+      localizedAlert('Appel indisponible', 'La conversation ou le destinataire n’est pas prêt.');
       return;
     }
-
     try {
-      const roomName = `meetly_call_${Crypto.randomUUID()}`;
-
-      // Créer d'abord la session : le service de jetons vérifie ensuite que
-      // l'appelant appartient bien à cette conversation avant d'autoriser l'accès.
-      const { data: callSession, error: callSessionError } = await supabase
-        .from('call_sessions')
-        .insert({
-          conversation_id: chatId,
-          room_name: roomName,
-          initiated_by: currentUser.id,
-          call_type: mode,
-          status: 'ringing',
-        })
-        .select('id')
-        .maybeSingle();
-      if (callSessionError || !callSession?.id) throw callSessionError || new Error('Impossible de créer la session d’appel.');
-
-      let tokenResult;
-      try {
-        tokenResult = await requestLiveKitToken(roomName);
-      } catch (tokenError) {
-        await supabase.from('call_sessions').update({
-          status: 'ended',
-          ended_at: new Date().toISOString(),
-        }).eq('id', callSession.id);
-        throw tokenError;
-      }
-
-      // La notification push d'appel est envoyée par le serveur (webhook call_sessions -> send-push)
-
+      const call = await createCall(recipientId, mode);
       navigation.navigate('LiveCallScreen', {
-        room: roomName,
+        room: call.roomName,
+        callId: call.id,
         conversationId: chatId,
         mode,
-        token: tokenResult?.token,
-        callSessionId: callSession?.id,
-        autoJoin: false, // L'appelant voit "Ça sonne..." avant de rejoindre
+        autoJoin: false,
         recipientId,
         recipientName: recipientProfile?.displayName || recipientProfile?.name,
         recipientAvatar: recipientProfile?.photoURL || recipientProfile?.avatar_url,
       });
-    } catch (err) {
-      console.warn('Call startup failed:', err);
-      localizedAlert('Appel indisponible', err.message || 'Impossible de démarrer cet appel.');
+    } catch (error) {
+      console.warn('Call startup failed:', error);
+      localizedAlert('Appel indisponible', error?.message || 'Impossible de démarrer cet appel.');
     }
   };
-
 
   // ─── RENDU DU STATUT DU MESSAGE ───
   const renderMessageStatus = (item) => {
