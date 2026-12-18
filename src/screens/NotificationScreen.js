@@ -21,6 +21,7 @@ const TYPE_META = {
   comment: { emoji: '💬', label: 'a commenté ta publication', color: '#3b82f6', screen: 'HomeScreen' },
   follow:  { emoji: '👤', label: 'a commencé à te suivre',    color: '#a855f7', screen: 'ProfileScreen' },
   follow_accepted: { emoji: '✓', label: 'a accepté ta demande', color: '#10b981', screen: 'ProfileScreen' },
+  follow_request: { emoji: '✉', label: 't’a envoyé une demande', color: '#a855f7', screen: 'ProfileScreen' },
   message: { emoji: '✉️', label: 't\'a envoyé un message',    color: '#10b981', screen: 'ChatListScreen' },
   call:    { emoji: '📞', label: 'appel manqué',              color: '#f59e0b', screen: null },
 };
@@ -289,6 +290,7 @@ export default function NotificationScreen() {
         navigation.popTo('HomeScreen', { highlightPostId: item.post_id });
         break;
       case 'follow':
+      case 'follow_request':
       case 'follow_accepted':
         if (item.sender_id) {
           navigation.navigate('ProfileScreen', { userId: item.sender_id });
