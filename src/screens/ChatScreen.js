@@ -719,7 +719,7 @@ export default function ChatScreen({ navigation, route }) {
           activeOpacity={0.7}
         >
           <Image
-            source={{ uri: getAvatarUri(recipientProfile?.avatar_url, recipientProfile?.name) }}
+            source={{ uri: getAvatarUri(recipientProfile?.photoURL || recipientProfile?.avatar_url, recipientProfile?.name) }}
             style={styles.headerAvatar}
           />
 
