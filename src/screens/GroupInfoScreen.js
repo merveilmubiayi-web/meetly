@@ -7,6 +7,7 @@ import { getAvatarUri } from '../constants/assets';
 import { useI18n } from '../i18n/I18nContext';
 import { useI18nAlert } from '../i18n/useI18nAlert';
 import { supabase } from '../lib/supabase';
+import { resolveMediaReference } from '../services/privateMedia';
 import { uniqueChannelName } from '../utils/realtime';
 
 const MAX_TITLE = 60;
@@ -54,7 +55,10 @@ export default function GroupInfoScreen({ navigation, route }) {
         supabase.from('conversations').select('title').eq('id', conversationId).maybeSingle(),
       ]);
       if (membersResult.error) throw membersResult.error;
-      const rows = membersResult.data || [];
+      const rows = await Promise.all((membersResult.data || []).map(async (row) => ({
+        ...row,
+        avatar_url: await resolveMediaReference(row.avatar_url || null).catch(() => null),
+      })));
 
       if (myIdRef.current && !rows.some((row) => row.user_id === myIdRef.current)) {
         exitToList("Vous ne faites plus partie de ce groupe.");
