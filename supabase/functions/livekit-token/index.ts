@@ -28,9 +28,14 @@ Deno.serve(async (req) => {
     // Dans un live, seul l'initiateur peut publier (caméra/micro). Les spectateurs ne font que regarder.
     let canPublish = true;
     if (room.startsWith('live_')) {
-      const { data: session } = await supabase
-        .from('call_sessions').select('initiated_by').eq('room_name', room).limit(1).maybeSingle();
-      canPublish = session?.initiated_by === user.id;
+      const { data: session, error: sessionError } = await supabase
+        .from('call_sessions')
+        .select('id, initiated_by, status')
+        .eq('room_name', room)
+        .eq('call_type', 'live')
+        .maybeSingle();
+      if (sessionError || !session || session.status !== 'started') return json({ error: 'live_not_available' }, 404);
+      canPublish = session.initiated_by === user.id;
     }
 
     const at = new AccessToken(Deno.env.get('LIVEKIT_API_KEY')!, Deno.env.get('LIVEKIT_API_SECRET')!, {
