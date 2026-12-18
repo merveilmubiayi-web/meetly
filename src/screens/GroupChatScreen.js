@@ -14,11 +14,12 @@ const PAGE_SIZE = 40;
 const MAX_LENGTH = 2000;
 const MESSAGE_COLUMNS = 'id, sender_id, body, type, created_at, message_attachments(storage_key, file_name, mime_type, size_bytes)';
 
-const mapGroupMessage = (message) => {
+const mapGroupMessage = async (message) => {
   const attachment = message.message_attachments?.[0];
   const mime = attachment?.mime_type || '';
   const media_type = mime.startsWith('image/') ? 'image' : mime.startsWith('video/') ? 'video' : mime.startsWith('audio/') ? 'audio' : attachment ? 'document' : 'text';
-  return { ...message, media_type, media_url: attachment?.storage_key ? `tigris://${attachment.storage_key}` : null };
+  const media_url = attachment?.storage_key ? await resolveMediaReference(`tigris://${attachment.storage_key}`).catch(() => null) : null;
+  return { ...message, media_type, media_url };
 };
 const SENDER_COLORS = ['#f472b6', '#60a5fa', '#34d399', '#fbbf24', '#a78bfa', '#fb7185', '#22d3ee', '#f97316'];
 
@@ -108,7 +109,7 @@ export default function GroupChatScreen({ navigation, route }) {
       console.error('Erreur chargement des messages du groupe :', error);
       return;
     }
-    setMessages((data || []).map(mapGroupMessage));
+    setMessages(await Promise.all((data || []).map(mapGroupMessage)));
     setHasOlder((data || []).length === PAGE_SIZE);
   }, [conversationId]);
 
@@ -196,7 +197,8 @@ export default function GroupChatScreen({ navigation, route }) {
         .limit(PAGE_SIZE);
       if (error) throw error;
       const page = data || [];
-      setMessages((prev) => [...prev, ...page.map(mapGroupMessage).filter((m) => !prev.some((existing) => existing.id === m.id))]);
+      const mappedPage = await Promise.all(page.map(mapGroupMessage));
+    setMessages((prev) => [...prev, ...mappedPage.filter((m) => !prev.some((existing) => existing.id === m.id))]);
       setHasOlder(page.length === PAGE_SIZE);
     } catch (error) {
       console.error('Erreur chargement des anciens messages :', error);
