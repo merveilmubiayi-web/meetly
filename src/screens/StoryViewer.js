@@ -1,4 +1,4 @@
-import { Video } from 'expo-video';
+import Video from 'react-native-video';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Dimensions, Image, PanResponder, Platform, StatusBar, StyleSheet, View } from 'react-native';
 import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
@@ -132,22 +132,13 @@ export default function StoryViewer({ navigation, route }) {
     startProgress();
     return () => stopProgress();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [index, stories, paused, currentUser?.id]);
+  }, [index, stories, paused, currentUser?.id, storyDurationMs]);
 
 
-  async function startProgress() {
-    // determine duration: if current story is video, use its duration; else default
+  function startProgress() {
+    // Images use the default story duration. Videos use their real duration once loaded.
     const s = stories[index];
-    let duration = DEFAULT_ADVANCE_MS;
-    if (s && s.type === 'video' && videoRef.current && videoRef.current.getStatusAsync) {
-      try {
-        const status = await videoRef.current.getStatusAsync();
-        if (status && status.durationMillis) duration = Math.max(1000, Math.floor(status.durationMillis));
-      } catch {
-        // ignore
-      }
-    }
-    setStoryDurationMs(duration);
+    const duration = s?.type === 'video' ? storyDurationMs : DEFAULT_ADVANCE_MS;
 
     progress.setValue(0);
     Animated.timing(progress, {
@@ -223,16 +214,11 @@ export default function StoryViewer({ navigation, route }) {
               source={{ uri: story.mediaUrl }}
               style={styles.media}
               resizeMode="cover"
-              shouldPlay={!paused}
-              isLooping={false}
-              onPlaybackStatusUpdate={(status) => {
-                if (status && status.durationMillis && !status.isLoaded) return;
-                if (status && status.durationMillis) {
-                  // if status hasn't been used to set duration, update
-                  if (!storyDurationMs || storyDurationMs === DEFAULT_ADVANCE_MS) setStoryDurationMs(Math.max(1000, Math.floor(status.durationMillis)));
-                }
-                if (status && status.didJustFinish) {
-                  goNext();
+              paused={paused}
+              repeat={false}
+              onLoad={(event) => {
+                if (Number.isFinite(event?.duration) && event.duration > 0) {
+                  setStoryDurationMs(Math.max(1000, Math.floor(event.duration * 1000)));
                 }
               }}
             />
