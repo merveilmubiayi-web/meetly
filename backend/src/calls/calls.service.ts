@@ -231,7 +231,8 @@ export class CallsService {
     const endpoint = new URL('/rest/v1/call_sessions', supabaseUrl);
     endpoint.searchParams.set('room_name', 'eq.' + roomName);
     endpoint.searchParams.set('status', 'eq.started');
-    endpoint.searchParams.set('select', 'id,room_name,initiated_by,status');
+    endpoint.searchParams.set('expires_at', 'gt.' + new Date().toISOString());
+    endpoint.searchParams.set('select', 'id,room_name,initiated_by,status,expires_at');
     const liveResponse = await fetch(endpoint, { headers });
     if (!liveResponse.ok) throw new ForbiddenException('Live access could not be verified');
     const rows = await liveResponse.json() as Array<{ room_name: string; initiated_by: string; status: string }>;
