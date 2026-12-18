@@ -8,7 +8,7 @@ import { emitIncomingCall, subscribeIncomingCall } from '../utils/incomingCall';
 import { pushSupported, registerForPush } from '../utils/pushNotifications';
 import { useI18n } from '../i18n/I18nContext';
 import { showDialog } from '../utils/dialog';
-const { CALL_MAX_AGE_MS, getCallExpiryDelay, isFreshIncomingCall } = require('../utils/callLifecycle');
+const { getCallExpiryDelay, isFreshIncomingCall } = require('../utils/callLifecycle');
 
 
 async function loadCall(id) {
