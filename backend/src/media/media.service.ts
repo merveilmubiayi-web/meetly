@@ -148,15 +148,56 @@ export class MediaService {
     return { mediaAssetId: asset.id, status: 'READY' };
   }
 
-  async createDownloadUrl(userId: string, key: string) {
-    if (!key.startsWith('users/' + userId + '/') || key.includes('..') || key.includes('\\') || key.length > 512) {
+  private async canReadSharedMedia(userId: string, key: string, supabaseAccessToken?: string): Promise<boolean> {
+    const baseUrl = process.env.SUPABASE_URL;
+    const anonKey = process.env.SUPABASE_ANON_KEY;
+    if (!baseUrl || !anonKey || !supabaseAccessToken) return false;
+
+    const headers = {
+      apikey: anonKey,
+      Authorization: 'Bearer ' + supabaseAccessToken,
+    };
+    try {
+      const authResponse = await fetch(new URL('/auth/v1/user', baseUrl), { headers });
+      if (!authResponse.ok) return false;
+      const supabaseUser = await authResponse.json() as { id?: string };
+      if (supabaseUser.id !== userId) return false;
+
+      const reference = 'tigris://' + key;
+      const resources: Array<[string, string]> = [
+        ['profiles', 'avatar_url'],
+        ['profiles', 'cover_url'],
+        ['stories', 'media_url'],
+        ['post_media', 'url'],
+        ['message_attachments', 'storage_key'],
+      ];
+      for (const [table, column] of resources) {
+        const endpoint = new URL('/rest/v1/' + table, baseUrl);
+        endpoint.searchParams.set(column, 'eq.' + (column === 'storage_key' ? key : reference));
+        endpoint.searchParams.set('select', 'id');
+        const response = await fetch(endpoint, { headers });
+        if (!response.ok) continue;
+        const rows = await response.json() as Array<{ id?: string }>;
+        if (Array.isArray(rows) && rows.length > 0) return true;
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  }
+
+  async createDownloadUrl(userId: string, key: string, supabaseAccessToken?: string) {
+    if (!key.startsWith('users/') || key.includes('..') || key.includes('\\\\') || key.length > 512) {
       throw new NotFoundException('Media object not found');
     }
     const asset = await this.database.mediaAsset.findFirst({
-      where: { ownerId: userId, storageKey: key, status: 'READY' },
-      select: { id: true },
+      where: { storageKey: key, status: 'READY' },
+      select: { id: true, ownerId: true },
     });
     if (!asset) throw new NotFoundException('Media object not found');
+    if (asset.ownerId !== userId && !(await this.canReadSharedMedia(userId, key, supabaseAccessToken))) {
+      throw new NotFoundException('Media object not found');
+    }
     return {
       downloadUrl: this.presign('GET', key),
       expiresIn: URL_TTL_SECONDS,
