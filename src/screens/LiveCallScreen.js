@@ -8,6 +8,7 @@ import { AndroidAudioTypePresets, AudioSession, LiveKitRoom, VideoTrack, isTrack
 import { Room, RoomEvent, Track } from 'livekit-client';
 import { BackIcon, PhoneIcon, VideoIcon, MicIcon } from '../components/icons';
 import { backendPost } from '../services/backendApi';
+import { resolveMediaReference } from '../services/privateMedia';
 import { cancelCall, endCall, getCall, getCallToken } from '../services/callsApi';
 import { livekitConfig } from '../config/livekit';
 import { supabase } from '../lib/supabase';
@@ -72,8 +73,6 @@ export default function LiveCallScreen({ navigation, route }) {
   const [connecting, setConnecting] = useState(false);
   const [serverUrl, setServerUrl] = useState(livekitConfig.url);
   const [reconnecting, setReconnecting] = useState(false);
-  const [retryAvailable, setRetryAvailable] = useState(false);
-  const [sessionChannelRetry, setSessionChannelRetry] = useState(0);
   const [callDuration, setCallDuration] = useState(0);
   const [recipient, setRecipient] = useState({ name: recipientName || 'Correspondant', avatar: recipientAvatar || null });
   const { isOnline: recipientOnline } = usePresence(recipientId);
@@ -100,8 +99,10 @@ export default function LiveCallScreen({ navigation, route }) {
   useEffect(() => {
     if (!recipientId) return undefined;
     let active = true;
-    supabase.from('profiles').select('name, avatar_url').eq('id', recipientId).maybeSingle().then(({ data }) => {
-      if (active && data) setRecipient({ name: data.name || 'Correspondant', avatar: data.avatar_url || null });
+    supabase.from('profiles').select('name, avatar_url').eq('id', recipientId).maybeSingle().then(async ({ data }) => {
+      if (!active || !data) return;
+      const avatar = await resolveMediaReference(data.avatar_url || null).catch(() => null);
+      if (active) setRecipient({ name: data.name || 'Correspondant', avatar });
     }).catch(() => {});
     return () => { active = false; };
   }, [recipientId]);
@@ -132,7 +133,6 @@ export default function LiveCallScreen({ navigation, route }) {
     setCallStatus(CALL_STATUS.CONNECTING);
     setConnecting(true);
     setReconnecting(false);
-    setRetryAvailable(false);
     try {
       if (!(await ensureMicrophone())) {
         localizedAlert('Microphone requis', 'Autorisez l’accès au microphone pour démarrer un appel.');
@@ -147,16 +147,17 @@ export default function LiveCallScreen({ navigation, route }) {
       if (!token && callIdRef.current) {
         const tokenResult = await getCallToken(callIdRef.current);
         token = tokenResult?.token;
+        setServerUrl(tokenResult?.serverUrl || livekitConfig.url);
       }
       if (!token && isLiveStream) {
         const liveToken = await backendPost('/calls/live-token', { roomName, isHost: true });
         token = liveToken.token;
         setServerUrl(liveToken.serverUrl || livekitConfig.url);
       }
-      if (!token || !livekitConfig?.url) throw new Error('Connexion LiveKit indisponible');
+      if (!token || !serverUrl) throw new Error('Connexion LiveKit indisponible');
       const room = new Room({ adaptiveStream: true, dynacast: true });
-      await room.prepareConnection(livekitConfig.url, token);
-      await room.connect(livekitConfig.url, token, { autoSubscribe: true });
+      await room.prepareConnection(serverUrl, token);
+      await room.connect(serverUrl, token, { autoSubscribe: true });
       roomRef.current = room;
       setActiveRoom(room);
       await room.localParticipant.setMicrophoneEnabled(true).catch(() => {});
@@ -167,7 +168,6 @@ export default function LiveCallScreen({ navigation, route }) {
         setActiveRoom(null);
         setReconnecting(false);
         setCallStatus(CALL_STATUS.ENDED);
-        setRetryAvailable(true);
         closeCallSession();
       };
       disconnectedHandlerRef.current = onDisconnected;
@@ -193,7 +193,6 @@ export default function LiveCallScreen({ navigation, route }) {
       await AudioSession.stopAudioSession().catch(() => {});
       await closeCallSession('ended');
       localizedAlert('Appel indisponible', 'La connexion a échoué. Relancez un nouvel appel depuis la conversation.');
-      setRetryAvailable(false);
       setCallStatus(CALL_STATUS.ENDED);
     } finally { setConnecting(false); }
   }, [closeCallSession, connecting, isCameraEnabled, isLiveStream, localizedAlert, mode, providedToken, roomName]);
@@ -311,18 +310,7 @@ export default function LiveCallScreen({ navigation, route }) {
     </View>
   );
 
-  const retryControls = (
-    <View style={styles.inCallControls}>
-      <TouchableOpacity style={[styles.controlBtn, styles.retryBtn]} onPress={() => handleJoin()} accessibilityLabel="Réessayer l'appel">
-        <PhoneIcon size={24} color="#ffffff" />
-        <Text style={styles.controlLabel}>Réessayer</Text>
-      </TouchableOpacity>
-      <TouchableOpacity style={[styles.controlBtn, styles.hangupBtn]} onPress={() => handleHangup()} accessibilityLabel="Quitter l'appel">
-        <BackIcon size={20} color="#ffffff" />
-        <Text style={styles.controlLabel}>Quitter</Text>
-      </TouchableOpacity>
-    </View>
-  );
+
 
   return (
     <SafeAreaView style={styles.container}>
@@ -334,7 +322,7 @@ export default function LiveCallScreen({ navigation, route }) {
       </View>
       <View style={styles.centerCard}>
         {mode === 'video' && activeRoom ? (
-          <LiveKitRoom room={activeRoom} serverUrl={livekitConfig.url} token={providedToken || ''} connect={false}>
+          <LiveKitRoom room={activeRoom} serverUrl={serverUrl} token={providedToken || ''} connect={false}>
             <CallVideoStage />
           </LiveKitRoom>
         ) : (
@@ -345,8 +333,8 @@ export default function LiveCallScreen({ navigation, route }) {
         )}
         <View style={styles.nameRow}><Text style={styles.recipientName}>{recipient.name}</Text><View style={[styles.onlineDot, recipientOnline && styles.onlineDotActive]} /></View>
         <Text style={styles.roomName}>{roomName}</Text>
-        <Text style={styles.callStatus}>{reconnecting ? 'Reconnexion...' : joined ? tFormat('En communication ({time})', { time: formatTimer(callDuration) }) : isRinging ? (recipientOnline ? 'Ça sonne...' : 'En attente...') : connecting ? 'Connexion en cours...' : (callStatus === CALL_STATUS.ENDED && retryAvailable) ? 'Connexion perdue' : 'Appel terminé'}</Text>
-        {!joined ? ((callStatus === CALL_STATUS.ENDED && retryAvailable) ? retryControls : waitingControls) : (
+        <Text style={styles.callStatus}>{reconnecting ? 'Reconnexion...' : joined ? tFormat('En communication ({time})', { time: formatTimer(callDuration) }) : isRinging ? (recipientOnline ? 'Ça sonne...' : 'En attente...') : connecting ? 'Connexion en cours...' : 'Appel terminé'}</Text>
+        {!joined ? waitingControls : (
           <View style={styles.inCallControls}>
             <TouchableOpacity style={[styles.controlBtn, isMuted && styles.controlBtnActive]} onPress={toggleMute}><MicIcon size={24} color={isMuted ? '#ff3b30' : '#ffffff'} /><Text style={styles.controlLabel}>{isMuted ? 'Muet' : 'Micro'}</Text></TouchableOpacity>
             {mode === 'video' && <TouchableOpacity style={[styles.controlBtn, !isCameraEnabled && styles.controlBtnActive]} onPress={toggleCamera}><VideoIcon size={24} color={isCameraEnabled ? '#ffffff' : '#ff3b30'} /><Text style={styles.controlLabel}>{isCameraEnabled ? 'Caméra' : 'Vidéo désactivée'}</Text></TouchableOpacity>}
