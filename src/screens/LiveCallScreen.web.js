@@ -80,7 +80,14 @@ export default function LiveCallScreen({ navigation, route }) {
         .channel(`call-session-web-${callSessionId}`)
         .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'call_sessions', filter: `id=eq.${callSessionId}` }, ({ new: next }) => {
           if (next?.status === 'accepted') start();
-          if (next?.status === 'rejected' || next?.status === 'ended' || next?.status === 'missed') setStatus('Appel terminé.');
+          if (next?.status === 'rejected' || next?.status === 'ended' || next?.status === 'missed') {
+            room?.disconnect().catch(() => {});
+            roomRef.current = null;
+            if (active) {
+              setTracks([]);
+              setStatus('Appel terminé.');
+            }
+          }
         })
         .subscribe();
       return () => {
