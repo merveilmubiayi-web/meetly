@@ -170,11 +170,13 @@ export default function FriendsScreen({ navigation }) {
 
     try {
       let result;
+      let followStatus = null;
       if (shouldFollow) {
         const { data: targetProfile, error: profileError } = await supabase
           .from('profiles').select('is_public').eq('id', item.id).maybeSingle();
         if (profileError) throw profileError;
         const status = targetProfile?.is_public ? 'ACCEPTED' : 'PENDING';
+        followStatus = status;
         result = await supabase.from('follows').insert({
           follower_id: currentUserId,
           following_id: item.id,
@@ -187,6 +189,14 @@ export default function FriendsScreen({ navigation }) {
       const { error } = result;
       // 23505 = déjà suivi : l'état voulu est atteint
       if (error && !(shouldFollow && error.code === '23505')) throw error;
+      if (shouldFollow && !error) {
+        await supabase.from('notifications').insert({
+          recipient_id: item.id,
+          sender_id: currentUserId,
+          type: followStatus === 'PENDING' ? 'follow_request' : 'follow',
+          message: followStatus === 'PENDING' ? 'vous a envoyé une demande de suivi.' : 'a commencé à vous suivre.',
+        });
+      }
 
       if (!shouldFollow && (tabRef.current === 'following' || tabRef.current === 'friends')) removeItem(item.id);
       loadCounts();
