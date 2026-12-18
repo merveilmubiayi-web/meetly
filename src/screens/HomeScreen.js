@@ -1,5 +1,4 @@
-import AudioModule from 'expo-audio/build/AudioModule';
-import { requestRecordingPermissionsAsync, setAudioModeAsync, RecordingPresets } from 'expo-audio';
+import { AudioRecorder, createAudioPlayer, requestRecordingPermissionsAsync, setAudioModeAsync, RecordingPresets } from 'expo-audio';
 import * as Clipboard from 'expo-clipboard';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -150,7 +149,7 @@ export default function HomeScreen({ navigation, route }) {
       }
       if (audioSound) {
         try {
-          audioSound.remove();
+          audioSound.release();
         } catch {}
       }
     };
@@ -311,7 +310,7 @@ export default function HomeScreen({ navigation, route }) {
         interruptionMode: 'doNotMix',
       });
 
-      const recordingInstance = new AudioModule.AudioRecorder(RecordingPresets.HIGH_QUALITY);
+      const recordingInstance = new AudioRecorder(RecordingPresets.HIGH_QUALITY);
       await recordingInstance.prepareToRecordAsync();
       recordingInstance.record();
       setModalRecording(recordingInstance);
@@ -366,7 +365,7 @@ export default function HomeScreen({ navigation, route }) {
 
     try {
       await stopAudioPlayback();
-      const player = new AudioModule.AudioPlayer({ uri: comment.mediaUrl }, 500, false, 0);
+      const player = createAudioPlayer(comment.mediaUrl, { updateInterval: 500 });
       audioSubscriptionRef.current = player.addListener('playbackStatusUpdate', (status) => {
         if (status.didJustFinish) {
           stopAudioPlayback();
