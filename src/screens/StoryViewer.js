@@ -109,12 +109,21 @@ export default function StoryViewer({ navigation, route }) {
   useEffect(() => {
     const activeStory = stories[index];
     if (activeStory && currentUser?.id) {
-      supabase.from('story_views').upsert({
+      const viewedAt = new Date().toISOString();
+      supabase.from('story_views').insert({
         story_id: activeStory.id,
         viewer_id: currentUser.id,
-        viewed_at: new Date().toISOString(),
-      }).then(({ error }) => {
-        if (error) console.warn('Story view could not be recorded:', error.message);
+        viewed_at: viewedAt,
+      }).then(async ({ error }) => {
+        if (error?.code === '23505') {
+          const { error: updateError } = await supabase.from('story_views')
+            .update({ viewed_at: viewedAt })
+            .eq('story_id', activeStory.id)
+            .eq('viewer_id', currentUser.id);
+          if (updateError) console.warn('Story view could not be refreshed:', updateError.message);
+        } else if (error) {
+          console.warn('Story view could not be recorded:', error.message);
+        }
       });
     }
     startProgress();
