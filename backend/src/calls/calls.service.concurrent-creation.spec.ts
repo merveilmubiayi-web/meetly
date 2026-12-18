@@ -22,7 +22,7 @@ describe('CallsService concurrent call creation protection', () => {
     tx.callParticipant.findFirst.mockResolvedValue(null);
     tx.call.create.mockResolvedValue({ id: 'call-1' });
     db.$transaction.mockImplementation(async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx));
-    service = Reflect.construct(CallsService, [db, {}, { get: jest.fn() }, {}]) as CallsService;
+    service = Reflect.construct(CallsService, [db, {}, { get: jest.fn() }, { emitToUser: jest.fn() }]) as CallsService;
     const servicePrivate = service as unknown as {
       assertSupabaseNotBlocked: (userId: string, otherUserId: string, token?: string) => Promise<void>;
     };
