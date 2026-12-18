@@ -14,7 +14,7 @@ import SkeletonLoader from '../components/SkeletonLoader';
 import { getAvatarUri } from '../constants/assets';
 import ActiveLivesBar from './ActiveLivesBar';
 import { supabase } from '../lib/supabase';
-import { uploadToCloudinary } from '../utils/cloudinaryUpload';
+import { uploadPrivateMedia, getPrivateMediaDownloadUrl } from '../services/privateMedia';
 import { uniqueChannelName } from '../utils/realtime';
 import {
   MenuIcon,
@@ -218,8 +218,10 @@ export default function HomeScreen({ navigation, route }) {
     };
   };
 
-  const uploadMediaToCloudinary = async (uri, resourceType = 'auto', fileName = 'upload_audio') => {
-    return uploadToCloudinary(uri, { resourceType, fileName });
+  const uploadCommentMediaToTigris = async (uri, resourceType = 'audio', fileName = 'upload_audio.m4a') => {
+    const mimeType = resourceType === 'audio' ? 'audio/mp4' : resourceType === 'video' ? 'video/mp4' : 'image/jpeg';
+    const uploaded = await uploadPrivateMedia(uri, { fileName, mimeType });
+    return `tigris://${uploaded.key}`;
   };
 
   const submitComment = async (postId, { text, mediaType = 'text', mediaUrl = '', replyToId = null, replyToName = null }) => {
@@ -342,7 +344,7 @@ export default function HomeScreen({ navigation, route }) {
       }
 
       setModalAudioUploading(true);
-      const uploadedUrl = await uploadMediaToCloudinary(uri, 'auto', `comment_${activePost.id}_${Date.now()}.mp3`);
+      const uploadedUrl = await uploadCommentMediaToTigris(uri, 'audio', `comment_${activePost.id}_${Date.now()}.m4a`);
       await submitComment(activePost.id, {
         text: 'Note vocale',
         mediaType: 'audio',
@@ -388,7 +390,7 @@ export default function HomeScreen({ navigation, route }) {
       const [profileResult, savedResult, likesResult] = await Promise.all([
         supabase.from('profiles').select('*').eq('id', currentUserId).maybeSingle(),
         supabase.from('saved_posts').select('post_id').eq('user_id', currentUserId),
-        supabase.from('post_likes').select('*').eq('user_id', currentUserId),
+        supabase.from('post_reactions').select('post_id, type').eq('user_id', currentUserId).eq('type', 'LIKE'),
       ]);
       if (!active) return;
       if (profileResult.error || savedResult.error) {
@@ -399,13 +401,13 @@ export default function HomeScreen({ navigation, route }) {
       setCurrentUserProfile(profile ? { ...profile, displayName: profile.name, photoURL: profile.avatar_url } : null);
       setSavedPostIds((savedResult.data || []).map((item) => item.post_id));
 
-      const reactionMap = Object.fromEntries((likesResult.data || []).map((item) => [item.post_id, item.reaction || 'love']));
+      const reactionMap = Object.fromEntries((likesResult.data || []).map((item) => [item.post_id, 'love']));
       setUserReactions(reactionMap);
     };
     loadUserData();
     const channel = supabase.channel(`user-data-${currentUserId}-${Date.now()}`);
     channel.on('postgres_changes', { event: '*', schema: 'public', table: 'profiles', filter: `id=eq.${currentUserId}` }, loadUserData);
-    channel.on('postgres_changes', { event: '*', schema: 'public', table: 'saved_posts', filter: `user_id=eq.${currentUserId}` }, loadUserData);
+    channel.on('postgres_changes', { event: '*', schema: 'public', table: 'post_bookmarks', filter: `user_id=eq.${currentUserId}` }, loadUserData);
     channel.subscribe();
     return () => {
       active = false;
@@ -544,15 +546,11 @@ export default function HomeScreen({ navigation, route }) {
 
     try {
       if (isRemoving) {
-        await supabase.from('post_likes').delete().eq('post_id', post.id).eq('user_id', currentUserId);
+        await supabase.from('post_reactions').delete().eq('post_id', post.id).eq('user_id', currentUserId).eq('type', 'LIKE');
       } else {
-        await supabase.from('post_likes').upsert({ post_id: post.id, user_id: currentUserId, reaction: reactionKey });
+        await supabase.from('post_reactions').upsert({ post_id: post.id, user_id: currentUserId, type: 'LIKE' });
       }
-      // Persistance du compteur dans la table posts (utilisé par ProfileScreen)
-      await supabase
-        .from('posts')
-        .update({ likes_count: newLikesCount, liked_by: newLikedBy })
-        .eq('id', post.id);
+      // Les compteurs sont recalculés côté base par le trigger post_reactions_sync_counters.
     } catch (err) {
       console.warn('Erreur reaction:', err);
     }
