@@ -11,11 +11,26 @@ export default function StoriesBar({ navigation }) {
     let active = true;
     const load = async () => {
       const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-      const { data } = await supabase.from('stories').select('*').gte('created_at', since).order('created_at', { ascending: false });
-      const resolved = await Promise.all((data || []).map(async (story) => ({
-        ...story,
-        resolvedAvatar: await resolveMediaReference(story.author_avatar || null).catch(() => null),
-      })));
+      const { data, error } = await supabase.from('stories').select('*').gte('created_at', since).order('created_at', { ascending: false });
+      if (error) {
+        console.error('Chargement des stories impossible :', error.message);
+        if (active) setStories([]);
+        return;
+      }
+      const authorIds = [...new Set((data || []).map((story) => story.author_id).filter(Boolean))];
+      const { data: profiles, error: profilesError } = authorIds.length
+        ? await supabase.from('profiles').select('id, name, avatar_url').in('id', authorIds)
+        : { data: [], error: null };
+      if (profilesError) console.warn('Profils des stories indisponibles :', profilesError.message);
+      const profileById = new Map((profiles || []).map((profile) => [profile.id, profile]));
+      const resolved = await Promise.all((data || []).map(async (story) => {
+        const author = profileById.get(story.author_id);
+        return {
+          ...story,
+          author_name: author?.name || story.author_name || 'Story',
+          resolvedAvatar: await resolveMediaReference(author?.avatar_url || null).catch(() => null),
+        };
+      }));
       if (active) setStories(resolved);
     };
     load();
