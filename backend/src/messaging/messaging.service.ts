@@ -448,7 +448,8 @@ export class MessagingService {
         throw new BadRequestException('Poll option not found');
       }
 
-      const alreadyVoted = poll.options.some((option) => (option.votes ?? []).includes(userId));
+      const selectedOption = poll.options.find((option) => option.id === optionId)!;
+      const alreadyVoted = (selectedOption.votes ?? []).includes(userId);
       const options = poll.options.map((option) => {
         const votes = option.votes ?? [];
         if (option.id === optionId) {
