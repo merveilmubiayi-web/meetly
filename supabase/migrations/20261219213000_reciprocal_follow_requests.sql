@@ -36,6 +36,9 @@ BEGIN
   IF auth.uid() IS NULL OR p_requester_id IS NULL OR p_requester_id = auth.uid() THEN
     RAISE EXCEPTION 'Invalid follow request' USING ERRCODE = '22023';
   END IF;
+  IF private.is_blocked_between(p_requester_id) THEN
+    RAISE EXCEPTION 'Blocked users cannot become friends' USING ERRCODE = '42501';
+  END IF;
 
   SELECT f.status::text INTO v_status
   FROM public.follows f
