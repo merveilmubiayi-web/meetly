@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import SkeletonLoader from '../components/SkeletonLoader';
 import { getAvatarUri } from '../constants/assets';
 import { supabase } from '../lib/supabase';
+import { messagingApi } from '../services/messagingApi';
 import { useSafeBottomPadding } from '../utils/safeAreaHelpers';
 import { BackIcon } from '../components/icons';
 import { uniqueChannelName } from '../utils/realtime';
@@ -313,10 +314,9 @@ export default function FriendsScreen({ navigation }) {
     if (!currentUserId || chatBusyId) return;
     setChatBusyId(item.id);
     try {
-      const { data, error } = await supabase.rpc('get_or_create_direct_conversation', { p_other: item.id });
-      if (error) throw error;
-      if (!data) throw new Error('Identifiant de conversation manquant');
-      navigation.push('ChatRoom', { chatId: data, recipientId: item.id });
+      const conversation = await messagingApi.createDirectConversation(item.id);
+      if (!conversation?.id) throw new Error('Identifiant de conversation manquant');
+      navigation.push('ChatRoom', { chatId: conversation.id, recipientId: item.id });
     } catch (error) {
       console.error('Erreur initiation chat :', error);
       localizedAlert('Erreur', error.message || 'Impossible de démarrer la discussion.');
