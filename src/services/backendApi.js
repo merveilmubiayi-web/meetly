@@ -138,26 +138,36 @@ export async function backendPost(path, body, { retryUnauthorized = true } = {})
   }
 }
 
-export async function backendPutBinary(path, body, contentType, { retryUnauthorized = true } = {}) {
-  const send = async (token, supabaseToken) => {
-    const response = await fetch(API_BASE_URL + path, {
-      method: 'PUT',
-      headers: {
-        Accept: 'application/json',
-        'Content-Type': contentType,
-        Authorization: 'Bearer ' + token,
-        ...(supabaseToken ? { 'X-Supabase-Access-Token': supabaseToken } : {}),
-      },
-      body,
-    });
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      const error = new Error(payload.message || 'Le transfert du fichier vers Meetly a échoué.');
-      error.status = response.status;
-      throw error;
-    }
-    return payload;
-  };
+export async function backendPutBinary(path, body, contentType, { retryUnauthorized = true, onProgress } = {}) {
+  const send = (token, supabaseToken) => new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', API_BASE_URL + path, true);
+    xhr.timeout = 180000;
+    xhr.setRequestHeader('Accept', 'application/json');
+    xhr.setRequestHeader('Content-Type', contentType);
+    xhr.setRequestHeader('Authorization', 'Bearer ' + token);
+    if (supabaseToken) xhr.setRequestHeader('X-Supabase-Access-Token', supabaseToken);
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0 && typeof onProgress === 'function') {
+        onProgress(Math.max(1, Math.min(97, Math.round((event.loaded / event.total) * 97))));
+      }
+    };
+    xhr.onload = () => {
+      let payload = {};
+      try { payload = JSON.parse(xhr.responseText || '{}'); } catch {}
+      if (xhr.status < 200 || xhr.status >= 300) {
+        const error = new Error(payload.message || 'Le transfert du fichier vers Meetly a échoué.');
+        error.status = xhr.status;
+        reject(error);
+        return;
+      }
+      resolve(payload);
+    };
+    xhr.onerror = () => reject(new Error('Connexion interrompue pendant le transfert du fichier.'));
+    xhr.ontimeout = () => reject(new Error('Le transfert du fichier a dépassé le délai autorisé.'));
+    xhr.onabort = () => reject(new Error('Le transfert du fichier a été annulé.'));
+    xhr.send(body);
+  });
 
   let token = await getBackendAccessToken();
   let supabaseToken = await getCurrentSupabaseAccessToken();
