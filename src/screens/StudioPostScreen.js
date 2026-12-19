@@ -36,7 +36,8 @@ export default function StudioPostScreen({ navigation, route }) {
 
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: isVideo ? ['videos'] : ['images'],
-      allowsEditing: true,
+      // Skip the system crop/edit screen: the user should land directly on Meetly's publish flow.
+      allowsEditing: false,
       aspect: [4, 3],
       quality: 0.8,
     });
