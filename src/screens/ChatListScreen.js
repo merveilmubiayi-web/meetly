@@ -209,6 +209,21 @@ export default function ChatListScreen({ navigation }) {
     };
   }, [load, loadUnreadTotal, navigation]);
 
+  // Les vues de groupes et d'appels restent temporairement synchronisées par Supabase.
+  useEffect(() => {
+    if (!currentUserId || !['groups', 'received_calls', 'missed_calls'].includes(activeFilter)) return undefined;
+    const channel = supabase
+      .channel(uniqueChannelName(`chat-list-legacy-${currentUserId}`))
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'conversation_members',
+        filter: `user_id=eq.${currentUserId}`,
+      }, () => load({ reset: true, silent: true }))
+      .subscribe();
+    return () => { supabase.removeChannel(channel); };
+  }, [currentUserId, activeFilter, load]);
+
   useEffect(() => {
     if (!currentUserId) return undefined;
     let active = true;
