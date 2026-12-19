@@ -58,12 +58,22 @@ describe('MediaService', () => {
     expect(result.headers).toEqual({ 'Content-Type': 'video/quicktime' });
   });
 
+  it('accepts media files up to the 100 MB limit', async () => {
+    const result = await service.createUploadUrl('user-123', {
+      fileName: 'large-video.mp4', mimeType: 'video/mp4', sizeBytes: 100 * 1024 * 1024,
+    });
+    expect(result.mediaAssetId).toBe('asset-123');
+    expect(database.mediaAsset.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ sizeBytes: BigInt(100 * 1024 * 1024) }),
+    }));
+  });
+
   it('rejects unsupported types and oversized declared files', async () => {
     await expect(service.createUploadUrl('u1', {
       fileName: 'x.exe', mimeType: 'application/octet-stream', sizeBytes: 10,
     })).rejects.toThrow(BadRequestException);
     await expect(service.createUploadUrl('u1', {
-      fileName: 'x.jpg', mimeType: 'image/jpeg', sizeBytes: 26 * 1024 * 1024,
+      fileName: 'x.jpg', mimeType: 'image/jpeg', sizeBytes: 101 * 1024 * 1024,
     })).rejects.toThrow(BadRequestException);
   });
 

@@ -1,7 +1,7 @@
 import { backendPost, backendPutBinary } from './backendApi';
 import { supabase } from '../lib/supabase';
 
-const MAX_MEDIA_BYTES = 25 * 1024 * 1024;
+const MAX_MEDIA_BYTES = 100 * 1024 * 1024;
 const DOWNLOAD_URL_CACHE_MS = 4 * 60 * 1000;
 const downloadUrlCache = new Map();
 
@@ -32,6 +32,7 @@ export async function uploadPrivateMedia(uri, {
   fileName = 'upload',
   mimeType,
   sizeBytes,
+  onProgress,
 } = {}) {
   if (!uri) throw new Error('Aucun fichier à envoyer.');
   const localResponse = await fetch(uri);
@@ -42,7 +43,7 @@ export async function uploadPrivateMedia(uri, {
 
   if (!contentType) throw new Error('Le type de fichier n’est pas reconnu.');
   if (!Number.isSafeInteger(actualSize) || actualSize < 1 || actualSize > MAX_MEDIA_BYTES) {
-    throw new Error('Le fichier doit peser entre 1 octet et 25 Mo.');
+    throw new Error('Le fichier doit peser entre 1 octet et 100 Mo.');
   }
 
   const upload = await backendPost('/media/upload-url', {
@@ -61,7 +62,9 @@ export async function uploadPrivateMedia(uri, {
     '/media/upload/' + encodeURIComponent(upload.mediaAssetId),
     blob,
     contentType,
+    { onProgress },
   );
+  onProgress?.(98);
   if (confirmation.status !== 'READY') {
     throw new Error('Le fichier envoyé n’a pas été validé par le serveur.');
   }

@@ -14,7 +14,6 @@ import { uploadPrivateMedia, getPrivateMediaDownloadUrl, resolveMediaReference }
 import { uniqueChannelName } from '../utils/realtime';
 import {
   BackIcon,
-  LogoutIcon,
   CameraIcon,
   GridIcon,
   HeartIcon,
@@ -234,7 +233,7 @@ export default function ProfileScreen() {
         setIsFollowing(true);
         setFollowStatus(status);
         if (status === 'ACCEPTED') setFollowersCount((count) => count + 1);
-        else localizedAlert('Demande envoyée', 'Ta demande sera visible après validation du profil.');
+        // Le statut de suivi est reflété directement dans le bouton.
       }
     } catch (err) {
       console.error('Erreur follow:', err);
@@ -314,16 +313,14 @@ export default function ProfileScreen() {
         photoURL: field === 'coverUrl' ? prev?.photoURL : signedUrl,
         coverUrl: field === 'coverUrl' ? signedUrl : prev?.coverUrl,
       }));
-      localizedAlert('Succès', field === 'coverUrl' ? 'Couverture mise à jour !' : 'Photo de profil mise à jour !');
+      // Mise à jour silencieuse : l’image apparaît immédiatement dans le profil.
     } catch (error) {
       console.error('Erreur téléversement profil:', error);
-      localizedAlert('Erreur', error.message || 'Le téléversement Tigris a échoué.');
+      // Les erreurs techniques sont journalisées sans bannière navigateur.
     } finally {
       setUploading(false);
     }
   };
-
-  const handleLogout = () => supabase.auth.signOut().catch(console.error);
 
   const handleSaveBio = async () => {
     if (!isOwnProfile) return;
@@ -334,7 +331,7 @@ export default function ProfileScreen() {
       if (error) throw error;
       setUserData((prev) => ({ ...prev, bio: bioDraft }));
       setBioModalVisible(false);
-      localizedAlert('Profil', 'Description mise à jour.');
+      // La modification est reflétée directement dans le profil.
     } catch (_error) {
       localizedAlert('Erreur', "Impossible de mettre à jour ta description.");
     }
@@ -434,13 +431,7 @@ export default function ProfileScreen() {
         <Text style={[styles.headerUsername, themeStyles.text]}>
           @{userData?.username || 'username'}
         </Text>
-        {isOwnProfile ? (
-          <TouchableOpacity onPress={handleLogout} style={styles.logoutButton}>
-            <LogoutIcon size={18} color="#ff5c5c" />
-          </TouchableOpacity>
-        ) : (
-          <View style={{ width: 30 }} />
-        )}
+        <View style={{ width: 30 }} />
       </View>
 
       <FlatList

@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, InternalServerErrorException, NotFound
 import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database/database.service';
 
-const MAX_FILE_SIZE = 25 * 1024 * 1024;
+const MAX_FILE_SIZE = 100 * 1024 * 1024;
 const URL_TTL_SECONDS = 300;
 const ALLOWED_TYPES: Record<string, string> = {
   'image/jpeg': 'jpg',
@@ -95,7 +95,7 @@ export class MediaService {
     const extension = ALLOWED_TYPES[mimeType];
     if (!extension) throw new BadRequestException('Unsupported media type');
     if (!Number.isSafeInteger(input.sizeBytes) || input.sizeBytes < 1 || input.sizeBytes > MAX_FILE_SIZE) {
-      throw new BadRequestException('File size must be between 1 byte and 25 MB');
+      throw new BadRequestException('File size must be between 1 byte and 100 MB');
     }
     const fileName = input.fileName.trim();
     if (!fileName || fileName.length > 255) throw new BadRequestException('Invalid file name');

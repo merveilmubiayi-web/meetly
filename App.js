@@ -6,6 +6,7 @@ import { AuthProvider } from './src/contexts/AuthContext';
 import { AppProvider } from './src/contexts/AppContext';
 import { ThemeProvider } from './src/contexts/ThemeContext';
 import AppNavigator from './src/navigation/AppNavigator';
+import DialogHost from './src/components/DialogHost';
 import { I18nProvider } from './src/i18n/I18nContext';
 
 // Register LiveKit react-native globals once at app startup on native platforms.
@@ -64,6 +65,7 @@ export default function App() {
             <AppProvider>
               <I18nProvider>
                 <AppNavigator />
+                <DialogHost />
               </I18nProvider>
             </AppProvider>
           </AuthProvider>

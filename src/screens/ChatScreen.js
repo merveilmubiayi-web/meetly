@@ -1024,7 +1024,7 @@ export default function ChatScreen({ navigation, route }) {
                 onPress={async () => {
                   await Clipboard.setStringAsync(selectedMessageAction.text);
                   setSelectedMessageAction(null);
-                  localizedAlert('Copié', 'Texte copié dans le presse-papier.');
+                  // Copie silencieuse.
                 }}
               >
                 <Text style={styles.messageActionEmoji}>📋</Text>

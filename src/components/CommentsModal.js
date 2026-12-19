@@ -54,6 +54,7 @@ export default function CommentsModal({ visible, post, onClose }) {
     const { error } = await supabase.from('comments').insert({
       post_id: post.id,
       author_id: userData.user.id,
+      text: replyTo ? `@${authorName} ${text}` : text,
       body: replyTo ? `@${authorName} ${text}` : text,
       reply_to_id: replyTo?.id || null,
     });
