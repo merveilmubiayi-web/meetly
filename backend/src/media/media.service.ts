@@ -259,10 +259,7 @@ export class MediaService {
       },
     });
     if (!asset) throw new NotFoundException('Media object not found');
-    const isConversationMember = (asset as typeof asset & {
-      messageAttachment?: { message?: { conversation?: { members?: Array<{ userId: string }> } } } | null;
-    }).messageAttachment?.message?.conversation?.members?.length;
-    const isSharedInNeonConversation = Boolean(isConversationMember);
+    const isSharedInNeonConversation = Boolean(asset.messageAttachment?.message.conversation.members.length);
     if (asset.ownerId !== userId && !isSharedInNeonConversation &&
         !(await this.canReadSharedMedia(userId, key, supabaseAccessToken))) {
       throw new NotFoundException('Media object not found');
