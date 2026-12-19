@@ -383,6 +383,7 @@ export class MessagingService {
         return existingMessage ? this.serializeMessage(existingMessage) : existingMessage;
       }
     }
+    let initialRequestMessage = false;
     if (membership.conversation.type === 'DIRECT') {
       const otherUserId = membership.conversation.members.find((member) => member.userId !== userId)?.userId;
       if (!otherUserId) throw new ForbiddenException('Direct conversation participant is unavailable');
@@ -391,12 +392,12 @@ export class MessagingService {
         if (!relationship.outgoing_pending) {
           throw new ForbiddenException('Accept the follow request before continuing this conversation');
         }
-        const messageCount = await this.database.message.count({
-          where: { conversationId, deletedAt: null },
-        });
-        if (messageCount > 0 || input.mediaAssetId || input.replyToId) {
+        if (input.mediaAssetId || input.replyToId) {
           throw new ForbiddenException('Only one initial text message is allowed until the request is accepted');
         }
+        // The final one-message check is repeated under a transaction-scoped
+        // lock below, so simultaneous requests cannot both become first contact.
+        initialRequestMessage = true;
       }
     }
     const attachment = input.mediaAssetId
@@ -420,6 +421,15 @@ export class MessagingService {
       select: { userId: true },
     });
     const message = await this.database.$transaction(async (tx) => {
+      if (initialRequestMessage) {
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${conversationId}, 0))`;
+        const existingCount = await tx.message.count({
+          where: { conversationId, deletedAt: null },
+        });
+        if (existingCount > 0) {
+          throw new ForbiddenException('Only one initial message is allowed until the request is accepted');
+        }
+      }
       const created = await tx.message.create({
         data: {
           conversationId,
