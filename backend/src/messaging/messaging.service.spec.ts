@@ -64,6 +64,41 @@ describe('MessagingService', () => {
     })).rejects.toBeInstanceOf(NotFoundException);
   });
 
+  it('creates a Tigris attachment only from a READY asset owned by the sender', async () => {
+    database.conversationMember.findFirst.mockResolvedValue({
+      role: 'MEMBER',
+      conversation: { id: 'conversation', type: 'GROUP', members: [{ userId: 'sender' }] },
+    });
+    database.mediaAsset.findFirst.mockResolvedValue({
+      id: 'asset-123',
+      storageKey: 'users/sender/photo.jpg',
+      originalName: 'photo.jpg',
+      mimeType: 'image/jpeg',
+      sizeBytes: BigInt(1024),
+    });
+    const createdMessage = { id: 'message-123', conversationId: 'conversation', attachments: [] };
+    const tx = {
+      message: { create: jest.fn().mockResolvedValue(createdMessage) },
+      conversation: { update: jest.fn().mockResolvedValue({}) },
+    };
+    database.$transaction.mockImplementation(async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx));
+
+    await expect(service.sendMessage('sender', 'conversation', {
+      body: 'Photo', mediaAssetId: 'asset-123', clientMessageId: 'client-123',
+    })).resolves.toEqual(createdMessage);
+    expect(tx.message.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        attachments: { create: expect.objectContaining({
+          storageKey: 'users/sender/photo.jpg',
+          fileName: 'photo.jpg',
+          mimeType: 'image/jpeg',
+          mediaAssetId: 'asset-123',
+        }) },
+      }),
+    }));
+    expect(gateway.emitNewMessage).toHaveBeenCalledWith('conversation', createdMessage);
+  });
+
   it('rejects group member management by non-admins', async () => {
     database.conversationMember.findFirst.mockResolvedValue({
       role: 'MEMBER',
