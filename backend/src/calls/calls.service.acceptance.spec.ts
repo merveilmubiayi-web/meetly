@@ -43,8 +43,10 @@ describe('CallsService accepted call access', () => {
     );
     const servicePrivate = service as unknown as {
       assertSupabaseNotBlocked: (userId: string, otherUserId: string, token?: string) => Promise<void>;
+      assertSupabaseFriends: (userId: string, otherUserId: string, token?: string) => Promise<void>;
     };
     jest.spyOn(servicePrivate, 'assertSupabaseNotBlocked').mockResolvedValue(undefined);
+    jest.spyOn(servicePrivate, 'assertSupabaseFriends').mockResolvedValue(undefined);
 
     await service.respond(calleeId, callId, 'ACCEPTED');
 
