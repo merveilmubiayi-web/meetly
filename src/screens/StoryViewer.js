@@ -1,9 +1,9 @@
-import { Video } from 'expo-video';
+import Video from 'react-native-video';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Dimensions, Image, PanResponder, Platform, StatusBar, StyleSheet, View } from 'react-native';
 import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
 import { supabase } from '../lib/supabase';
-import { uniqueChannelName } from '../utils/realtime';
+import { resolveMediaReference } from '../services/privateMedia';
 
 const { width } = Dimensions.get('window');
 const DEFAULT_ADVANCE_MS = 5000;
@@ -18,8 +18,7 @@ export default function StoryViewer({ navigation, route }) {
   const videoRef = useRef(null);
   const [paused, setPaused] = useState(false);
   const [storyDurationMs, setStoryDurationMs] = useState(DEFAULT_ADVANCE_MS);
-  const [comments, setComments] = useState([]);
-  const commentsListenerRef = useRef(null);
+  const [currentUser, setCurrentUser] = useState(null);
   const [reactions, setReactions] = useState([]);
   const reactionSequenceRef = useRef(0);
 
@@ -51,99 +50,92 @@ export default function StoryViewer({ navigation, route }) {
       setReactions((prev) => prev.filter((x) => x.id !== id));
     });
 
-    try {
-      const { data: userData } = await supabase.auth.getUser();
-      if (!userData.user) return;
-      const { error } = await supabase.from('story_reactions').upsert({
-        story_id: story.id,
-        user_id: userData.user.id,
-        reaction: 'heart',
-      });
-      if (error) throw error;
-    } catch (e) {
-      console.warn('Failed to persist reaction', e);
-    }
+    // Reactions remain local until a canonical story-reactions table is introduced.
   };
 
   useEffect(() => {
+    let active = true;
     const fetchStories = async () => {
       try {
-        const { data, error } = await supabase.from('stories').select('*').order('created_at', { ascending: false });
-        if (error) throw error;
-        const list = (data || []).map((story) => ({
-          ...story,
-          authorId: story.author_id,
-          authorName: story.author_name,
-          authorAvatar: story.author_avatar,
-          mediaUrl: story.media_url,
-          createdAt: story.created_at,
+        const [{ data: userData }, storiesResult] = await Promise.all([
+          supabase.auth.getUser(),
+          supabase.from('stories').select('*').order('created_at', { ascending: false }),
+        ]);
+        if (storiesResult.error) throw storiesResult.error;
+        const rows = storiesResult.data || [];
+        const authorIds = [...new Set(rows.map((item) => item.author_id).filter(Boolean))];
+        const { data: profiles, error: profilesError } = authorIds.length
+          ? await supabase.from('profiles').select('id, name, avatar_url').in('id', authorIds)
+          : { data: [], error: null };
+        if (profilesError) throw profilesError;
+        if (!active) return;
+        setCurrentUser(userData.user || null);
+        const profileById = new Map((profiles || []).map((profile) => [profile.id, profile]));
+        const list = await Promise.all(rows.map(async (item) => {
+          const profile = profileById.get(item.author_id);
+          let mediaUrl = null;
+          let authorAvatar = null;
+          try {
+            [mediaUrl, authorAvatar] = await Promise.all([
+              resolveMediaReference(item.media_url),
+              resolveMediaReference(profile?.avatar_url || null),
+            ]);
+          } catch (error) {
+            console.warn('Story media could not be resolved:', error?.message || error);
+          }
+          return {
+            ...item,
+            authorId: item.author_id,
+            authorName: profile?.name || 'Meetly',
+            authorAvatar,
+            mediaUrl,
+            type: item.media_type,
+            createdAt: item.created_at,
+          };
         }));
-        setStories(list);
-        if (startIndex < list.length) setIndex(startIndex);
+        if (active) {
+          setStories(list);
+          if (startIndex < list.length) setIndex(startIndex);
+        }
       } catch (error) {
         console.error('Failed to load stories', error);
       }
     };
     fetchStories();
+    return () => { active = false; };
   }, [startIndex]);
 
+
   useEffect(() => {
-    // when index changes, update comments listener
-    stopCommentsListener();
-    const s = stories[index];
-    if (s) {
-      let active = true;
-      const loadComments = async () => {
-        const { data, error } = await supabase.from('story_comments').select('*').eq('story_id', s.id).order('created_at', { ascending: true });
-        if (!active) return;
-        if (error) {
-          console.warn('Story comments listener error', error.message);
-          return;
+    const activeStory = stories[index];
+    if (activeStory && currentUser?.id) {
+      const viewedAt = new Date().toISOString();
+      supabase.from('story_views').insert({
+        story_id: activeStory.id,
+        viewer_id: currentUser.id,
+        viewed_at: viewedAt,
+      }).then(async ({ error }) => {
+        if (error?.code === '23505') {
+          const { error: updateError } = await supabase.from('story_views')
+            .update({ viewed_at: viewedAt })
+            .eq('story_id', activeStory.id)
+            .eq('viewer_id', currentUser.id);
+          if (updateError) console.warn('Story view could not be refreshed:', updateError.message);
+        } else if (error) {
+          console.warn('Story view could not be recorded:', error.message);
         }
-        setComments((data || []).map((comment) => ({
-          ...comment,
-          authorName: comment.author_id,
-          text: comment.body,
-        })));
-      };
-      loadComments();
-      const channel = supabase.channel(uniqueChannelName(`story-comments-${s.id}`)).on('postgres_changes', { event: '*', schema: 'public', table: 'story_comments', filter: `story_id=eq.${s.id}` }, loadComments).subscribe();
-      commentsListenerRef.current = () => {
-        active = false;
-        supabase.removeChannel(channel);
-      };
+      });
     }
-
-    // start/stop progress
     startProgress();
-    return () => {
-      stopProgress();
-      stopCommentsListener();
-    };
-  // These handlers intentionally use the current story state without restarting the effect.
+    return () => stopProgress();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [index, stories, paused]);
+  }, [index, stories, paused, currentUser?.id, storyDurationMs]);
 
-  function stopCommentsListener() {
-    if (commentsListenerRef.current) {
-      try { commentsListenerRef.current(); } catch {};
-      commentsListenerRef.current = null;
-    }
-  }
 
-  async function startProgress() {
-    // determine duration: if current story is video, use its duration; else default
+  function startProgress() {
+    // Images use the default story duration. Videos use their real duration once loaded.
     const s = stories[index];
-    let duration = DEFAULT_ADVANCE_MS;
-    if (s && s.type === 'video' && videoRef.current && videoRef.current.getStatusAsync) {
-      try {
-        const status = await videoRef.current.getStatusAsync();
-        if (status && status.durationMillis) duration = Math.max(1000, Math.floor(status.durationMillis));
-      } catch {
-        // ignore
-      }
-    }
-    setStoryDurationMs(duration);
+    const duration = s?.type === 'video' ? storyDurationMs : DEFAULT_ADVANCE_MS;
 
     progress.setValue(0);
     Animated.timing(progress, {
@@ -219,16 +211,11 @@ export default function StoryViewer({ navigation, route }) {
               source={{ uri: story.mediaUrl }}
               style={styles.media}
               resizeMode="cover"
-              shouldPlay={!paused}
-              isLooping={false}
-              onPlaybackStatusUpdate={(status) => {
-                if (status && status.durationMillis && !status.isLoaded) return;
-                if (status && status.durationMillis) {
-                  // if status hasn't been used to set duration, update
-                  if (!storyDurationMs || storyDurationMs === DEFAULT_ADVANCE_MS) setStoryDurationMs(Math.max(1000, Math.floor(status.durationMillis)));
-                }
-                if (status && status.didJustFinish) {
-                  goNext();
+              paused={paused}
+              repeat={false}
+              onLoad={(event) => {
+                if (Number.isFinite(event?.duration) && event.duration > 0) {
+                  setStoryDurationMs(Math.max(1000, Math.floor(event.duration * 1000)));
                 }
               }}
             />
@@ -236,13 +223,6 @@ export default function StoryViewer({ navigation, route }) {
         ) : (
           <View style={styles.empty}><Text style={{ color: '#fff' }}>Chargement...</Text></View>
         )}
-
-        {/* Comments overlay: show latest comments as scrolling list */}
-        <View style={[styles.commentsOverlay, { pointerEvents: 'none' }]}>
-          {comments.slice(-5).map((c, i) => (
-            <Animated.Text key={c.id} style={[styles.commentOverlayText, { bottom: 20 + i * 22 }]}>{c.authorName}: {c.text}</Animated.Text>
-          ))}
-        </View>
 
         {/* Reactions floating */}
         <View style={[styles.reactionsContainer, { pointerEvents: 'box-none' }]}>
@@ -289,8 +269,6 @@ const styles = StyleSheet.create({
   closeText: { color: '#fff', fontSize: 20 },
   authorInfo: { marginLeft: 8 },
   authorName: { color: '#fff', fontWeight: '700' },
-  commentsOverlay: { position: 'absolute', left: 12, right: 80, bottom: 20, zIndex: 60 },
-  commentOverlayText: { color: '#fff', backgroundColor: 'rgba(0,0,0,0.35)', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, position: 'absolute' },
   reactionsContainer: { position: 'absolute', right: 20, bottom: 80, top: 120, width: 80, zIndex: 70 },
   reaction: { position: 'absolute', right: 0 },
 });

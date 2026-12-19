@@ -39,6 +39,64 @@ export class CallsService {
     if (blocked) throw new ForbiddenException('Calls are unavailable between these users');
   }
 
+  async registerPushToken(userId: string, token: string, platform: string) {
+    const validExpoToken = token?.startsWith('ExpoPushToken[') || token?.startsWith('ExponentPushToken[');
+    if (!validExpoToken || !token.endsWith(']') || token.length > 512) {
+      throw new BadRequestException('Invalid Expo push token');
+    }
+    const normalizedPlatform = ['ios', 'android'].includes(platform) ? platform : 'unknown';
+    return this.db.pushToken.upsert({
+      where: { token },
+      create: { userId, token, platform: normalizedPlatform },
+      update: { userId, platform: normalizedPlatform, updatedAt: new Date() },
+      select: { id: true },
+    });
+  }
+
+  async unregisterPushToken(userId: string, token: string) {
+    if (!token || token.length > 512) throw new BadRequestException('Invalid push token');
+    await this.db.pushToken.deleteMany({ where: { userId, token } });
+    return { success: true };
+  }
+
+  private async sendIncomingCallPush(targetUserId: string, call: { id: string; type: 'AUDIO' | 'VIDEO'; startedBy?: { displayName?: string | null } }) {
+    try {
+      const registrations = await this.db.pushToken.findMany({
+        where: { userId: targetUserId },
+        select: { token: true },
+        take: 50,
+      });
+      if (!registrations.length) return;
+      const title = call.startedBy?.displayName || 'Meetly';
+      const body = call.type === 'VIDEO' ? 'Appel vidéo entrant' : 'Appel vocal entrant';
+      const messages = registrations.map(({ token }) => ({
+        to: token,
+        title,
+        body,
+        sound: 'default',
+        priority: 'high',
+        ttl: 45,
+        channelId: 'calls',
+        categoryId: 'incoming_call',
+        data: { type: 'call', callId: call.id },
+      }));
+      for (let offset = 0; offset < messages.length; offset += 100) {
+        const response = await fetch('https://exp.host/--/api/v2/push/send', {
+          method: 'POST',
+          headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+          body: JSON.stringify(messages.slice(offset, offset + 100)),
+        });
+        if (!response.ok) {
+          const detail = await response.text().catch(() => '');
+          console.warn('Expo call push request failed:', response.status, detail.slice(0, 300));
+        }
+      }
+    } catch (error) {
+      // Push is best-effort; the live call state remains authoritative in the database.
+      console.warn('Incoming call push could not be sent:', error instanceof Error ? error.message : error);
+    }
+  }
+
   async listIncoming(userId: string) {
     return this.db.call.findMany({
       where: {
@@ -49,17 +107,46 @@ export class CallsService {
       orderBy: { createdAt: 'desc' },
       take: 20,
       select: {
-        id: true, type: true, status: true, expiresAt: true, createdAt: true,
+        id: true, type: true, status: true, roomName: true, expiresAt: true, createdAt: true,
         startedBy: { select: { id: true, displayName: true, username: true, avatarUrl: true } },
       },
     });
   }
 
-  async create(userId: string, targetUserId: string, type: 'AUDIO' | 'VIDEO') {
+  private async assertSupabaseNotBlocked(userId: string, otherUserId: string, supabaseAccessToken?: string) {
+    const supabaseUrl = this.config.get<string>('SUPABASE_URL');
+    const anonKey = this.config.get<string>('SUPABASE_ANON_KEY');
+    if (!supabaseUrl || !anonKey || !supabaseAccessToken) {
+      throw new ForbiddenException('A valid Supabase session is required');
+    }
+    try {
+      const parts = supabaseAccessToken.split('.');
+      if (parts.length !== 3) throw new Error('Invalid JWT');
+      const claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')) as { sub?: string; exp?: number };
+      if (claims.sub !== userId || (claims.exp && claims.exp * 1000 <= Date.now())) throw new Error('Session identity mismatch');
+      const response = await fetch(new URL('/rest/v1/rpc/is_blocked_between', supabaseUrl), {
+        method: 'POST',
+        headers: {
+          apikey: anonKey,
+          Authorization: 'Bearer ' + supabaseAccessToken,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ p_other_user: otherUserId }),
+      });
+      if (!response.ok) throw new Error('Block status could not be verified');
+      if (await response.json()) throw new ForbiddenException('Calls are unavailable for this user');
+    } catch (error) {
+      if (error instanceof ForbiddenException) throw error;
+      throw new ForbiddenException('Could not verify call permissions');
+    }
+  }
+
+  async create(userId: string, targetUserId: string, type: 'AUDIO' | 'VIDEO', supabaseAccessToken?: string) {
     if (userId === targetUserId) throw new BadRequestException('Cannot call yourself');
     const target = await this.db.user.findUnique({ where: { id: targetUserId }, select: { id: true } });
     if (!target) throw new NotFoundException('User not found');
     await this.assertParticipantsNotBlocked(userId, targetUserId);
+    await this.assertSupabaseNotBlocked(userId, targetUserId, supabaseAccessToken);
 
     const id = randomUUID();
     const roomName = `meetly-${id}`;
@@ -67,7 +154,7 @@ export class CallsService {
 
     // Serialize call creation for both participants. Transaction-scoped advisory
     // locks close the race where concurrent requests both observe no active call.
-    return this.db.$transaction(async (tx) => {
+    const created = await this.db.$transaction(async (tx) => {
       for (const participantId of participantIds) {
         await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${participantId}, 0))`;
       }
@@ -95,15 +182,33 @@ export class CallsService {
         },
       });
     });
+    this.gateway.emitToUser(targetUserId, 'call:incoming', created);
+    await this.sendIncomingCallPush(targetUserId, created);
+    return created;
   }
 
-  async respond(userId: string, callId: string, response: 'ACCEPTED' | 'REJECTED') {
+  async getForParticipant(userId: string, callId: string) {
+    const call = await this.db.call.findFirst({
+      where: { id: callId, participants: { some: { userId } } },
+      select: {
+        id: true, type: true, status: true, roomName: true,
+        expiresAt: true, createdAt: true, acceptedAt: true, endedAt: true,
+        startedBy: { select: { id: true, displayName: true, username: true, avatarUrl: true } },
+        participants: { select: { userId: true, response: true, joinedAt: true, leftAt: true } },
+      },
+    });
+    if (!call) throw new NotFoundException('Call not found');
+    return call;
+  }
+
+  async respond(userId: string, callId: string, response: 'ACCEPTED' | 'REJECTED', supabaseAccessToken?: string) {
     const member = await this.participant(userId, callId);
     if (member.call.status !== 'RINGING' || member.call.expiresAt <= new Date()) {
       throw new BadRequestException('Call is no longer available');
     }
     if (member.call.startedById === userId) throw new ForbiddenException('Caller cannot accept their own call');
     await this.assertParticipantsNotBlocked(userId, member.call.startedById);
+    await this.assertSupabaseNotBlocked(userId, member.call.startedById, supabaseAccessToken);
     const now = new Date();
     const result = await this.db.$transaction(async (tx) => {
       const changed = await tx.call.updateMany({
@@ -199,7 +304,50 @@ export class CallsService {
     }
   }
 
-  async token(userId: string, callId: string) {
+  async liveStreamToken(userId: string, roomName: string, isHost: boolean, supabaseAccessToken?: string) {
+    const supabaseUrl = this.config.get<string>('SUPABASE_URL');
+    const anonKey = this.config.get<string>('SUPABASE_ANON_KEY');
+    if (!supabaseUrl || !anonKey || !supabaseAccessToken) {
+      throw new ForbiddenException('A valid Supabase session is required for live access');
+    }
+
+    const headers = { apikey: anonKey, Authorization: 'Bearer ' + supabaseAccessToken };
+    const authResponse = await fetch(new URL('/auth/v1/user', supabaseUrl), { headers });
+    if (!authResponse.ok) throw new ForbiddenException('Supabase session is invalid');
+    const supabaseUser = await authResponse.json() as { id?: string };
+    if (supabaseUser.id !== userId) throw new ForbiddenException('Session identity mismatch');
+
+    const endpoint = new URL('/rest/v1/call_sessions', supabaseUrl);
+    endpoint.searchParams.set('room_name', 'eq.' + roomName);
+    endpoint.searchParams.set('status', 'eq.started');
+    endpoint.searchParams.set('call_type', 'eq.live');
+    endpoint.searchParams.set('expires_at', 'gt.' + new Date().toISOString());
+    endpoint.searchParams.set('select', 'id,room_name,initiated_by,status,call_type,expires_at');
+    const liveResponse = await fetch(endpoint, { headers });
+    if (!liveResponse.ok) throw new ForbiddenException('Live access could not be verified');
+    const rows = await liveResponse.json() as Array<{ room_name: string; initiated_by: string; status: string }>;
+    const live = rows.find((row) => row.room_name === roomName && row.status === 'started');
+    if (!live) throw new NotFoundException('Live room is no longer active');
+    if (isHost && live.initiated_by !== userId) {
+      throw new ForbiddenException('Only the live owner can publish');
+    }
+
+    const apiKey = this.config.get<string>('LIVEKIT_API_KEY');
+    const secret = this.config.get<string>('LIVEKIT_API_SECRET');
+    const serverUrl = this.config.get<string>('LIVEKIT_URL');
+    if (!apiKey || !secret || !serverUrl) throw new BadRequestException('LiveKit is not configured');
+    const token = await this.jwt.signAsync({
+      iss: apiKey,
+      sub: userId,
+      video: { roomJoin: true, room: roomName, canPublish: isHost, canSubscribe: true },
+    }, {
+      secret, algorithm: 'HS256', expiresIn: '2h',
+      header: { typ: 'JWT', alg: 'HS256' },
+    });
+    return { serverUrl, token, expiresIn: 7200 };
+  }
+
+  async token(userId: string, callId: string, supabaseAccessToken?: string) {
     const member = await this.participant(userId, callId);
     if (member.call.status !== 'ACCEPTED' || member.response !== 'ACCEPTED') {
       throw new ForbiddenException('Call has not been accepted');
@@ -209,6 +357,7 @@ export class CallsService {
       select: { userId: true },
     });
     if (!otherParticipant) throw new NotFoundException('Call participant not found');
+    await this.assertSupabaseNotBlocked(userId, otherParticipant.userId, supabaseAccessToken);
     await this.assertParticipantsNotBlocked(userId, otherParticipant.userId);
 
     const apiKey = this.config.get<string>('LIVEKIT_API_KEY');

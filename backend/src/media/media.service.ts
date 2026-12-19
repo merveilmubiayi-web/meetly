@@ -10,7 +10,9 @@ const ALLOWED_TYPES: Record<string, string> = {
   'image/webp': 'webp',
   'image/gif': 'gif',
   'video/mp4': 'mp4',
+  'video/quicktime': 'mov',
   'video/webm': 'webm',
+  'audio/mp4': 'm4a',
   'application/pdf': 'pdf',
 };
 
@@ -49,8 +51,16 @@ export class MediaService {
     const now = new Date();
     const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, '');
     const dateStamp = amzDate.slice(0, 8);
-    const host = config.endpoint.host;
-    const path = '/' + this.encode(config.bucket) + '/' +
+    // Tigris uses virtual-hosted bucket URLs on its global S3 endpoint.
+    // Path-style URLs (https://t3.storage.dev/<bucket>/<key>) are not
+    // supported for buckets created after the virtual-hosting transition.
+    const tigrisEndpoint = config.endpoint.hostname === 't3.storage.dev';
+    const requestEndpoint = new URL(config.endpoint.toString());
+    if (tigrisEndpoint) {
+      requestEndpoint.hostname = config.bucket + '.' + config.endpoint.hostname;
+    }
+    const host = requestEndpoint.host;
+    const path = '/' + (tigrisEndpoint ? '' : this.encode(config.bucket) + '/') +
       objectKey.split('/').map((part) => this.encode(part)).join('/');
     const scope = dateStamp + '/' + config.region + '/s3/aws4_request';
     const signedHeaders = contentType ? 'content-type;host' : 'host';
@@ -77,7 +87,7 @@ export class MediaService {
     const serviceKey = this.sign(regionKey, 's3');
     const signingKey = this.sign(serviceKey, 'aws4_request');
     const signature = createHmac('sha256', signingKey).update(stringToSign).digest('hex');
-    return config.endpoint.origin + path + '?' + canonicalQuery + '&X-Amz-Signature=' + signature;
+    return requestEndpoint.origin + path + '?' + canonicalQuery + '&X-Amz-Signature=' + signature;
   }
 
   async createUploadUrl(userId: string, input: { fileName: string; mimeType: string; sizeBytes: number }) {
@@ -147,15 +157,60 @@ export class MediaService {
     return { mediaAssetId: asset.id, status: 'READY' };
   }
 
-  async createDownloadUrl(userId: string, key: string) {
-    if (!key.startsWith('users/' + userId + '/') || key.includes('..') || key.includes('\\') || key.length > 512) {
+  private async canReadSharedMedia(userId: string, key: string, supabaseAccessToken?: string): Promise<boolean> {
+    const baseUrl = process.env.SUPABASE_URL;
+    const anonKey = process.env.SUPABASE_ANON_KEY;
+    if (!baseUrl || !anonKey || !supabaseAccessToken) return false;
+
+    // Decode only the subject/expiry here. Supabase PostgREST verifies the JWT signature
+    // on each RLS query below, while the subject must match the backend-authenticated user.
+    try {
+      const parts = supabaseAccessToken.split('.');
+      if (parts.length !== 3) return false;
+      const claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')) as { sub?: string; exp?: number };
+      if (claims.sub !== userId || (claims.exp && claims.exp * 1000 <= Date.now())) return false;
+
+      const headers = { apikey: anonKey, Authorization: 'Bearer ' + supabaseAccessToken };
+      const reference = 'tigris://' + key;
+      const resources: Array<[string, string, string]> = [
+        ['profiles', 'avatar_url', reference],
+        ['profiles', 'cover_url', reference],
+        ['stories', 'media_url', reference],
+        ['post_media', 'url', reference],
+        ['comments', 'media_url', reference],
+        ['message_attachments', 'storage_key', key],
+      ];
+      const checks = await Promise.all(resources.map(async ([table, column, value]) => {
+        const endpoint = new URL('/rest/v1/' + table, baseUrl);
+        endpoint.searchParams.set(column, 'eq.' + value);
+        endpoint.searchParams.set('select', 'id');
+        try {
+          const response = await fetch(endpoint, { headers });
+          if (!response.ok) return false;
+          const rows = await response.json() as Array<{ id?: string }>;
+          return Array.isArray(rows) && rows.length > 0;
+        } catch {
+          return false;
+        }
+      }));
+      return checks.some(Boolean);
+    } catch {
+      return false;
+    }
+  }
+
+  async createDownloadUrl(userId: string, key: string, supabaseAccessToken?: string) {
+    if (!key.startsWith('users/') || key.includes('..') || key.includes('\\') || key.length > 512) {
       throw new NotFoundException('Media object not found');
     }
     const asset = await this.database.mediaAsset.findFirst({
-      where: { ownerId: userId, storageKey: key, status: 'READY' },
-      select: { id: true },
+      where: { storageKey: key, status: 'READY' },
+      select: { id: true, ownerId: true },
     });
     if (!asset) throw new NotFoundException('Media object not found');
+    if (asset.ownerId !== userId && !(await this.canReadSharedMedia(userId, key, supabaseAccessToken))) {
+      throw new NotFoundException('Media object not found');
+    }
     return {
       downloadUrl: this.presign('GET', key),
       expiresIn: URL_TTL_SECONDS,

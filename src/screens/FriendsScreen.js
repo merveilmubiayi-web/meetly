@@ -10,6 +10,7 @@ import { supabase } from '../lib/supabase';
 import { useSafeBottomPadding } from '../utils/safeAreaHelpers';
 import { BackIcon } from '../components/icons';
 import { uniqueChannelName } from '../utils/realtime';
+import { resolveMediaReference } from '../services/privateMedia';
 
 const PAGE_SIZE = 20;
 
@@ -17,6 +18,7 @@ const TABS = [
   { key: 'friends', label: 'Amis' },
   { key: 'followers', label: 'Abonnés' },
   { key: 'following', label: 'Abonnements' },
+  { key: 'requests', label: 'Demandes' },
   { key: 'suggestions', label: 'Suggestions' },
 ];
 
@@ -24,6 +26,7 @@ const EMPTY_TEXT = {
   friends: "Pas encore d'amis. Suivez des membres : quand ils vous suivent en retour, vous devenez amis.",
   followers: "Personne ne vous suit pour l'instant.",
   following: "Vous ne suivez encore personne.",
+  requests: "Aucune demande d’abonnement en attente.",
   suggestions: 'Aucun membre à suggérer pour le moment.',
 };
 
@@ -38,7 +41,7 @@ export default function FriendsScreen({ navigation }) {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
-  const [counts, setCounts] = useState({ friends: 0, followers: 0, following: 0 });
+  const [counts, setCounts] = useState({ friends: 0, followers: 0, following: 0, requests: 0 });
   const [currentUserId, setCurrentUserId] = useState(null);
   const [busyIds, setBusyIds] = useState({});
   const [chatBusyId, setChatBusyId] = useState(null);
@@ -67,6 +70,7 @@ export default function FriendsScreen({ navigation }) {
         friends: data[0].friends || 0,
         followers: data[0].followers || 0,
         following: data[0].following || 0,
+        requests: data[0].requests || 0,
       });
     }
   }, []);
@@ -85,7 +89,11 @@ export default function FriendsScreen({ navigation }) {
       });
       if (requestId !== requestIdRef.current) return;
       if (error) throw error;
-      const page = data || [];
+      const page = await Promise.all((data || []).map(async (item) => ({
+        ...item,
+        avatar_url: await resolveMediaReference(item.avatar_url || null).catch(() => null),
+      })));
+      if (requestId !== requestIdRef.current) return;
       setItems((prev) => (reset
         ? page
         : [...prev, ...page.filter((entry) => !prev.some((existing) => existing.id === entry.id))]));
@@ -133,6 +141,7 @@ export default function FriendsScreen({ navigation }) {
         .channel(uniqueChannelName(`friends-graph-${uid}`))
         .on('postgres_changes', { event: '*', schema: 'public', table: 'follows', filter: `following_id=eq.${uid}` }, refresh)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'follows', filter: `follower_id=eq.${uid}` }, refresh)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'follows', filter: `following_id=eq.${uid}` }, refresh)
         .subscribe();
     });
 
@@ -160,11 +169,34 @@ export default function FriendsScreen({ navigation }) {
     patchItem(item.id, { i_follow: shouldFollow });
 
     try {
-      const { error } = shouldFollow
-        ? await supabase.from('follows').insert({ follower_id: currentUserId, following_id: item.id })
-        : await supabase.from('follows').delete().eq('follower_id', currentUserId).eq('following_id', item.id);
+      let result;
+      let followStatus = null;
+      if (shouldFollow) {
+        const { data: targetProfile, error: profileError } = await supabase
+          .from('profiles').select('is_public').eq('id', item.id).maybeSingle();
+        if (profileError) throw profileError;
+        const status = targetProfile?.is_public ? 'ACCEPTED' : 'PENDING';
+        followStatus = status;
+        result = await supabase.from('follows').insert({
+          follower_id: currentUserId,
+          following_id: item.id,
+          status,
+        });
+      } else {
+        result = await supabase.from('follows')
+          .delete().eq('follower_id', currentUserId).eq('following_id', item.id);
+      }
+      const { error } = result;
       // 23505 = déjà suivi : l'état voulu est atteint
       if (error && !(shouldFollow && error.code === '23505')) throw error;
+      if (shouldFollow && !error) {
+        await supabase.from('notifications').insert({
+          recipient_id: item.id,
+          sender_id: currentUserId,
+          type: followStatus === 'PENDING' ? 'follow_request' : 'follow',
+          message: followStatus === 'PENDING' ? 'vous a envoyé une demande de suivi.' : 'a commencé à vous suivre.',
+        });
+      }
 
       if (!shouldFollow && (tabRef.current === 'following' || tabRef.current === 'friends')) removeItem(item.id);
       loadCounts();
@@ -188,9 +220,40 @@ export default function FriendsScreen({ navigation }) {
     );
   };
 
+  const acceptFollowRequest = async (item) => {
+    if (!currentUserId || busyIds[item.id]) return;
+    setBusy(item.id, true);
+    try {
+      const { error } = await supabase.from('follows')
+        .update({ status: 'ACCEPTED' })
+        .eq('follower_id', item.id)
+        .eq('following_id', currentUserId)
+        .eq('status', 'PENDING');
+      if (error) throw error;
+      await supabase.from('notifications').insert({
+        recipient_id: item.id,
+        sender_id: currentUserId,
+        type: 'follow_accepted',
+        message: 'a accepté votre demande de suivi.',
+      });
+      removeItem(item.id);
+      loadCounts();
+    } catch (error) {
+      console.error('Accept follow request failed:', error);
+      localizedAlert('Erreur', 'Impossible d’accepter cette demande.');
+    } finally {
+      setBusy(item.id, false);
+    }
+  };
+
   const handleFollowPress = (item) => {
-    if (item.i_follow) askUnfollow(item);
-    else applyFollow(item, true);
+    if (tabRef.current === 'requests') {
+      acceptFollowRequest(item);
+    } else if (item.i_follow) {
+      askUnfollow(item);
+    } else {
+      applyFollow(item, true);
+    }
   };
 
   const removeFollower = async (item) => {
@@ -213,6 +276,10 @@ export default function FriendsScreen({ navigation }) {
     try {
       const { error } = await supabase.from('blocked_users').insert({ blocker_id: currentUserId, blocked_id: item.id });
       if (error && error.code !== '23505') throw error;
+      await Promise.all([
+        supabase.from('follows').delete().eq('follower_id', currentUserId).eq('following_id', item.id),
+        supabase.from('follows').delete().eq('follower_id', item.id).eq('following_id', currentUserId),
+      ]);
       removeItem(item.id);
       loadCounts();
     } catch (error) {
@@ -261,6 +328,7 @@ export default function FriendsScreen({ navigation }) {
   const openProfile = (item) => navigation.navigate('ProfileScreen', { userId: item.id });
 
   const followLabel = (item) => {
+    if (tab === 'requests') return 'Accepter';
     if (item.is_friend) return 'Amis';
     if (item.i_follow) return 'Abonné';
     if (item.follows_me) return 'Suivre en retour';

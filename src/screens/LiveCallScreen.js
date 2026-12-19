@@ -7,11 +7,13 @@ import { requestRecordingPermissionsAsync, setAudioModeAsync } from 'expo-audio'
 import { AndroidAudioTypePresets, AudioSession, LiveKitRoom, VideoTrack, isTrackReference, useTracks } from '@livekit/react-native';
 import { Room, RoomEvent, Track } from 'livekit-client';
 import { BackIcon, PhoneIcon, VideoIcon, MicIcon } from '../components/icons';
-import { requestLiveKitToken } from '../config/api';
+import { backendPost } from '../services/backendApi';
+import { resolveMediaReference } from '../services/privateMedia';
+import { cancelCall, endCall, getCall, getCallToken } from '../services/callsApi';
 import { livekitConfig } from '../config/livekit';
 import { supabase } from '../lib/supabase';
 import { usePresence } from '../utils/presenceManager';
-const { CALL_MAX_AGE_MS } = require('../utils/callLifecycle');
+const { getCallExpiryDelay } = require('../utils/callLifecycle');
 
 const CALL_STATUS = { IDLE: 'idle', RINGING: 'ringing', CONNECTING: 'connecting', CONNECTED: 'connected', ENDED: 'ended' };
 const formatTimer = (seconds) => `${Math.floor(seconds / 60) < 10 ? '0' : ''}${Math.floor(seconds / 60)}:${seconds % 60 < 10 ? '0' : ''}${seconds % 60}`;
@@ -60,7 +62,7 @@ const createRoomName = () => `meetly-${Math.floor(Math.random() * 9000 + 1000)}`
 export default function LiveCallScreen({ navigation, route }) {
   const localizedAlert = useI18nAlert();
   const { tFormat } = useI18n();
-  const { room: roomParam = '', conversationId = null, mode = 'audio', token: providedToken = null, callSessionId: initialSessionId = null, autoJoin = false, recipientId = null, recipientName = null, recipientAvatar = null, isLiveStream = false } = route?.params || {};
+  const { room: roomParam = '', mode = 'audio', token: providedToken = null, serverUrl: initialServerUrl = null, callId: initialCallId = null, expiresAt: initialExpiresAt = null, callSessionId: legacySessionId = null, autoJoin = false, recipientId = null, recipientName = null, recipientAvatar = null, isLiveStream = false } = route?.params || {};
   const [roomName] = useState(roomParam || createRoomName());
   const [joined, setJoined] = useState(false);
   const [activeRoom, setActiveRoom] = useState(null);
@@ -69,38 +71,38 @@ export default function LiveCallScreen({ navigation, route }) {
   const [isSpeaker, setIsSpeaker] = useState(false);
   const [isCameraEnabled, setIsCameraEnabled] = useState(mode === 'video');
   const [connecting, setConnecting] = useState(false);
+  const [serverUrl, setServerUrl] = useState(initialServerUrl || livekitConfig.url);
   const [reconnecting, setReconnecting] = useState(false);
-  const [retryAvailable, setRetryAvailable] = useState(false);
-  const [sessionChannelRetry, setSessionChannelRetry] = useState(0);
   const [callDuration, setCallDuration] = useState(0);
   const [recipient, setRecipient] = useState({ name: recipientName || 'Correspondant', avatar: recipientAvatar || null });
   const { isOnline: recipientOnline } = usePresence(recipientId);
   const roomRef = useRef(null);
   const joinAttemptRef = useRef(false);
-  const callSessionIdRef = useRef(initialSessionId);
+  const callIdRef = useRef(initialCallId || legacySessionId);
   const callTimerRef = useRef(null);
   const disconnectedHandlerRef = useRef(null);
   const reconnectingHandlerRef = useRef(null);
   const reconnectedHandlerRef = useRef(null);
 
-  const updateCallSession = useCallback(async (status, extra = {}) => {
-    const sessionId = callSessionIdRef.current;
-    if (!sessionId) return;
-    try { await supabase.from('call_sessions').update({ status, ...extra }).eq('id', sessionId); } catch { /* ignore */ }
+  const closeCallSession = useCallback(async (status = 'ENDED') => {
+    const id = callIdRef.current;
+    if (!id) return;
+    try {
+      if (status === 'CANCELLED') await cancelCall(id);
+      else await endCall(id);
+    } catch (error) {
+      console.warn('Backend call cleanup failed:', error?.message || error);
+    }
+    callIdRef.current = null;
   }, []);
-
-  const closeCallSession = useCallback(async (status = 'ended') => {
-    const sessionId = callSessionIdRef.current;
-    if (!sessionId) return;
-    await updateCallSession(status, { ended_at: new Date().toISOString() });
-    callSessionIdRef.current = null;
-  }, [updateCallSession]);
 
   useEffect(() => {
     if (!recipientId) return undefined;
     let active = true;
-    supabase.from('profiles').select('name, avatar_url').eq('id', recipientId).maybeSingle().then(({ data }) => {
-      if (active && data) setRecipient({ name: data.name || 'Correspondant', avatar: data.avatar_url || null });
+    supabase.from('profiles').select('name, avatar_url').eq('id', recipientId).maybeSingle().then(async ({ data }) => {
+      if (!active || !data) return;
+      const avatar = await resolveMediaReference(data.avatar_url || null).catch(() => null);
+      if (active) setRecipient({ name: data.name || 'Correspondant', avatar });
     }).catch(() => {});
     return () => { active = false; };
   }, [recipientId]);
@@ -131,7 +133,6 @@ export default function LiveCallScreen({ navigation, route }) {
     setCallStatus(CALL_STATUS.CONNECTING);
     setConnecting(true);
     setReconnecting(false);
-    setRetryAvailable(false);
     try {
       if (!(await ensureMicrophone())) {
         localizedAlert('Microphone requis', 'Autorisez l’accès au microphone pour démarrer un appel.');
@@ -142,28 +143,24 @@ export default function LiveCallScreen({ navigation, route }) {
         setCallStatus(CALL_STATUS.ENDED);
         return;
       }
-      if (!callSessionIdRef.current && conversationId) {
-        const { data: { user }, error: authError } = await supabase.auth.getUser();
-        if (authError || !user) throw new Error('Connectez-vous pour démarrer cet appel.');
-        const { data: session, error: sessionError } = await supabase
-          .from('call_sessions')
-          .insert({
-            conversation_id: conversationId,
-            room_name: roomName,
-            initiated_by: user.id,
-            call_type: mode === 'video' ? 'video' : 'audio',
-            status: 'ringing',
-          })
-          .select('id')
-          .single();
-        if (sessionError) throw sessionError;
-        callSessionIdRef.current = session.id;
+      let token = providedToken;
+      let connectionServerUrl = serverUrl;
+      if (!token && callIdRef.current) {
+        const tokenResult = await getCallToken(callIdRef.current);
+        token = tokenResult?.token;
+        connectionServerUrl = tokenResult?.serverUrl || livekitConfig.url;
+        setServerUrl(connectionServerUrl);
       }
-      const token = providedToken || (await requestLiveKitToken(roomName).then((result) => result?.token).catch(() => null));
-      if (!token || !livekitConfig?.url) throw new Error('Connexion LiveKit indisponible');
+      if (!token && isLiveStream) {
+        const liveToken = await backendPost('/calls/live-token', { roomName, isHost: true });
+        token = liveToken.token;
+        connectionServerUrl = liveToken.serverUrl || livekitConfig.url;
+        setServerUrl(connectionServerUrl);
+      }
+      if (!token || !connectionServerUrl) throw new Error('Connexion LiveKit indisponible');
       const room = new Room({ adaptiveStream: true, dynacast: true });
-      await room.prepareConnection(livekitConfig.url, token);
-      await room.connect(livekitConfig.url, token, { autoSubscribe: true });
+      await room.prepareConnection(connectionServerUrl, token);
+      await room.connect(connectionServerUrl, token, { autoSubscribe: true });
       roomRef.current = room;
       setActiveRoom(room);
       await room.localParticipant.setMicrophoneEnabled(true).catch(() => {});
@@ -174,7 +171,6 @@ export default function LiveCallScreen({ navigation, route }) {
         setActiveRoom(null);
         setReconnecting(false);
         setCallStatus(CALL_STATUS.ENDED);
-        setRetryAvailable(true);
         closeCallSession();
       };
       disconnectedHandlerRef.current = onDisconnected;
@@ -192,7 +188,6 @@ export default function LiveCallScreen({ navigation, route }) {
 
       setJoined(true);
       setCallStatus(CALL_STATUS.CONNECTED);
-      if (!isLiveStream) await updateCallSession('connected', { connected_at: new Date().toISOString() });
       if (callTimerRef.current) clearInterval(callTimerRef.current);
       callTimerRef.current = setInterval(() => setCallDuration((value) => value + 1), 1000);
     } catch (joinError) {
@@ -201,10 +196,9 @@ export default function LiveCallScreen({ navigation, route }) {
       await AudioSession.stopAudioSession().catch(() => {});
       await closeCallSession('ended');
       localizedAlert('Appel indisponible', 'La connexion a échoué. Relancez un nouvel appel depuis la conversation.');
-      setRetryAvailable(false);
       setCallStatus(CALL_STATUS.ENDED);
     } finally { setConnecting(false); }
-  }, [closeCallSession, connecting, conversationId, isCameraEnabled, isLiveStream, localizedAlert, mode, providedToken, roomName, updateCallSession]);
+  }, [closeCallSession, connecting, isCameraEnabled, isLiveStream, localizedAlert, mode, providedToken, roomName, serverUrl]);
 
   const handleHangup = useCallback(async (goBack = true) => {
     joinAttemptRef.current = false;
@@ -219,14 +213,13 @@ export default function LiveCallScreen({ navigation, route }) {
     }
     setActiveRoom(null);
     await AudioSession.stopAudioSession().catch(() => {});
-    await closeCallSession();
+    await closeCallSession(callStatus === CALL_STATUS.RINGING ? 'CANCELLED' : 'ENDED');
     setJoined(false);
     setReconnecting(false);
-    setRetryAvailable(false);
     setCallStatus(CALL_STATUS.ENDED);
     setIsMuted(false);
     if (goBack) navigation.goBack();
-  }, [closeCallSession, navigation]);
+  }, [callStatus, closeCallSession, navigation]);
 
   useEffect(() => {
     if (!autoJoin) return undefined;
@@ -234,58 +227,49 @@ export default function LiveCallScreen({ navigation, route }) {
     return () => clearTimeout(timeout);
   }, [autoJoin, handleJoin]);
 
-  // L'appelant ne doit jamais rester indéfiniment sur « Ça sonne… » si
-  // l'autre appareil est hors ligne ou ne reçoit pas la notification.
+  // The caller waits for the backend's atomic ACCEPTED transition; no direct call table writes.
   useEffect(() => {
-    if (autoJoin || !initialSessionId || callStatus !== CALL_STATUS.RINGING) return undefined;
+    const callId = callIdRef.current;
+    if (autoJoin || !callId || callStatus !== CALL_STATUS.RINGING) return undefined;
+    let active = true;
+    let joining = false;
+    const poll = async () => {
+      try {
+        const call = await getCall(callId);
+        if (!active) return;
+        if (call.status === 'ACCEPTED' && !joining) {
+          joining = true;
+          handleJoin();
+        } else if (['REJECTED', 'CANCELLED', 'ENDED', 'MISSED'].includes(call.status)) {
+          setCallStatus(CALL_STATUS.ENDED);
+          if (call.status === 'REJECTED') localizedAlert('Appel refusé', 'Ton correspondant a refusé l’appel.');
+        }
+      } catch (error) {
+        if (active) console.warn('Call status refresh failed:', error?.message || error);
+      }
+    };
+    poll();
+    const interval = setInterval(poll, 1800);
+    const expiry = initialExpiresAt ? getCallExpiryDelay({ expiresAt: initialExpiresAt }) : 45_000;
     const timeout = setTimeout(async () => {
-      // N'expire que si l'appel sonne encore : un accept arrivé au même instant
-      // doit gagner la course contre le délai.
-      const { data: missed, error } = await supabase.from('call_sessions')
-        .update({ status: 'missed', ended_at: new Date().toISOString() })
-        .eq('id', initialSessionId)
-        .eq('status', 'ringing')
-        .select('id')
-        .maybeSingle();
-      if (error) console.warn('Call timeout update failed:', error.message);
-      if (missed?.id) setCallStatus(CALL_STATUS.ENDED);
-    }, CALL_MAX_AGE_MS);
-    return () => clearTimeout(timeout);
-  }, [autoJoin, callStatus, initialSessionId, updateCallSession]);
+      if (!active || joining) return;
+      await closeCallSession('CANCELLED');
+      setCallStatus(CALL_STATUS.ENDED);
+    }, expiry);
+    return () => {
+      active = false;
+      clearInterval(interval);
+      clearTimeout(timeout);
+    };
+  }, [autoJoin, callStatus, closeCallSession, handleJoin, initialExpiresAt, localizedAlert]);
 
-  useEffect(() => {
-    const sessionId = callSessionIdRef.current;
-    if (!sessionId) return undefined;
-    let cancelled = false;
-    const channel = supabase.channel(`call-session-${sessionId}`).on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'call_sessions', filter: `id=eq.${sessionId}` }, ({ new: nextSession }) => {
-      if (nextSession?.status === 'accepted' && callStatus === CALL_STATUS.RINGING) handleJoin();
-      if (nextSession?.status === 'rejected' || nextSession?.status === 'ended' || nextSession?.status === 'missed') handleHangup(false);
-    }).subscribe((status) => {
-      if (cancelled) return;
-      if (status === 'SUBSCRIBED') {
-        // Rattraper une acceptation/refus survenu avant l'abonnement Realtime.
-        supabase.from('call_sessions').select('status').eq('id', sessionId).maybeSingle().then(({ data, error }) => {
-          if (cancelled || error || !data) return;
-          if (data.status === 'accepted' && callStatus === CALL_STATUS.RINGING) handleJoin();
-          if (['rejected', 'ended', 'missed'].includes(data.status)) handleHangup(false);
-        });
-      }
-      // Le canal Supabase peut se couper pendant un appel en sonnerie (perte réseau
-      // côté correspondant) ; on le recrée après un court délai plutôt que de laisser
-      // l'appel bloqué sans jamais recevoir la mise à jour "accepted"/"rejected".
-      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-        setTimeout(() => { if (!cancelled) setSessionChannelRetry((value) => value + 1); }, 1500);
-      }
-    });
-    return () => { cancelled = true; supabase.removeChannel(channel).catch(() => {}); };
-  }, [callStatus, handleHangup, handleJoin, sessionChannelRetry]);
 
   useEffect(() => () => {
     joinAttemptRef.current = false;
     if (callTimerRef.current) clearInterval(callTimerRef.current);
     if (roomRef.current) roomRef.current.disconnect().catch(() => {});
     AudioSession.stopAudioSession().catch(() => {});
-    closeCallSession();
+    closeCallSession('ENDED');
   }, [closeCallSession]);
 
   const toggleMute = () => {
@@ -328,18 +312,7 @@ export default function LiveCallScreen({ navigation, route }) {
     </View>
   );
 
-  const retryControls = (
-    <View style={styles.inCallControls}>
-      <TouchableOpacity style={[styles.controlBtn, styles.retryBtn]} onPress={() => handleJoin()} accessibilityLabel="Réessayer l'appel">
-        <PhoneIcon size={24} color="#ffffff" />
-        <Text style={styles.controlLabel}>Réessayer</Text>
-      </TouchableOpacity>
-      <TouchableOpacity style={[styles.controlBtn, styles.hangupBtn]} onPress={() => handleHangup()} accessibilityLabel="Quitter l'appel">
-        <BackIcon size={20} color="#ffffff" />
-        <Text style={styles.controlLabel}>Quitter</Text>
-      </TouchableOpacity>
-    </View>
-  );
+
 
   return (
     <SafeAreaView style={styles.container}>
@@ -351,7 +324,7 @@ export default function LiveCallScreen({ navigation, route }) {
       </View>
       <View style={styles.centerCard}>
         {mode === 'video' && activeRoom ? (
-          <LiveKitRoom room={activeRoom} serverUrl={livekitConfig.url} token={providedToken || ''} connect={false}>
+          <LiveKitRoom room={activeRoom} serverUrl={serverUrl} token={providedToken || ''} connect={false}>
             <CallVideoStage />
           </LiveKitRoom>
         ) : (
@@ -362,8 +335,8 @@ export default function LiveCallScreen({ navigation, route }) {
         )}
         <View style={styles.nameRow}><Text style={styles.recipientName}>{recipient.name}</Text><View style={[styles.onlineDot, recipientOnline && styles.onlineDotActive]} /></View>
         <Text style={styles.roomName}>{roomName}</Text>
-        <Text style={styles.callStatus}>{reconnecting ? 'Reconnexion...' : joined ? tFormat('En communication ({time})', { time: formatTimer(callDuration) }) : isRinging ? (recipientOnline ? 'Ça sonne...' : 'En attente...') : connecting ? 'Connexion en cours...' : (callStatus === CALL_STATUS.ENDED && retryAvailable) ? 'Connexion perdue' : 'Appel terminé'}</Text>
-        {!joined ? ((callStatus === CALL_STATUS.ENDED && retryAvailable) ? retryControls : waitingControls) : (
+        <Text style={styles.callStatus}>{reconnecting ? 'Reconnexion...' : joined ? tFormat('En communication ({time})', { time: formatTimer(callDuration) }) : isRinging ? (recipientOnline ? 'Ça sonne...' : 'En attente...') : connecting ? 'Connexion en cours...' : 'Appel terminé'}</Text>
+        {!joined ? waitingControls : (
           <View style={styles.inCallControls}>
             <TouchableOpacity style={[styles.controlBtn, isMuted && styles.controlBtnActive]} onPress={toggleMute}><MicIcon size={24} color={isMuted ? '#ff3b30' : '#ffffff'} /><Text style={styles.controlLabel}>{isMuted ? 'Muet' : 'Micro'}</Text></TouchableOpacity>
             {mode === 'video' && <TouchableOpacity style={[styles.controlBtn, !isCameraEnabled && styles.controlBtnActive]} onPress={toggleCamera}><VideoIcon size={24} color={isCameraEnabled ? '#ffffff' : '#ff3b30'} /><Text style={styles.controlLabel}>{isCameraEnabled ? 'Caméra' : 'Vidéo désactivée'}</Text></TouchableOpacity>}

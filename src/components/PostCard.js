@@ -1,30 +1,62 @@
 import { useEffect, useState } from 'react';
 import { Image, Share, StyleSheet, View } from 'react-native';
+import Video from 'react-native-video';
 import { useI18n } from '../i18n/I18nContext';
 import { useI18nAlert } from '../i18n/useI18nAlert';
 import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from "./I18nText";
 import { getAvatarUri } from '../constants/assets';
 import { supabase } from '../lib/supabase';
+import { resolveMediaReference } from '../services/privateMedia';
 
 export default function PostCard({ post, onComment, onOpenProfile }) {
   const localizedAlert = useI18nAlert();
   const { tText, language } = useI18n();
   const [liked, setLiked] = useState(false);
   const [saved, setSaved] = useState(false);
-  const [likes, setLikes] = useState(post.likes_count || 0);
+  const [likes, setLikes] = useState(Number(post.likes_count || 0));
+  const [mediaUrl, setMediaUrl] = useState(null);
+  const [mediaType, setMediaType] = useState(post.type || 'image');
+  const [authorAvatarUrl, setAuthorAvatarUrl] = useState(null);
 
   useEffect(() => {
-    supabase.auth.getUser().then(async ({ data }) => {
-      const id = data.user?.id;
-      if (!id) return;
-      const [{ data: like }, { data: bookmark }] = await Promise.all([
-        supabase.from('post_likes').select('post_id').eq('post_id', post.id).eq('user_id', id).maybeSingle(),
-        supabase.from('saved_posts').select('post_id').eq('post_id', post.id).eq('user_id', id).maybeSingle(),
+    let active = true;
+    const loadPostState = async () => {
+      const { data: authData } = await supabase.auth.getUser();
+      const userId = authData.user?.id;
+      const [reactionResult, bookmarkResult, countResult, mediaResult] = await Promise.all([
+        userId
+          ? supabase.from('post_reactions').select('post_id').eq('post_id', post.id).eq('user_id', userId).eq('type', 'LIKE').maybeSingle()
+          : Promise.resolve({ data: null }),
+        userId
+          ? supabase.from('post_bookmarks').select('post_id').eq('post_id', post.id).eq('user_id', userId).maybeSingle()
+          : Promise.resolve({ data: null }),
+        supabase.from('post_reactions').select('post_id', { count: 'exact', head: true }).eq('post_id', post.id).eq('type', 'LIKE'),
+        supabase.from('post_media').select('url, media_type, position').eq('post_id', post.id).order('position', { ascending: true }).limit(1),
       ]);
-      setLiked(Boolean(like));
-      setSaved(Boolean(bookmark));
-    });
-  }, [post.id]);
+      if (!active) return;
+      setLiked(Boolean(reactionResult.data));
+      setSaved(Boolean(bookmarkResult.data));
+      if (typeof countResult.count === 'number') setLikes(countResult.count);
+
+      const storedUrl = mediaResult.data?.[0]?.url || post.media_url || null;
+      const avatarReference = post.author_avatar || post.profile?.avatar_url || null;
+      try {
+        const [resolvedMedia, resolvedAvatar] = await Promise.all([
+          storedUrl ? resolveMediaReference(storedUrl) : Promise.resolve(null),
+          avatarReference ? resolveMediaReference(avatarReference) : Promise.resolve(null),
+        ]);
+        if (active) {
+          setMediaUrl(resolvedMedia);
+          setAuthorAvatarUrl(resolvedAvatar);
+          setMediaType(mediaResult.data?.[0]?.media_type || post.type || 'image');
+        }
+      } catch (error) {
+        console.warn('Post media or avatar could not be resolved for this viewer:', error?.message || error);
+      }
+    };
+    loadPostState().catch((error) => console.warn('Post state could not be loaded:', error?.message || error));
+    return () => { active = false; };
+  }, [post.id, post.media_url, post.author_avatar, post.profile?.avatar_url, post.type]);
 
   const requireUser = async () => {
     const { data } = await supabase.auth.getUser();
@@ -39,18 +71,25 @@ export default function PostCard({ post, onComment, onOpenProfile }) {
     const user = await requireUser();
     if (!user) return;
     if (liked) {
-      await supabase.from('post_likes').delete().eq('post_id', post.id).eq('user_id', user.id);
-      const newLikes = Math.max(0, likes - 1);
+      const { error } = await supabase.from('post_reactions')
+        .delete().eq('post_id', post.id).eq('user_id', user.id).eq('type', 'LIKE');
+      if (error) {
+        localizedAlert('Erreur', error.message);
+        return;
+      }
       setLiked(false);
-      setLikes(newLikes);
-      await supabase.from('posts').update({ likes_count: newLikes }).eq('id', post.id);
+      setLikes((value) => Math.max(0, value - 1));
     } else {
-      const { error } = await supabase.from('post_likes').insert({ post_id: post.id, user_id: user.id });
-      if (error && error.code !== '23505') return;
-      const newLikes = likes + 1;
-      setLiked(true);
-      setLikes(newLikes);
-      await supabase.from('posts').update({ likes_count: newLikes }).eq('id', post.id);
+      const { error } = await supabase.from('post_reactions')
+        .insert({ post_id: post.id, user_id: user.id, type: 'LIKE' });
+      if (error && error.code !== '23505') {
+        localizedAlert('Erreur', error.message);
+        return;
+      }
+      if (!error) {
+        setLiked(true);
+        setLikes((value) => value + 1);
+      }
     }
   };
 
@@ -58,27 +97,39 @@ export default function PostCard({ post, onComment, onOpenProfile }) {
     const user = await requireUser();
     if (!user) return;
     if (saved) {
-      await supabase.from('saved_posts').delete().eq('post_id', post.id).eq('user_id', user.id);
+      const { error } = await supabase.from('post_bookmarks').delete().eq('post_id', post.id).eq('user_id', user.id);
+      if (error) return localizedAlert('Erreur', error.message);
       setSaved(false);
     } else {
-      await supabase.from('saved_posts').insert({ post_id: post.id, user_id: user.id });
+      const { error } = await supabase.from('post_bookmarks').insert({ post_id: post.id, user_id: user.id });
+      if (error && error.code !== '23505') return localizedAlert('Erreur', error.message);
       setSaved(true);
     }
   };
 
+  const postText = post.text || post.caption || '';
+  const authorName = post.author_name || post.profile?.name || tText('Utilisateur');
+
   return (
     <View style={styles.card}>
       <TouchableOpacity style={styles.authorRow} onPress={() => onOpenProfile?.(post.author_id)}>
-        <Image source={{ uri: getAvatarUri(post.author_avatar, post.author_name) }} style={styles.avatar} />
-        <View><Text translate={false} style={styles.author}>{post.author_name || tText('Utilisateur')}</Text><Text style={styles.date} translate={false}>{new Date(post.created_at).toLocaleDateString(language)}</Text></View>
+        <Image source={{ uri: getAvatarUri(authorAvatarUrl, authorName) }} style={styles.avatar} />
+        <View>
+          <Text translate={false} style={styles.author}>{authorName}</Text>
+          <Text style={styles.date} translate={false}>{new Date(post.created_at).toLocaleDateString(language)}</Text>
+        </View>
       </TouchableOpacity>
-      {post.caption ? <Text translate={false} style={styles.caption}>{post.caption}</Text> : null}
-      {post.media_url ? <Image source={{ uri: post.media_url }} style={styles.media} resizeMode="cover" /> : null}
+      {postText ? <Text translate={false} style={styles.caption}>{postText}</Text> : null}
+      {mediaUrl && mediaType === 'video' ? (
+        <Video source={{ uri: mediaUrl }} style={styles.media} controls resizeMode="cover" paused />
+      ) : mediaUrl ? (
+        <Image source={{ uri: mediaUrl }} style={styles.media} resizeMode="cover" />
+      ) : null}
       <View style={styles.actions}>
         <TouchableOpacity onPress={toggleLike}><Text style={[styles.action, liked && styles.liked]}>{liked ? '♥' : '♡'} {likes}</Text></TouchableOpacity>
         <TouchableOpacity onPress={() => onComment?.(post)}><Text style={styles.action}>💬 Commenter</Text></TouchableOpacity>
         <TouchableOpacity onPress={toggleSaved}><Text style={[styles.action, saved && styles.saved]}>{saved ? '🔖' : '☆'}</Text></TouchableOpacity>
-        <TouchableOpacity onPress={() => Share.share({ message: post.caption || tText('Publication Meetly') })}><Text style={styles.action}>↗</Text></TouchableOpacity>
+        <TouchableOpacity onPress={() => Share.share({ message: postText || tText('Publication Meetly') })}><Text style={styles.action}>↗</Text></TouchableOpacity>
       </View>
       <View style={styles.reactions}><Text>🔥</Text><Text>👏</Text><Text>😂</Text></View>
     </View>

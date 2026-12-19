@@ -43,11 +43,19 @@ describe('MediaService', () => {
     }));
     expect(result.mediaAssetId).toBe('asset-123');
     expect(result.key).toMatch(/^users\/user-123\/[0-9a-f-]+\.jpg$/);
-    expect(result.uploadUrl).toContain('https://t3.storage.dev/meetly-media/users/user-123/');
+    expect(result.uploadUrl).toContain('https://meetly-media.t3.storage.dev/users/user-123/');
     expect(result.uploadUrl).toContain('X-Amz-Expires=300');
     expect(result.uploadUrl).toContain('X-Amz-SignedHeaders=content-type%3Bhost');
     expect(result.method).toBe('PUT');
     expect(result.headers).toEqual({ 'Content-Type': 'image/jpeg' });
+  });
+
+  it('supports QuickTime videos using their real MIME type and extension', async () => {
+    const result = await service.createUploadUrl('user-123', {
+      fileName: 'clip.mov', mimeType: 'video/quicktime', sizeBytes: 2048,
+    });
+    expect(result.key).toMatch(/\.mov$/);
+    expect(result.headers).toEqual({ 'Content-Type': 'video/quicktime' });
   });
 
   it('rejects unsupported types and oversized declared files', async () => {
@@ -112,7 +120,14 @@ describe('MediaService', () => {
   });
 
   it('fails closed when storage credentials are absent', async () => {
-    database.mediaAsset.findFirst.mockResolvedValue({ id: 'asset-123' });
+    database.mediaAsset.findFirst.mockResolvedValue({
+      id: 'asset-123',
+      ownerId: 'user-123',
+      storageKey: 'users/user-123/file.jpg',
+      mimeType: 'image/jpeg',
+      sizeBytes: BigInt(1024),
+      status: 'READY',
+    });
     delete process.env.AWS_SECRET_ACCESS_KEY;
     await expect(service.createDownloadUrl('user-123', 'users/user-123/file.jpg'))
       .rejects.toThrow(InternalServerErrorException);

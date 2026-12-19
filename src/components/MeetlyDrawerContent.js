@@ -2,6 +2,7 @@
 import { Image, SafeAreaView, ScrollView, StyleSheet, View } from 'react-native';
 import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from "./I18nText";
 import { supabase } from '../lib/supabase';
+import { resolveMediaReference } from '../services/privateMedia';
 import { useAuth } from '../contexts/AuthContext';
 import { getAvatarUri } from '../constants/assets';
 import { LANGUAGES } from '../constants/languages';
@@ -41,7 +42,10 @@ export default function MeetlyDrawerContent({ navigation, onClose }) {
       const user = userDataResult.user;
       if (!user) return;
       const { data } = await supabase.from('profiles').select('*').eq('id', user.id).maybeSingle();
-      if (active) setUserData(data ? { ...data, photoURL: data.avatar_url, displayName: data.name, isVerified: data.is_verified } : null);
+      if (data) {
+        const photoURL = await resolveMediaReference(data.avatar_url || null).catch(() => null);
+        if (active) setUserData({ ...data, photoURL, displayName: data.name, isVerified: data.is_verified });
+      } else if (active) setUserData(null);
     };
     loadProfile();
     return () => { active = false; };

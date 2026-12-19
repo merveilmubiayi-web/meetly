@@ -2,7 +2,7 @@ import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
-import { supabase } from '../lib/supabase';
+import { backendPost } from '../services/backendApi';
 
 // Ne fait rien sur le web : les notifications push d'une PWA sont un autre système (service worker).
 export const pushSupported = Platform.OS === 'ios' || Platform.OS === 'android';
@@ -55,8 +55,7 @@ export async function registerForPush() {
     const { data: token } = await Notifications.getExpoPushTokenAsync(projectId ? { projectId } : undefined);
     if (!token) return null;
 
-    const { error } = await supabase.rpc('register_push_token', { p_token: token, p_platform: Platform.OS });
-    if (error) { console.warn('register_push_token:', error.message); return null; }
+    await backendPost('/calls/push-token', { token, platform: Platform.OS });
     registeredToken = token;
     return token;
   } catch (error) {
@@ -68,6 +67,6 @@ export async function registerForPush() {
 // À appeler avant signOut : ce téléphone ne doit plus recevoir les notifications de ce compte
 export async function unregisterPush() {
   if (!registeredToken) return;
-  try { await supabase.rpc('unregister_push_token', { p_token: registeredToken }); } catch { /* ignore */ }
+  try { await backendPost('/calls/push-token/remove', { token: registeredToken }); } catch { /* ignore */ }
   registeredToken = null;
 }

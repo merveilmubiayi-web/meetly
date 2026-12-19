@@ -5,6 +5,7 @@ import { useI18nAlert } from '../i18n/useI18nAlert';
 import { I18nText as Text, I18nTextInput as TextInput, I18nTouchableOpacity as TouchableOpacity } from "./I18nText";
 import { getAvatarUri } from '../constants/assets';
 import { supabase } from '../lib/supabase';
+import { resolveMediaReference } from '../services/privateMedia';
 import { uniqueChannelName } from '../utils/realtime';
 
 export default function CommentsModal({ visible, post, onClose }) {
@@ -25,11 +26,16 @@ export default function CommentsModal({ visible, post, onClose }) {
         ? await supabase.from('profiles').select('id, name, username, avatar_url').in('id', authorIds)
         : { data: [] };
       const profileMap = Object.fromEntries((profiles || []).map((p) => [p.id, p]));
-      setComments((data || []).map((c) => ({
-        ...c,
-        authorName: profileMap[c.author_id]?.name || profileMap[c.author_id]?.username || 'Membre',
-        authorAvatar: profileMap[c.author_id]?.avatar_url || null,
-      })));
+      const nextComments = await Promise.all((data || []).map(async (c) => {
+        const author = profileMap[c.author_id];
+        const authorAvatar = await resolveMediaReference(author?.avatar_url || null).catch(() => null);
+        return {
+          ...c,
+          authorName: author?.name || author?.username || 'Membre',
+          authorAvatar,
+        };
+      }));
+      if (active) setComments(nextComments);
     };
     load();
     const channel = supabase.channel(uniqueChannelName(`comments-modal-${post.id}`)).on('postgres_changes', { event: '*', schema: 'public', table: 'comments', filter: `post_id=eq.${post.id}` }, load).subscribe();

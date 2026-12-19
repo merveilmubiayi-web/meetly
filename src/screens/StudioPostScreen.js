@@ -6,7 +6,7 @@ import { I18nText as Text, I18nTextInput as TextInput, I18nTouchableOpacity as T
 import GlassIconBadge from '../components/GlassIconBadge';
 import { useThemeStyles } from '../constants/themeStyles';
 import { supabase } from '../lib/supabase';
-import { uploadToCloudinary } from '../utils/cloudinaryUpload';
+import { uploadPrivateMedia } from '../services/privateMedia';
 
 export default function StudioPostScreen({ navigation, route }) {
   const localizedAlert = useI18nAlert();
@@ -41,14 +41,19 @@ export default function StudioPostScreen({ navigation, route }) {
     });
 
     if (!result.canceled && result.assets?.[0]?.uri) {
-      setSelectedImage(result.assets[0].uri);
+      setSelectedImage(result.assets[0]);
     }
   };
 
-  const uploadImageToCloudinary = async (uri) => {
-    return uploadToCloudinary(uri, {
-      resourceType: isVideo ? 'video' : 'image',
-      fileName: `${isStory ? 'story' : isVideo ? 'video' : 'post'}_${Date.now()}.${isVideo ? 'mp4' : 'jpg'}`,
+  const uploadMediaToTigris = async (asset) => {
+    const suppliedName = typeof asset.fileName === 'string' ? asset.fileName : '';
+    const fallbackExtension = isVideo ? 'mp4' : 'jpg';
+    const fileName = suppliedName || `${isStory ? 'story' : isVideo ? 'video' : 'post'}_${Date.now()}.${fallbackExtension}`;
+    // Preserve the picker-reported MIME type (including MOV/QuickTime) instead
+    // of labelling every selected video as MP4 regardless of its real format.
+    return uploadPrivateMedia(asset.uri, {
+      fileName,
+      mimeType: asset.mimeType || undefined,
     });
   };
 
@@ -58,7 +63,11 @@ export default function StudioPostScreen({ navigation, route }) {
       return;
     }
 
-    const { data: sessionData } = await supabase.auth.getSession();
+    const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+    if (sessionError) {
+      localizedAlert('Connexion', sessionError.message);
+      return;
+    }
     const user = sessionData.session?.user;
     if (!user) {
       localizedAlert('Connexion requise', 'Tu dois être connecté pour publier.');
@@ -67,42 +76,56 @@ export default function StudioPostScreen({ navigation, route }) {
 
     try {
       setUploading(true);
-      const { data: profile } = await supabase.from('profiles').select('name, avatar_url').eq('id', user.id).maybeSingle();
-      
-      const authorName = profile?.name || user.user_metadata?.name || user.email?.split('@')[0] || 'Meetly user';
-      const authorAvatar = profile?.avatar_url || user.user_metadata?.avatar_url || null;
-
-      let mediaUrl = '';
-      let type = contentType === 'video' ? 'video' : 'text';
-
+      let uploadedMedia = null;
       if (selectedImage) {
-        mediaUrl = await uploadImageToCloudinary(selectedImage);
-        type = isVideo ? 'video' : 'image';
+        uploadedMedia = await uploadMediaToTigris(selectedImage);
       }
+      // Persist only the durable Tigris object key, never an expiring signed URL.
+      const mediaReference = uploadedMedia ? `tigris://${uploadedMedia.key}` : null;
 
-      const payload = {
-        author_id: user.id,
-        author_name: authorName,
-        author_avatar: authorAvatar,
-        type: isStory ? (isVideo ? 'video' : 'image') : type,
-        media_url: mediaUrl,
-      };
+      if (isStory) {
+        const { error } = await supabase.from('stories').insert({
+          author_id: user.id,
+          media_url: mediaReference,
+          media_asset_id: uploadedMedia?.mediaAssetId || null,
+          media_type: isVideo ? 'video' : 'image',
+          caption: caption.trim(),
+          visibility: 'PUBLIC',
+          expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+        });
+        if (error) throw error;
+      } else {
+        const { data: post, error: postError } = await supabase
+          .from('posts')
+          .insert({
+            author_id: user.id,
+            text: caption.trim(),
+            visibility: 'PUBLIC',
+          })
+          .select('id')
+          .single();
+        if (postError) throw postError;
 
-      const { error } = isStory
-        ? await supabase.from('stories').insert(payload)
-        : await supabase.from('posts').insert({ ...payload, caption: caption.trim() });
-      if (error) throw error;
+        if (uploadedMedia) {
+          const { error: mediaError } = await supabase.from('post_media').insert({
+            post_id: post.id,
+            url: mediaReference,
+            media_asset_id: uploadedMedia.mediaAssetId,
+            media_type: isVideo ? 'video' : 'image',
+            position: 0,
+          });
+          if (mediaError) {
+            await supabase.from('posts').delete().eq('id', post.id);
+            throw mediaError;
+          }
+        }
+      }
 
       localizedAlert(isStory ? 'Story publiée' : 'Publication publiée', 'Votre contenu a été ajouté avec succès.');
       navigation.goBack();
     } catch (error) {
       console.error('Erreur publication:', error);
-      const msg = error?.message || '';
-      if (msg.includes('Cloudinary') || msg.includes('signature') || msg.includes('503')) {
-        localizedAlert('Erreur d’envoi de média', 'Le service de stockage Cloudinary ou l’Edge Function Supabase n’est pas configuré.');
-      } else {
-        localizedAlert('Erreur', error.message || 'La publication n’a pas pu être envoyée.');
-      }
+      localizedAlert('Erreur de publication', error?.message || 'Le téléversement Tigris ou la publication a échoué.');
     } finally {
       setUploading(false);
     }
@@ -159,7 +182,7 @@ export default function StudioPostScreen({ navigation, route }) {
                 <Text style={styles.videoSelectedText}>Vidéo sélectionnée</Text>
               </View>
             ) : (
-              <Image source={{ uri: selectedImage }} style={styles.previewImage} />
+              <Image source={{ uri: selectedImage.uri }} style={styles.previewImage} />
             )}
             <TouchableOpacity style={styles.removeMediaButton} onPress={() => setSelectedImage(null)}>
               <Text style={styles.removeMediaText}>✕ Retirer</Text>

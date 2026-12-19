@@ -27,33 +27,15 @@ Deno.serve(async (req) => {
 
     const { data: session, error: sessionError } = await supabase
       .from('call_sessions')
-      .select('id, initiated_by, status, call_type, conversation_id')
+      .select('id, initiated_by, status, call_type, expires_at')
       .eq('room_name', room)
+      .eq('call_type', 'live')
+      .eq('status', 'started')
+      .gt('expires_at', new Date().toISOString())
       .maybeSingle();
-    if (sessionError || !session) return json({ error: 'call_not_available' }, 404);
+    if (sessionError || !session) return json({ error: 'live_not_available' }, 404);
 
-    let canPublish = true;
-    if (session.call_type === 'live') {
-      if (session.status !== 'started') return json({ error: 'live_not_available' }, 404);
-      canPublish = session.initiated_by === user.id;
-    } else {
-      if (!['audio', 'video'].includes(session.call_type)) return json({ error: 'invalid_call_type' }, 400);
-      if (!['ringing', 'accepted', 'connected'].includes(session.status)) {
-        return json({ error: 'call_not_available' }, 404);
-      }
-      // Vérifier l'appartenance pour les deux côtés, y compris l'initiateur :
-      // ne jamais émettre de jeton pour une conversation dont l'utilisateur
-      // n'est pas membre, même si une ligne call_sessions existe.
-      if (!session.conversation_id) return json({ error: 'forbidden' }, 403);
-      const { data: membership, error: membershipError } = await supabase
-        .from('conversation_members')
-        .select('user_id')
-        .eq('conversation_id', session.conversation_id)
-        .eq('user_id', user.id)
-        .maybeSingle();
-      if (membershipError || !membership) return json({ error: 'forbidden' }, 403);
-      canPublish = session.initiated_by === user.id;
-    }
+    const canPublish = session.initiated_by === user.id;
 
     const at = new AccessToken(Deno.env.get('LIVEKIT_API_KEY')!, Deno.env.get('LIVEKIT_API_SECRET')!, {
       identity: user.id,

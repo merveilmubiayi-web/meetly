@@ -1,17 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Image, KeyboardAvoidingView, Platform, StatusBar, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Video from 'react-native-video';
 import { BackIcon } from '../components/icons';
 import { I18nText as Text, I18nTextInput as TextInput, I18nTouchableOpacity as TouchableOpacity } from '../components/I18nText';
 import { getAvatarUri } from '../constants/assets';
 import { useI18n } from '../i18n/I18nContext';
 import { useI18nAlert } from '../i18n/useI18nAlert';
 import { supabase } from '../lib/supabase';
+import { resolveMediaReference } from '../services/privateMedia';
 import { uniqueChannelName } from '../utils/realtime';
 
 const PAGE_SIZE = 40;
 const MAX_LENGTH = 2000;
-const MESSAGE_COLUMNS = 'id, sender_id, body, media_type, media_url, created_at';
+const MESSAGE_COLUMNS = 'id, sender_id, body, type, created_at, message_attachments(storage_key, file_name, mime_type, size_bytes)';
+
+const mapGroupMessage = async (message) => {
+  const attachment = message.message_attachments?.[0];
+  const mime = attachment?.mime_type || '';
+  const media_type = mime.startsWith('image/') ? 'image' : mime.startsWith('video/') ? 'video' : mime.startsWith('audio/') ? 'audio' : attachment ? 'document' : 'text';
+  const media_url = attachment?.storage_key ? await resolveMediaReference(`tigris://${attachment.storage_key}`).catch(() => null) : null;
+  return { ...message, media_type, media_url };
+};
 const SENDER_COLORS = ['#f472b6', '#60a5fa', '#34d399', '#fbbf24', '#a78bfa', '#fb7185', '#22d3ee', '#f97316'];
 
 const senderColor = (id = '') => {
@@ -78,10 +88,14 @@ export default function GroupChatScreen({ navigation, route }) {
   const loadMembers = useCallback(async () => {
     const { data, error } = await supabase.rpc('get_group_members', { p_conversation_id: conversationId });
     if (error || !data) return;
+    const resolvedMembers = await Promise.all(data.map(async (member) => ({
+      ...member,
+      avatar_url: await resolveMediaReference(member.avatar_url || null).catch(() => null),
+    })));
     const map = {};
-    data.forEach((member) => { map[member.user_id] = member; });
+    resolvedMembers.forEach((member) => { map[member.user_id] = member; });
     setMembers(map);
-    setMemberCount(data.length);
+    setMemberCount(resolvedMembers.length);
   }, [conversationId]);
 
   const loadMessages = useCallback(async () => {
@@ -96,7 +110,7 @@ export default function GroupChatScreen({ navigation, route }) {
       console.error('Erreur chargement des messages du groupe :', error);
       return;
     }
-    setMessages(data || []);
+    setMessages(await Promise.all((data || []).map(mapGroupMessage)));
     setHasOlder((data || []).length === PAGE_SIZE);
   }, [conversationId]);
 
@@ -126,16 +140,12 @@ export default function GroupChatScreen({ navigation, route }) {
         .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `conversation_id=eq.${conversationId}` }, (payload) => {
           const incoming = payload.new;
           if (!incoming || incoming.deleted_at) return;
-          const row = {
-            id: incoming.id,
-            sender_id: incoming.sender_id,
-            body: incoming.body,
-            media_type: incoming.media_type,
-            media_url: incoming.media_url,
-            created_at: incoming.created_at,
-          };
-          setMessages((prev) => (prev.some((m) => m.id === row.id) ? prev : [row, ...prev]));
-          if (incoming.sender_id !== uid) markRead();
+          loadMessages().then(() => {
+            if (incoming.sender_id !== uid) markRead();
+          });
+        })
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'message_attachments', filter: `conversation_id=eq.${conversationId}` }, () => {
+          loadMessages();
         })
         .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages', filter: `conversation_id=eq.${conversationId}` }, (payload) => {
           const updated = payload.new;
@@ -191,7 +201,8 @@ export default function GroupChatScreen({ navigation, route }) {
         .limit(PAGE_SIZE);
       if (error) throw error;
       const page = data || [];
-      setMessages((prev) => [...prev, ...page.filter((m) => !prev.some((existing) => existing.id === m.id))]);
+      const mappedPage = await Promise.all(page.map(mapGroupMessage));
+    setMessages((prev) => [...prev, ...mappedPage.filter((m) => !prev.some((existing) => existing.id === m.id))]);
       setHasOlder(page.length === PAGE_SIZE);
     } catch (error) {
       console.error('Erreur chargement des anciens messages :', error);
@@ -203,7 +214,7 @@ export default function GroupChatScreen({ navigation, route }) {
   const insertMessage = async (temp) => {
     const { data, error } = await supabase
       .from('messages')
-      .insert({ conversation_id: conversationId, sender_id: myId, body: temp.body, media_type: 'text' })
+      .insert({ conversation_id: conversationId, sender_id: myId, body: temp.body, type: 'TEXT' })
       .select(MESSAGE_COLUMNS)
       .single();
 
@@ -211,9 +222,10 @@ export default function GroupChatScreen({ navigation, route }) {
       setMessages((prev) => prev.map((m) => (m.id === temp.id ? { ...m, status: 'failed' } : m)));
       return;
     }
+    const mapped = await mapGroupMessage(data);
     setMessages((prev) => {
       const withoutTemp = prev.filter((m) => m.id !== temp.id);
-      return withoutTemp.some((m) => m.id === data.id) ? withoutTemp : [data, ...withoutTemp];
+      return withoutTemp.some((m) => m.id === mapped.id) ? withoutTemp : [mapped, ...withoutTemp];
     });
   };
 
@@ -225,8 +237,6 @@ export default function GroupChatScreen({ navigation, route }) {
       id: `temp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       sender_id: myId,
       body: text,
-      media_type: 'text',
-      media_url: null,
       created_at: new Date().toISOString(),
       status: 'sending',
     };
@@ -279,6 +289,15 @@ export default function GroupChatScreen({ navigation, route }) {
               <Text style={styles.bodyText} translate={false}>{item.body}</Text>
             ) : item.media_type === 'image' && item.media_url ? (
               <Image source={{ uri: item.media_url }} style={styles.mediaImage} resizeMode="cover" />
+            ) : item.media_type === 'video' && item.media_url ? (
+              <Video
+                source={{ uri: item.media_url }}
+                style={styles.mediaVideo}
+                controls
+                paused
+                resizeMode="contain"
+                onError={(error) => console.warn('Lecture vidéo du groupe impossible :', error?.error?.errorString || 'erreur média')}
+              />
             ) : (
               <Text style={styles.bodyText}>{item.media_type === 'image' ? '📷 Photo' : mediaPlaceholder(item.media_type)}</Text>
             )}
@@ -388,6 +407,7 @@ const styles = StyleSheet.create({
   senderName: { fontSize: 12, fontWeight: '800', marginBottom: 2 },
   bodyText: { color: '#f5f5f7', fontSize: 15, lineHeight: 20 },
   mediaImage: { width: 220, height: 220, borderRadius: 12, backgroundColor: '#0a0a0c' },
+  mediaVideo: { width: 240, height: 180, borderRadius: 12, backgroundColor: '#000' },
   timeText: { color: 'rgba(255,255,255,0.55)', fontSize: 10, alignSelf: 'flex-end', marginTop: 3 },
   inputBar: { flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: 10, paddingVertical: 8, borderTopWidth: 1, borderColor: 'rgba(255,255,255,0.05)', backgroundColor: '#0a0a0c' },
   input: { flex: 1, backgroundColor: '#141418', color: '#f5f5f7', borderRadius: 20, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 10, fontSize: 15, maxHeight: 120, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },

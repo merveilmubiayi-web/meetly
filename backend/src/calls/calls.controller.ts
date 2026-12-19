@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Param, Post, Req, UseGuards } from '@nestjs/common';
 import { AccessTokenGuard, AuthenticatedRequest } from '../auth/access-token.guard';
-import { IsIn, IsUUID } from 'class-validator';
+import { IsBoolean, IsIn, IsNotEmpty, IsString, IsUUID, MaxLength } from 'class-validator';
 import { CallsService } from './calls.service';
 
 class CreateCallDto {
@@ -9,6 +9,17 @@ class CreateCallDto {
 }
 class RespondCallDto {
   @IsIn(['ACCEPTED', 'REJECTED']) response!: 'ACCEPTED' | 'REJECTED';
+}
+class LiveTokenDto {
+  @IsString() @IsNotEmpty() @MaxLength(256) roomName!: string;
+  @IsBoolean() isHost!: boolean;
+}
+class PushTokenDto {
+  @IsString() @IsNotEmpty() @MaxLength(512) token!: string;
+  @IsIn(['ios', 'android']) platform!: string;
+}
+class RemovePushTokenDto {
+  @IsString() @IsNotEmpty() @MaxLength(512) token!: string;
 }
 
 @Controller('calls')
@@ -21,14 +32,40 @@ export class CallsController {
     return this.calls.listIncoming(req.authUser!.userId);
   }
 
+  @Get(':callId')
+  getOne(@Req() req: AuthenticatedRequest, @Param('callId') id: string) {
+    return this.calls.getForParticipant(req.authUser!.userId, id);
+  }
+
+  @Post('push-token')
+  registerPushToken(@Req() req: AuthenticatedRequest, @Body() body: PushTokenDto) {
+    return this.calls.registerPushToken(req.authUser!.userId, body.token, body.platform);
+  }
+
+  @Post('push-token/remove')
+  unregisterPushToken(@Req() req: AuthenticatedRequest, @Body() body: RemovePushTokenDto) {
+    return this.calls.unregisterPushToken(req.authUser!.userId, body.token);
+  }
+
+  @Post('live-token')
+  liveToken(@Req() req: AuthenticatedRequest, @Body() body: LiveTokenDto) {
+    const rawSupabaseToken = req.headers['x-supabase-access-token'];
+    const supabaseAccessToken = typeof rawSupabaseToken === 'string' ? rawSupabaseToken : undefined;
+    return this.calls.liveStreamToken(req.authUser!.userId, body.roomName, body.isHost, supabaseAccessToken);
+  }
+
   @Post()
   create(@Req() req: AuthenticatedRequest, @Body() body: CreateCallDto) {
-    return this.calls.create(req.authUser!.userId, body.targetUserId, body.type);
+    const rawSupabaseToken = req.headers['x-supabase-access-token'];
+    const supabaseAccessToken = typeof rawSupabaseToken === 'string' ? rawSupabaseToken : undefined;
+    return this.calls.create(req.authUser!.userId, body.targetUserId, body.type, supabaseAccessToken);
   }
 
   @Post(':callId/respond')
   respond(@Req() req: AuthenticatedRequest, @Param('callId') id: string, @Body() body: RespondCallDto) {
-    return this.calls.respond(req.authUser!.userId, id, body.response);
+    const rawSupabaseToken = req.headers['x-supabase-access-token'];
+    const supabaseAccessToken = typeof rawSupabaseToken === 'string' ? rawSupabaseToken : undefined;
+    return this.calls.respond(req.authUser!.userId, id, body.response, supabaseAccessToken);
   }
 
   @Post(':callId/cancel')
@@ -43,6 +80,8 @@ export class CallsController {
 
   @Post(':callId/token')
   token(@Req() req: AuthenticatedRequest, @Param('callId') id: string) {
-    return this.calls.token(req.authUser!.userId, id);
+    const rawSupabaseToken = req.headers['x-supabase-access-token'];
+    const supabaseAccessToken = typeof rawSupabaseToken === 'string' ? rawSupabaseToken : undefined;
+    return this.calls.token(req.authUser!.userId, id, supabaseAccessToken);
   }
 }

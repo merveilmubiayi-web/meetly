@@ -3,13 +3,7 @@ import { Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native
 import Video from 'react-native-video';
 import { useI18n } from '../i18n/I18nContext';
 
-export const getVideoThumbnailUri = (post) => {
-  if (post.thumbnailUrl) return post.thumbnailUrl;
-  if (!post.mediaUrl?.includes('/video/upload/')) return null;
-  return post.mediaUrl
-    .replace('/video/upload/', '/video/upload/so_0,w_720,c_limit,q_auto,f_jpg/')
-    .replace(/\.(mp4|mov|webm|m4v)(\?.*)?$/i, '.jpg$2');
-};
+export const getVideoThumbnailUri = (post) => post.thumbnailUrl || null;
 
 const formatDuration = (seconds) => {
   if (!Number.isFinite(seconds) || seconds <= 0) return '';
