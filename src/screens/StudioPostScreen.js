@@ -7,6 +7,7 @@ import GlassIconBadge from '../components/GlassIconBadge';
 import { useThemeStyles } from '../constants/themeStyles';
 import { supabase } from '../lib/supabase';
 import { uploadPrivateMedia } from '../services/privateMedia';
+import { emitPostPublishEvent } from '../utils/postPublishEvents';
 
 export default function StudioPostScreen({ navigation, route }) {
   const localizedAlert = useI18nAlert();
@@ -45,7 +46,7 @@ export default function StudioPostScreen({ navigation, route }) {
     }
   };
 
-  const uploadMediaToTigris = async (asset) => {
+  const uploadMediaToTigris = async (asset, onProgress) => {
     const suppliedName = typeof asset.fileName === 'string' ? asset.fileName : '';
     const fallbackExtension = isVideo ? 'mp4' : 'jpg';
     const fileName = suppliedName || `${isStory ? 'story' : isVideo ? 'video' : 'post'}_${Date.now()}.${fallbackExtension}`;
@@ -54,6 +55,7 @@ export default function StudioPostScreen({ navigation, route }) {
     return uploadPrivateMedia(asset.uri, {
       fileName,
       mimeType: asset.mimeType || undefined,
+      onProgress,
     });
   };
 
@@ -76,10 +78,15 @@ export default function StudioPostScreen({ navigation, route }) {
 
     try {
       setUploading(true);
+      emitPostPublishEvent({ type: 'started', progress: 1 });
+      navigation.popTo('HomeScreen');
       let uploadedMedia = null;
       if (selectedImage) {
-        uploadedMedia = await uploadMediaToTigris(selectedImage);
+        uploadedMedia = await uploadMediaToTigris(selectedImage, (progress) => {
+          emitPostPublishEvent({ type: 'progress', progress });
+        });
       }
+      emitPostPublishEvent({ type: 'progress', progress: 98 });
       // Persist only the durable Tigris object key, never an expiring signed URL.
       const mediaReference = uploadedMedia ? `tigris://${uploadedMedia.key}` : null;
 
@@ -121,11 +128,10 @@ export default function StudioPostScreen({ navigation, route }) {
         }
       }
 
-      localizedAlert(isStory ? 'Story publiée' : 'Publication publiée', 'Votre contenu a été ajouté avec succès.');
-      navigation.goBack();
+      emitPostPublishEvent({ type: 'completed', progress: 100 });
     } catch (error) {
       console.error('Erreur publication:', error);
-      localizedAlert('Erreur de publication', error?.message || 'Le téléversement Tigris ou la publication a échoué.');
+      emitPostPublishEvent({ type: 'failed', message: error?.message || 'Le téléversement Tigris ou la publication a échoué.' });
     } finally {
       setUploading(false);
     }
@@ -216,7 +222,7 @@ const styles = StyleSheet.create({
   videoSelectedText: { color: '#fff', fontWeight: '600', fontSize: 13 },
   removeMediaButton: { position: 'absolute', top: 8, right: 8, backgroundColor: 'rgba(0,0,0,0.7)', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4 },
   removeMediaText: { color: '#ef4444', fontWeight: '700', fontSize: 12 },
-  publishButton: { marginTop: 16, backgroundColor: '#a613c4', borderRadius: 12, paddingVertical: 12, alignItems: 'center' },
+  publishButton: { marginTop: 16, backgroundColor: '#000000', borderWidth: 1, borderColor: '#ffffff', borderRadius: 12, paddingVertical: 12, alignItems: 'center' },
   publishButtonText: { color: '#fff', fontWeight: '700' },
   optionButton: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#0a0a0c', borderRadius: 12, padding: 16, marginTop: 10 },
   optionText: { color: '#fff', fontWeight: '700', marginLeft: 12, fontSize: 16 },
