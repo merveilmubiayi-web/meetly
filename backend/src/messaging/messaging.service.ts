@@ -487,11 +487,11 @@ export class MessagingService {
     return this.database.$transaction(async (tx) => {
       const active = await tx.conversationMember.findMany({
         where: { conversationId, leftAt: null, userId: { not: userId } },
-        orderBy: [{ role: 'desc' }, { joinedAt: 'asc' }],
+        orderBy: { joinedAt: 'asc' },
         select: { userId: true, role: true },
       });
       if (membership.conversation.createdById === userId && active.length > 0) {
-        const successor = active.find((member) => member.role === 'ADMIN') ?? active[0];
+        const successor = [...active].sort((a, b) => (a.role === 'ADMIN' ? 0 : 1) - (b.role === 'ADMIN' ? 0 : 1))[0];
         await tx.conversation.update({ where: { id: conversationId }, data: { createdById: successor.userId } });
       }
       await tx.conversationMember.update({
