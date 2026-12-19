@@ -462,7 +462,8 @@ export class MessagingService {
 
   async addMember(actorId: string, conversationId: string, newUserId: string) {
     const membership = await this.assertMember(actorId, conversationId);
-    if (membership.conversation.type !== 'GROUP' || membership.role !== 'ADMIN') {
+    if (membership.conversation.type !== 'GROUP' ||
+        (membership.role !== 'ADMIN' && membership.conversation.createdById !== actorId)) {
       throw new ForbiddenException('Only group admins can add members');
     }
     const target = await this.database.user.findUnique({ where: { id: newUserId }, select: { id: true } });
