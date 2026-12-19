@@ -10,6 +10,7 @@ import { useI18n } from '../i18n/I18nContext';
 import { supabase } from '../lib/supabase';
 import { resolveMediaReference } from '../services/privateMedia';
 import { uniqueChannelName } from '../utils/realtime';
+import { messagingApi, connectMessagingSocket } from '../services/messagingApi';
 
 const PAGE_SIZE = 30;
 const STALE_RINGING_MS = 90 * 1000;
@@ -91,38 +92,89 @@ export default function ChatListScreen({ navigation }) {
   const itemsRef = useRef([]);
   const filterRef = useRef('inbox');
   const searchRef = useRef('');
+  const nextCursorRef = useRef(null);
+  const socketRef = useRef(null);
 
   useEffect(() => { itemsRef.current = items; }, [items]);
 
   const loadUnreadTotal = useCallback(async () => {
-    const { data, error } = await supabase.rpc('get_chat_unread_total');
-    if (!error && typeof data === 'number') setUnreadTotal(data);
-  }, []);
+    if (!currentUserId) return;
+    try {
+      const result = await messagingApi.listConversations({ filter: 'unread', limit: 50 });
+      setUnreadTotal((result.items || []).reduce((total, entry) => total + (entry._count?.messages || 0), 0));
+    } catch (error) {
+      console.warn('Compteur de messages non lus indisponible :', error?.message || error);
+    }
+  }, [currentUserId]);
 
   const load = useCallback(async ({ reset = true, silent = false } = {}) => {
     const requestId = ++requestIdRef.current;
     if (reset && !silent) setLoading(true);
     if (!reset) setLoadingMore(true);
+    if (!currentUserId) {
+      setLoading(false);
+      setLoadingMore(false);
+      return;
+    }
 
     try {
-      // Rafraîchissement silencieux : on recharge autant de lignes que déjà affichées
-      const limit = reset && silent ? Math.min(Math.max(PAGE_SIZE, itemsRef.current.length), 100) : PAGE_SIZE;
-      const { data, error } = await supabase.rpc('get_chat_list', {
-        p_search: searchRef.current.trim() || null,
-        p_filter: filterRef.current,
-        p_limit: limit,
-        p_offset: reset ? 0 : itemsRef.current.length,
-      });
+      const limit = reset && silent ? Math.min(Math.max(PAGE_SIZE, itemsRef.current.length), 50) : PAGE_SIZE;
+      const filter = filterRef.current;
+      let page = [];
+
+      // Les filtres d'appels et les groupes restent sur leur parcours historique
+      // jusqu'à leur raccordement dédié. La boîte et les messages non lus passent sur Neon.
+      if (filter === 'groups' || filter === 'received_calls' || filter === 'missed_calls') {
+        const { data, error } = await supabase.rpc('get_chat_list', {
+          p_search: searchRef.current.trim() || null,
+          p_filter: filter,
+          p_limit: limit,
+          p_offset: reset ? 0 : itemsRef.current.length,
+        });
+        if (error) throw error;
+        page = await Promise.all((data || []).map(async (entry) => ({
+          ...entry,
+          other_avatar_url: await resolveMediaReference(entry.other_avatar_url || null).catch(() => null),
+        })));
+        nextCursorRef.current = null;
+        setHasMore(page.length === limit);
+      } else {
+        const result = await messagingApi.listConversations({
+          filter,
+          limit,
+          search: searchRef.current.trim() || undefined,
+          cursor: reset ? undefined : nextCursorRef.current || undefined,
+        });
+        page = await Promise.all((result.items || []).map(async (entry) => {
+          const otherMember = (entry.members || []).find((member) => member.user?.id !== currentUserId);
+          const lastMessage = entry.messages?.[0] || null;
+          return {
+            conversation_id: entry.id,
+            is_group: entry.type === 'GROUP',
+            title: entry.title || null,
+            other_user_id: otherMember?.user?.id || null,
+            other_name: otherMember?.user?.displayName || null,
+            other_username: otherMember?.user?.username || null,
+            other_avatar_url: await resolveMediaReference(otherMember?.user?.avatarUrl || null).catch(() => null),
+            last_message_body: lastMessage?.body || null,
+            last_message_at: lastMessage?.createdAt || entry.lastMessageAt || null,
+            last_message_sender_id: lastMessage?.senderId || null,
+            last_message_media_type: lastMessage?.type?.toLowerCase() || 'text',
+            unread_count: entry._count?.messages || 0,
+            unread_calls: 0,
+            last_activity_at: entry.lastMessageAt || lastMessage?.createdAt || entry.createdAt,
+            last_call_at: null,
+          };
+        }));
+        nextCursorRef.current = result.nextCursor || null;
+        setHasMore(Boolean(result.nextCursor));
+        setUnreadTotal(page.reduce((total, entry) => total + (entry.unread_count || 0), 0));
+      }
+
       if (requestId !== requestIdRef.current) return;
-      if (error) throw error;
-      const page = await Promise.all((data || []).map(async (entry) => ({
-        ...entry,
-        other_avatar_url: await resolveMediaReference(entry.other_avatar_url || null).catch(() => null),
-      })));
       setItems((prev) => (reset
         ? page
         : [...prev, ...page.filter((entry) => !prev.some((existing) => existing.conversation_id === entry.conversation_id))]));
-      setHasMore(page.length === limit);
     } catch (error) {
       if (requestId === requestIdRef.current) console.error('Erreur liste de conversations :', error);
     } finally {
@@ -131,7 +183,7 @@ export default function ChatListScreen({ navigation }) {
         setLoadingMore(false);
       }
     }
-  }, []);
+  }, [currentUserId]);
 
   // Filtre ou recherche modifiés (recherche avec un léger délai)
   useEffect(() => {
@@ -139,48 +191,64 @@ export default function ChatListScreen({ navigation }) {
     searchRef.current = searchTerm;
     const timer = setTimeout(() => load({ reset: true }), searchTerm ? 300 : 0);
     return () => clearTimeout(timer);
-  }, [activeFilter, searchTerm, load]);
+  }, [activeFilter, searchTerm, currentUserId, load]);
 
-  // Temps réel allégé : UN seul canal, limité à MES lignes conversation_members.
-  // Un trigger SQL met à jour ces lignes à chaque nouveau message / appel.
+  // Identité Supabase conservée pour l'authentification ; les conversations privées viennent de Neon.
   useEffect(() => {
-    let channel = null;
-    let timer = null;
     let active = true;
-
     supabase.auth.getUser().then(({ data }) => {
-      const uid = data?.user?.id;
-      if (!uid || !active) return;
-      setCurrentUserId(uid);
-      loadUnreadTotal();
-
-      const refresh = () => {
-        clearTimeout(timer);
-        timer = setTimeout(() => {
-          if (!active) return;
-          loadUnreadTotal();
-          load({ reset: true, silent: true });
-        }, 800);
-      };
-
-      channel = supabase
-        .channel(uniqueChannelName(`chat-list-${uid}`))
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'conversation_members', filter: `user_id=eq.${uid}` }, refresh)
-        .subscribe();
+      if (active && data?.user?.id) setCurrentUserId(data.user.id);
     });
-
     const unsubscribeFocus = navigation.addListener('focus', () => {
       loadUnreadTotal();
       load({ reset: true, silent: true });
     });
+    return () => {
+      active = false;
+      unsubscribeFocus();
+    };
+  }, [load, loadUnreadTotal, navigation]);
 
+  useEffect(() => {
+    if (!currentUserId) return undefined;
+    let active = true;
+    let timer = null;
+    const refresh = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (active) {
+          loadUnreadTotal();
+          load({ reset: true, silent: true });
+        }
+      }, 500);
+    };
+    connectMessagingSocket({ onError: (error) => console.warn('Temps réel messagerie :', error?.message || error) })
+      .then((connection) => {
+        if (!active) {
+          connection.disconnect();
+          return;
+        }
+        socketRef.current = connection;
+        connection.socket.on('message:new', refresh);
+        connection.socket.on('message:receipt', refresh);
+      })
+      .catch((error) => console.warn('Connexion temps réel indisponible :', error?.message || error));
     return () => {
       active = false;
       clearTimeout(timer);
-      unsubscribeFocus();
-      if (channel) supabase.removeChannel(channel);
+      if (socketRef.current) {
+        socketRef.current.disconnect();
+        socketRef.current = null;
+      }
     };
-  }, [load, loadUnreadTotal, navigation]);
+  }, [currentUserId, load, loadUnreadTotal]);
+
+  useEffect(() => {
+    if (!socketRef.current) return;
+    items.filter((item) => !item.is_group).forEach((item) => {
+      socketRef.current.joinConversation(item.conversation_id);
+    });
+  }, [items]);
 
   const handleLoadMore = () => {
     if (!loading && !loadingMore && hasMore) load({ reset: false });
