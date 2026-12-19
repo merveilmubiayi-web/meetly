@@ -224,8 +224,11 @@ export default function HomeScreen({ navigation, route }) {
   };
 
   const uploadCommentMediaToTigris = async (uri, resourceType = 'audio', fileName = 'upload_audio.m4a') => {
-    const mimeType = resourceType === 'audio' ? 'audio/mp4' : resourceType === 'video' ? 'video/mp4' : 'image/jpeg';
-    const uploaded = await uploadPrivateMedia(uri, { fileName, mimeType });
+    // Expo Audio records WebM in browsers and M4A/AAC on iOS/Android.
+    const webAudio = resourceType === 'audio' && Platform.OS === 'web';
+    const normalizedFileName = webAudio ? fileName.replace(/\\.m4a$/i, '.webm') : fileName;
+    const mimeType = resourceType === 'audio' ? (webAudio ? 'audio/webm' : 'audio/mp4') : resourceType === 'video' ? 'video/mp4' : 'image/jpeg';
+    const uploaded = await uploadPrivateMedia(uri, { fileName: normalizedFileName, mimeType });
     return `tigris://${uploaded.key}`;
   };
 
@@ -350,7 +353,8 @@ export default function HomeScreen({ navigation, route }) {
       }
 
       setModalAudioUploading(true);
-      const uploadedUrl = await uploadCommentMediaToTigris(uri, 'audio', `comment_${activePost.id}_${Date.now()}.m4a`);
+      const audioExtension = Platform.OS === 'web' ? 'webm' : 'm4a';
+      const uploadedUrl = await uploadCommentMediaToTigris(uri, 'audio', `comment_${activePost.id}_${Date.now()}.${audioExtension}`);
       await submitComment(activePost.id, {
         text: 'Note vocale',
         mediaType: 'audio',
