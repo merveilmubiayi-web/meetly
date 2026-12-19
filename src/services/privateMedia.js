@@ -51,7 +51,7 @@ export async function uploadPrivateMedia(uri, {
     sizeBytes: actualSize,
   });
 
-  if (!upload.uploadUrl || upload.method !== 'PUT' || !upload.mediaAssetId || !upload.key) {
+  if (upload.method !== 'PUT' || !upload.mediaAssetId || !upload.key) {
     throw new Error('Le serveur a retourné des informations d’envoi invalides.');
   }
 
@@ -62,27 +62,6 @@ export async function uploadPrivateMedia(uri, {
     blob,
     contentType,
   );
-  if (confirmation.status !== 'READY') {
-    throw new Error('Le fichier envoyé n’a pas été validé par le serveur.');
-  }
-
-  return {
-    mediaAssetId: upload.mediaAssetId,
-    key: upload.key,
-    mimeType: contentType,
-    sizeBytes: actualSize,
-  };
-
-  /* Legacy direct-to-Tigris upload path retained for reference only.
-  const putResponse = await fetch(upload.uploadUrl, {
-    method: 'PUT',
-    headers: upload.headers || { 'Content-Type': contentType },
-    body: blob,
-  });
-  if (!putResponse.ok) throw new Error('Le transfert vers le stockage privé a échoué.');
-  const confirmation = await backendPost('/media/confirm-upload', {
-    mediaAssetId: upload.mediaAssetId,
-  });
   if (confirmation.status !== 'READY') {
     throw new Error('Le fichier envoyé n’a pas été validé par le serveur.');
   }
