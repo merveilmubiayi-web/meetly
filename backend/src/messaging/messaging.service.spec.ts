@@ -87,12 +87,14 @@ describe('MessagingService', () => {
     };
     database.$transaction.mockImplementation(async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx));
 
-    await expect(service.sendMessage('sender', 'conversation', {
+    const response = await service.sendMessage('sender', 'conversation', {
       body: 'Photo', mediaAssetId: 'asset-123', clientMessageId: 'client-123',
-    })).resolves.toEqual({
+    });
+    expect(response).toEqual({
       ...createdMessage,
       attachments: [{ id: 'attachment-123', storageKey: 'users/sender/photo.jpg', sizeBytes: '1024' }],
     });
+    expect(() => JSON.stringify(response)).not.toThrow();
     expect(gateway.emitNewMessage).toHaveBeenCalledWith('conversation', expect.objectContaining({
       attachments: [expect.objectContaining({ sizeBytes: '1024' })],
     }));
