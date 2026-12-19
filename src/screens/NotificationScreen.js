@@ -11,6 +11,7 @@ import { useThemeStyles } from '../constants/themeStyles';
 import { appCache, CACHE_KEYS, CACHE_TTL } from '../utils/cache';
 import { supabase } from '../lib/supabase';
 import { resolveMediaReference } from '../services/privateMedia';
+import { messagingApi } from '../services/messagingApi';
 import { uniqueChannelName } from '../utils/realtime';
 
 // ──────────────────────────────────────────────────────────────
@@ -297,8 +298,15 @@ export default function NotificationScreen() {
         }
         break;
       case 'message':
-        if (item.conversation_id) {
-          navigation.navigate('ChatRoom', { chatId: item.conversation_id });
+        if (item.sender_id) {
+          try {
+            const conversation = await messagingApi.createDirectConversation(item.sender_id);
+            if (!conversation?.id) throw new Error('Identifiant de conversation manquant');
+            navigation.navigate('ChatRoom', { chatId: conversation.id, recipientId: item.sender_id });
+          } catch (error) {
+            localizedAlert('Messagerie', error.message || 'Impossible d’ouvrir cette discussion.');
+            navigation.navigate('ChatListScreen');
+          }
         } else {
           navigation.navigate('ChatListScreen');
         }
