@@ -197,7 +197,7 @@ export default function StudioPostScreen({ navigation, route }) {
         ) : null}
 
         <TouchableOpacity style={styles.publishButton} onPress={handlePublish} disabled={uploading}>
-          <Text style={styles.publishButtonText}>{uploading ? 'Publication en cours...' : isStory ? 'Publier la story' : 'Publier'}</Text>
+          <Text style={styles.publishButtonText} translate={false}>{uploading ? 'Publication en cours...' : isStory ? 'Publier la story' : 'Publier'}</Text>
         </TouchableOpacity>
       </View>}
     </SafeAreaView>
