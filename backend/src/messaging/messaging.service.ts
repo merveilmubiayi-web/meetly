@@ -293,6 +293,7 @@ export class MessagingService {
         id: true,
         type: true,
         title: true,
+        createdById: true,
         createdAt: true,
         lastMessageAt: true,
         members: {
