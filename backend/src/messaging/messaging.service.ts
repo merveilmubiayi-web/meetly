@@ -480,7 +480,9 @@ export class MessagingService {
   async renameGroup(actorId: string, conversationId: string, title: string) {
     const membership = await this.assertMember(actorId, conversationId);
     if (membership.conversation.type !== 'GROUP') throw new BadRequestException('Not a group conversation');
-    if (membership.role !== 'ADMIN') throw new ForbiddenException('Only group admins can rename the group');
+    if (membership.role !== 'ADMIN' && membership.conversation.createdById !== actorId) {
+      throw new ForbiddenException('Only group admins can rename the group');
+    }
     const normalized = title?.trim();
     if (!normalized || normalized.length > 60) throw new BadRequestException('Group title must contain 1 to 60 characters');
     return this.database.conversation.update({
