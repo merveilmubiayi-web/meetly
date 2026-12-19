@@ -298,6 +298,20 @@ export default function NotificationScreen() {
         }
         break;
       case 'message':
+        if (item.conversation_id) {
+          const { data: legacyConversation } = await supabase
+            .from('conversations')
+            .select('is_group, title')
+            .eq('id', item.conversation_id)
+            .maybeSingle();
+          if (legacyConversation?.is_group) {
+            navigation.navigate('GroupChatScreen', {
+              conversationId: item.conversation_id,
+              title: legacyConversation.title || 'Groupe',
+            });
+            break;
+          }
+        }
         if (item.sender_id) {
           try {
             const conversation = await messagingApi.createDirectConversation(item.sender_id);
