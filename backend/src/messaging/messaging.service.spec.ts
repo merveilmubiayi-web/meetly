@@ -163,6 +163,33 @@ describe('MessagingService', () => {
     expect(database.conversation.delete).not.toHaveBeenCalled();
   });
 
+  it('rejects unsupported chat list filters', async () => {
+    await expect(service.listConversations('viewer', undefined, '30', undefined, 'received_calls'))
+      .rejects.toBeInstanceOf(BadRequestException);
+    expect(database.conversation.findMany).not.toHaveBeenCalled();
+  });
+
+  it('bounds chat list search input', async () => {
+    await expect(service.listConversations('viewer', undefined, '30', 'x'.repeat(101), 'inbox'))
+      .rejects.toBeInstanceOf(BadRequestException);
+    expect(database.conversation.findMany).not.toHaveBeenCalled();
+  });
+
+  it('applies group and text search filters to chat list queries', async () => {
+    database.conversation.findMany.mockResolvedValue([]);
+    await service.listConversations('viewer', undefined, '30', 'alice', 'groups');
+    expect(database.conversation.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        AND: expect.arrayContaining([
+          { type: 'GROUP' },
+          expect.objectContaining({ OR: expect.arrayContaining([
+            { title: { contains: 'alice', mode: 'insensitive' } },
+          ]) }),
+        ]),
+      }),
+    }));
+  });
+
   it('bounds message pagination', async () => {
     database.conversationMember.findFirst.mockResolvedValue({
       role: 'MEMBER',
