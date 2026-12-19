@@ -98,7 +98,6 @@ export default function GroupChatScreen({ navigation, route }) {
     });
     cursorRef.current = page.nextCursor || null;
     setHasOlder(Boolean(page.nextCursor));
-    await messagingApi.markRead(conversationId).catch(() => {});
   }, [conversationId]);
 
   useEffect(() => {
@@ -109,8 +108,10 @@ export default function GroupChatScreen({ navigation, route }) {
       try {
         const { data } = await supabase.auth.getUser();
         if (!activeRef.current || !data?.user?.id) return;
-        setMyId(data.user.id);
+        const uid = data.user.id;
+        setMyId(uid);
         await Promise.all([loadConversation(), loadMessages()]);
+        await messagingApi.markRead(conversationId).catch(() => {});
         if (!activeRef.current) return;
         setLoading(false);
         connection = await connectMessagingSocket({
@@ -123,7 +124,13 @@ export default function GroupChatScreen({ navigation, route }) {
             loadMessages().catch((error) => console.warn('Actualisation du groupe impossible :', error?.message || error));
           }
         };
-        connection.socket.on('message:new', refresh);
+        const onNewMessage = (message) => {
+          refresh(message);
+          if (message?.senderId && message.senderId !== uid) {
+            messagingApi.markRead(conversationId).catch(() => {});
+          }
+        };
+        connection.socket.on('message:new', onNewMessage);
         connection.socket.on('message:updated', refresh);
         connection.socket.on('message:receipt', refresh);
       } catch (error) {
@@ -135,6 +142,7 @@ export default function GroupChatScreen({ navigation, route }) {
     focusSubscription = navigation.addListener('focus', () => {
       loadConversation().catch(() => {});
       loadMessages().catch(() => {});
+      messagingApi.markRead(conversationId).catch(() => {});
     });
     return () => {
       activeRef.current = false;
