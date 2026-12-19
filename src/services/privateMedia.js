@@ -55,15 +55,31 @@ export async function uploadPrivateMedia(uri, {
     throw new Error('Le serveur a retourné des informations d’envoi invalides.');
   }
 
+  // Send binary bytes through the authenticated API. This avoids browser CORS
+  // failures against private Tigris bucket endpoints on the Vercel web app.
+  const confirmation = await backendPutBinary(
+    '/media/upload/' + encodeURIComponent(upload.mediaAssetId),
+    blob,
+    contentType,
+  );
+  if (confirmation.status !== 'READY') {
+    throw new Error('Le fichier envoyé n’a pas été validé par le serveur.');
+  }
+
+  return {
+    mediaAssetId: upload.mediaAssetId,
+    key: upload.key,
+    mimeType: contentType,
+    sizeBytes: actualSize,
+  };
+
+  /* Legacy direct-to-Tigris upload path retained for reference only.
   const putResponse = await fetch(upload.uploadUrl, {
     method: 'PUT',
     headers: upload.headers || { 'Content-Type': contentType },
     body: blob,
   });
-  if (!putResponse.ok) {
-    throw new Error('Le transfert vers le stockage privé a échoué.');
-  }
-
+  if (!putResponse.ok) throw new Error('Le transfert vers le stockage privé a échoué.');
   const confirmation = await backendPost('/media/confirm-upload', {
     mediaAssetId: upload.mediaAssetId,
   });
