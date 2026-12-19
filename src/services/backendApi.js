@@ -194,6 +194,42 @@ export async function backendGet(path, { retryUnauthorized = true } = {}) {
   }
 }
 
+async function requestJson(method, path, body, { retryUnauthorized = true } = {}) {
+  const send = async (token, supabaseToken) => {
+    const response = await fetch(API_BASE_URL + path, {
+      method,
+      headers: {
+        Accept: 'application/json',
+        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(token ? { Authorization: 'Bearer ' + token } : {}),
+        ...(supabaseToken ? { 'X-Supabase-Access-Token': supabaseToken } : {}),
+      },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const error = new Error(payload.message || 'Le serveur Meetly est indisponible.');
+      error.status = response.status;
+      throw error;
+    }
+    return payload;
+  };
+
+  let token = await getBackendAccessToken();
+  let supabaseToken = await getCurrentSupabaseAccessToken();
+  try {
+    return await send(token, supabaseToken);
+  } catch (error) {
+    if (!retryUnauthorized || (error.status !== 401 && error.status !== 403)) throw error;
+    token = await getBackendAccessToken({ forceRefresh: true });
+    supabaseToken = await getCurrentSupabaseAccessToken();
+    return send(token, supabaseToken);
+  }
+}
+
+export const backendPatch = (path, body, options) => requestJson('PATCH', path, body, options);
+export const backendDelete = (path, options) => requestJson('DELETE', path, undefined, options);
+
 export async function clearBackendSession() {
   backendSession = null;
 }
