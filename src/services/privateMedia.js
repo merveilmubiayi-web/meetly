@@ -32,6 +32,7 @@ export async function uploadPrivateMedia(uri, {
   fileName = 'upload',
   mimeType,
   sizeBytes,
+  onProgress,
 } = {}) {
   if (!uri) throw new Error('Aucun fichier à envoyer.');
   const localResponse = await fetch(uri);
@@ -61,11 +62,14 @@ export async function uploadPrivateMedia(uri, {
     '/media/upload/' + encodeURIComponent(upload.mediaAssetId),
     blob,
     contentType,
+    { onProgress },
   );
+  onProgress?.(98);
   if (confirmation.status !== 'READY') {
     throw new Error('Le fichier envoyé n’a pas été validé par le serveur.');
   }
 
+  onProgress?.(100);
   return {
     mediaAssetId: upload.mediaAssetId,
     key: upload.key,
