@@ -59,7 +59,7 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION private.accept_follow_request_impl(uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION private.accept_follow_request_impl(uuid) FROM anon, PUBLIC;
 GRANT USAGE ON SCHEMA private TO authenticated;
 GRANT EXECUTE ON FUNCTION private.accept_follow_request_impl(uuid) TO authenticated;
 
@@ -72,7 +72,7 @@ AS $$
   SELECT private.accept_follow_request_impl(p_requester_id);
 $$;
 
-REVOKE ALL ON FUNCTION public.get_relationship_state(uuid) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.accept_follow_request(uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.get_relationship_state(uuid) FROM anon, PUBLIC;
+REVOKE ALL ON FUNCTION public.accept_follow_request(uuid) FROM anon, PUBLIC;
 GRANT EXECUTE ON FUNCTION public.get_relationship_state(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.accept_follow_request(uuid) TO authenticated;
