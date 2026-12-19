@@ -233,7 +233,7 @@ export default function ProfileScreen() {
         setIsFollowing(true);
         setFollowStatus(status);
         if (status === 'ACCEPTED') setFollowersCount((count) => count + 1);
-        else localizedAlert('Demande envoyée', 'Ta demande sera visible après validation du profil.');
+        // Le statut de suivi est reflété directement dans le bouton.
       }
     } catch (err) {
       console.error('Erreur follow:', err);
