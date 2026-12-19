@@ -34,8 +34,16 @@ export const messagingApi = {
   listMessages: (conversationId, options = {}) =>
     backendGet('/messaging/conversations/' + segment(conversationId) + '/messages' + queryString(options)),
 
-  createDirectConversation: (targetUserId) =>
-    backendPost('/messaging/direct', { targetUserId }),
+  createDirectConversation: async (targetUserId) => {
+    try {
+      return await backendPost('/messaging/direct', { targetUserId });
+    } catch (error) {
+      if (error.status === 404) {
+        error.message = 'Ce membre doit ouvrir Meetly au moins une fois avec la nouvelle version pour activer sa messagerie.';
+      }
+      throw error;
+    }
+  },
 
   createGroupConversation: (input) =>
     backendPost('/messaging/groups', input),
