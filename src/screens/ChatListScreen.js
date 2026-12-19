@@ -124,9 +124,8 @@ export default function ChatListScreen({ navigation }) {
       const filter = filterRef.current;
       let page = [];
 
-      // Les filtres d'appels et les groupes restent sur leur parcours historique
-      // jusqu'à leur raccordement dédié. La boîte et les messages non lus passent sur Neon.
-      if (filter === 'groups' || filter === 'received_calls' || filter === 'missed_calls') {
+      // Les appels restent sur leur parcours historique ; les discussions et groupes utilisent Neon.
+      if (filter === 'received_calls' || filter === 'missed_calls') {
         const { data, error } = await supabase.rpc('get_chat_list', {
           p_search: searchRef.current.trim() || null,
           p_filter: filter,
@@ -148,7 +147,10 @@ export default function ChatListScreen({ navigation }) {
           search: searchRef.current.trim() || undefined,
           cursor: reset ? undefined : nextCursorRef.current || undefined,
         });
-        page = await Promise.all((result.items || []).filter((entry) => entry.type === 'DIRECT').map(async (entry) => {
+        const visibleConversations = (result.items || []).filter((entry) => (
+          filter === 'groups' ? entry.type === 'GROUP' : entry.type === 'DIRECT'
+        ));
+        page = await Promise.all(visibleConversations.map(async (entry) => {
           const otherMember = (entry.members || []).find((member) => member.user?.id !== currentUserId);
           const lastMessage = entry.messages?.[0] || null;
           return {
@@ -212,9 +214,9 @@ export default function ChatListScreen({ navigation }) {
     };
   }, [load, loadUnreadTotal, navigation]);
 
-  // Les vues de groupes et d'appels restent temporairement synchronisées par Supabase.
+  // Seuls les historiques d'appels restent temporairement synchronisés par Supabase.
   useEffect(() => {
-    if (!currentUserId || !['groups', 'received_calls', 'missed_calls'].includes(activeFilter)) return undefined;
+    if (!currentUserId || !['received_calls', 'missed_calls'].includes(activeFilter)) return undefined;
     const channel = supabase
       .channel(uniqueChannelName(`chat-list-legacy-${currentUserId}`))
       .on('postgres_changes', {
@@ -247,7 +249,7 @@ export default function ChatListScreen({ navigation }) {
           return;
         }
         socketRef.current = connection;
-        itemsRef.current.filter((item) => !item.is_group).forEach((item) => {
+        itemsRef.current.forEach((item) => {
           connection.joinConversation(item.conversation_id);
         });
         connection.socket.on('message:new', refresh);
@@ -266,7 +268,7 @@ export default function ChatListScreen({ navigation }) {
 
   useEffect(() => {
     if (!socketRef.current) return;
-    items.filter((item) => !item.is_group).forEach((item) => {
+    items.forEach((item) => {
       socketRef.current.joinConversation(item.conversation_id);
     });
   }, [items]);
