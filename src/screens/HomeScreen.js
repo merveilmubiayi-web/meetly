@@ -404,7 +404,7 @@ export default function HomeScreen({ navigation, route }) {
       const [profileResult, savedResult, likesResult] = await Promise.all([
         supabase.from('profiles').select('*').eq('id', currentUserId).maybeSingle(),
         supabase.from('saved_posts').select('post_id').eq('user_id', currentUserId),
-        supabase.from('post_reactions').select('post_id, type').eq('user_id', currentUserId).eq('type', 'LIKE'),
+        supabase.from('post_likes').select('post_id, reaction').eq('user_id', currentUserId),
       ]);
       if (!active) return;
       if (profileResult.error || savedResult.error || likesResult.error) {
@@ -417,7 +417,7 @@ export default function HomeScreen({ navigation, route }) {
       setCurrentUserProfile(profile ? { ...profile, displayName: profile.name, photoURL } : null);
       setSavedPostIds((savedResult.data || []).map((item) => item.post_id));
 
-      const reactionMap = Object.fromEntries((likesResult.data || []).map((item) => [item.post_id, 'love']));
+      const reactionMap = Object.fromEntries((likesResult.data || []).map((item) => [item.post_id, item.reaction]));
       setUserReactions(reactionMap);
     };
     loadUserData();
@@ -602,22 +602,24 @@ export default function HomeScreen({ navigation, route }) {
 
     try {
       if (isRemoving) {
-        const { error } = await supabase.from('post_reactions')
-          .delete().eq('post_id', post.id).eq('user_id', currentUserId).eq('type', 'LIKE');
+        const { error } = await supabase.from('post_likes')
+          .delete().eq('post_id', post.id).eq('user_id', currentUserId);
         if (error) throw error;
       } else {
-        const { error } = await supabase.from('post_reactions').upsert(
-          { post_id: post.id, user_id: currentUserId, type: 'LIKE' },
-          { onConflict: 'post_id,user_id,type', ignoreDuplicates: true }
+        const { error } = await supabase.from('post_likes').upsert(
+          { post_id: post.id, user_id: currentUserId, reaction: reactionKey },
+          { onConflict: 'post_id,user_id' }
         );
         if (error) throw error;
       }
       // Re-read the durable row after the write: the UI must reflect the database,
       // not only the optimistic state.
-      const { data: persistedReaction, error: verifyError } = await supabase.from('post_reactions')
-        .select('post_id').eq('post_id', post.id).eq('user_id', currentUserId).eq('type', 'LIKE').maybeSingle();
+      const { data: persistedReaction, error: verifyError } = await supabase.from('post_likes')
+        .select('post_id, reaction').eq('post_id', post.id).eq('user_id', currentUserId).maybeSingle();
       if (verifyError) throw verifyError;
-      if (Boolean(persistedReaction) === isRemoving) throw new Error('La réaction n’a pas été confirmée par la base de données.');
+      if (isRemoving ? Boolean(persistedReaction) : persistedReaction?.reaction !== reactionKey) {
+        throw new Error('La réaction n’a pas été confirmée par la base de données.');
+      }
     } catch (err) {
       console.warn('Erreur reaction:', err);
       setUserReactions((prev) => ({ ...prev, [post.id]: prevReaction || null }));
