@@ -103,7 +103,7 @@ export default function ChatScreen({ navigation, route }) {
   const [isRecordingActive, setIsRecordingActive] = useState(false);
   const [currentPlayingId, setCurrentPlayingId] = useState(null);
   const [currentUser, setCurrentUser] = useState(null);
-  const [relationship, setRelationship] = useState({ is_friend: false, outgoing_pending: false, incoming_pending: false });
+  const [relationship, setRelationship] = useState({ userId: null, recipientId: null, is_friend: false, outgoing_pending: false, incoming_pending: false });
   const [recipientProfile, setRecipientProfile] = useState(null);
   const [isRecipientTyping, setIsRecipientTyping] = useState(false);
   const [attachModalVisible, setAttachModalVisible] = useState(false);
@@ -113,8 +113,11 @@ export default function ChatScreen({ navigation, route }) {
   const [pollOptions, setPollOptions] = useState(['', '']);
   const [selectedMessageAction, setSelectedMessageAction] = useState(null);
   const { isOnline: recipientIsOnline } = usePresence(recipientId);
-  const isFriend = Boolean(relationship.is_friend);
-  const canSendInitialMessage = Boolean(relationship.outgoing_pending && !loading && messages.length === 0);
+  const currentRelationship = relationship.userId === currentUser?.id && relationship.recipientId === recipientId
+    ? relationship
+    : { is_friend: false, outgoing_pending: false, incoming_pending: false };
+  const isFriend = Boolean(currentRelationship.is_friend);
+  const canSendInitialMessage = Boolean(currentRelationship.outgoing_pending && !loading && messages.length === 0);
   const canSendText = isFriend || canSendInitialMessage;
 
   const flatListRef = useRef();
@@ -133,16 +136,15 @@ export default function ChatScreen({ navigation, route }) {
   useEffect(() => {
     if (!currentUser?.id || !recipientId) return undefined;
     let active = true;
-    setRelationship({ is_friend: false, outgoing_pending: false, incoming_pending: false });
     const refreshRelationship = async () => {
       const { data, error } = await supabase.rpc('get_relationship_state', { p_other_user: recipientId });
       if (!active) return;
       if (error) {
         console.warn('Relationship state unavailable:', error.message);
-        setRelationship({ is_friend: false, outgoing_pending: false, incoming_pending: false });
+        setRelationship({ userId: currentUser.id, recipientId, is_friend: false, outgoing_pending: false, incoming_pending: false });
         return;
       }
-      setRelationship(data || { is_friend: false, outgoing_pending: false, incoming_pending: false });
+      setRelationship({ userId: currentUser.id, recipientId, ...(data || { is_friend: false, outgoing_pending: false, incoming_pending: false }) });
     };
     refreshRelationship();
     const channel = supabase
