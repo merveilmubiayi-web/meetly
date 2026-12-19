@@ -76,7 +76,11 @@ describe('MessagingService', () => {
       mimeType: 'image/jpeg',
       sizeBytes: BigInt(1024),
     });
-    const createdMessage = { id: 'message-123', conversationId: 'conversation', attachments: [] };
+    const createdMessage = {
+      id: 'message-123',
+      conversationId: 'conversation',
+      attachments: [{ id: 'attachment-123', storageKey: 'users/sender/photo.jpg', sizeBytes: BigInt(1024) }],
+    };
     const tx = {
       message: { create: jest.fn().mockResolvedValue(createdMessage) },
       conversation: { update: jest.fn().mockResolvedValue({}) },
@@ -85,7 +89,13 @@ describe('MessagingService', () => {
 
     await expect(service.sendMessage('sender', 'conversation', {
       body: 'Photo', mediaAssetId: 'asset-123', clientMessageId: 'client-123',
-    })).resolves.toEqual(createdMessage);
+    })).resolves.toEqual({
+      ...createdMessage,
+      attachments: [{ id: 'attachment-123', storageKey: 'users/sender/photo.jpg', sizeBytes: '1024' }],
+    });
+    expect(gateway.emitNewMessage).toHaveBeenCalledWith('conversation', expect.objectContaining({
+      attachments: [expect.objectContaining({ sizeBytes: '1024' })],
+    }));
     expect(tx.message.create).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({
         attachments: { create: expect.objectContaining({
@@ -96,7 +106,6 @@ describe('MessagingService', () => {
         }) },
       }),
     }));
-    expect(gateway.emitNewMessage).toHaveBeenCalledWith('conversation', createdMessage);
   });
 
   it('rejects group member management by non-admins', async () => {
