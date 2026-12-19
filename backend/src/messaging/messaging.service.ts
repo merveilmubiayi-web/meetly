@@ -404,7 +404,7 @@ export class MessagingService {
       where: { id: messageId },
       select: this.messageSelect(),
     });
-    this.gateway.emitMessageUpdated(conversationId, message);
+    this.gateway.emitMessageUpdated(conversationId, message ? this.serializeMessage(message) : message);
     return { deleted: true };
   }
 
