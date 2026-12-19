@@ -120,6 +120,17 @@ describe('MessagingService', () => {
       .rejects.toBeInstanceOf(ForbiddenException);
   });
 
+  it('allows the group owner to add members even if their member role is not ADMIN', async () => {
+    database.conversationMember.findFirst.mockResolvedValue({
+      role: 'MEMBER',
+      conversation: { id: 'conversation', type: 'GROUP', createdById: 'owner', members: [{ userId: 'owner' }] },
+    });
+    database.user.findUnique.mockResolvedValue({ id: 'new-user' });
+    database.conversationMember.upsert.mockResolvedValue({});
+    await expect(service.addMember('owner', 'conversation', 'new-user')).resolves.toEqual({ added: true });
+    expect(database.conversationMember.upsert).toHaveBeenCalled();
+  });
+
   it('prevents a regular member from renaming a group', async () => {
     database.conversationMember.findFirst.mockResolvedValue({
       role: 'MEMBER',
