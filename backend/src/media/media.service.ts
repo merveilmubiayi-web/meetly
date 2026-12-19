@@ -50,8 +50,16 @@ export class MediaService {
     const now = new Date();
     const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, '');
     const dateStamp = amzDate.slice(0, 8);
-    const host = config.endpoint.host;
-    const path = '/' + this.encode(config.bucket) + '/' +
+    // Tigris uses virtual-hosted bucket URLs on its global S3 endpoint.
+    // Path-style URLs (https://t3.storage.dev/<bucket>/<key>) are not
+    // supported for buckets created after the virtual-hosting transition.
+    const tigrisEndpoint = config.endpoint.hostname === 't3.storage.dev';
+    const requestEndpoint = new URL(config.endpoint.toString());
+    if (tigrisEndpoint) {
+      requestEndpoint.hostname = config.bucket + '.' + config.endpoint.hostname;
+    }
+    const host = requestEndpoint.host;
+    const path = '/' + (tigrisEndpoint ? '' : this.encode(config.bucket) + '/') +
       objectKey.split('/').map((part) => this.encode(part)).join('/');
     const scope = dateStamp + '/' + config.region + '/s3/aws4_request';
     const signedHeaders = contentType ? 'content-type;host' : 'host';
@@ -78,7 +86,7 @@ export class MediaService {
     const serviceKey = this.sign(regionKey, 's3');
     const signingKey = this.sign(serviceKey, 'aws4_request');
     const signature = createHmac('sha256', signingKey).update(stringToSign).digest('hex');
-    return config.endpoint.origin + path + '?' + canonicalQuery + '&X-Amz-Signature=' + signature;
+    return requestEndpoint.origin + path + '?' + canonicalQuery + '&X-Amz-Signature=' + signature;
   }
 
   async createUploadUrl(userId: string, input: { fileName: string; mimeType: string; sizeBytes: number }) {
