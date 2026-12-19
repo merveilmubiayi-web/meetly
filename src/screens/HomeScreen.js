@@ -1,4 +1,4 @@
-import { AudioRecorder, createAudioPlayer, requestRecordingPermissionsAsync, setAudioModeAsync, RecordingPresets } from 'expo-audio';
+import { AudioModule, createAudioPlayer, setAudioModeAsync, useAudioRecorder, RecordingPresets } from 'expo-audio';
 import * as Clipboard from 'expo-clipboard';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -103,6 +103,7 @@ export default function HomeScreen({ navigation, route }) {
   const [modalComments, setModalComments] = useState([]);
   const [modalCommentInput, setModalCommentInput] = useState('');
   const [modalRecording, setModalRecording] = useState(null);
+  const modalAudioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const [modalRecordingDuration, setModalRecordingDuration] = useState(0);
   const [modalAudioUploading, setModalAudioUploading] = useState(false);
   const [playingCommentId, setPlayingCommentId] = useState(null);
@@ -306,7 +307,7 @@ export default function HomeScreen({ navigation, route }) {
     if (!activePost) return;
 
     try {
-      const { granted } = await requestRecordingPermissionsAsync();
+      const { granted } = await AudioModule.requestRecordingPermissionsAsync();
       if (!granted) {
         localizedAlert('Permission requise', 'L’accès au micro est nécessaire pour enregistrer un commentaire vocal.');
         return;
@@ -318,10 +319,9 @@ export default function HomeScreen({ navigation, route }) {
         interruptionMode: 'doNotMix',
       });
 
-      const recordingInstance = new AudioRecorder(RecordingPresets.HIGH_QUALITY);
-      await recordingInstance.prepareToRecordAsync();
-      recordingInstance.record();
-      setModalRecording(recordingInstance);
+      await modalAudioRecorder.prepareToRecordAsync();
+      modalAudioRecorder.record();
+      setModalRecording(modalAudioRecorder);
       setModalRecordingDuration(0);
       modalRecordingInterval.current = setInterval(() => {
         setModalRecordingDuration((prev) => prev + 100);
