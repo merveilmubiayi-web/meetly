@@ -493,6 +493,10 @@ export class MessagingService {
       if (membership.conversation.createdById === userId && active.length > 0) {
         const successor = [...active].sort((a, b) => (a.role === 'ADMIN' ? 0 : 1) - (b.role === 'ADMIN' ? 0 : 1))[0];
         await tx.conversation.update({ where: { id: conversationId }, data: { createdById: successor.userId } });
+        await tx.conversationMember.update({
+          where: { conversationId_userId: { conversationId, userId: successor.userId } },
+          data: { role: 'ADMIN' },
+        });
       }
       await tx.conversationMember.update({
         where: { conversationId_userId: { conversationId, userId } },
