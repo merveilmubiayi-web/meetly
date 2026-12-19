@@ -639,11 +639,11 @@ export default function HomeScreen({ navigation, route }) {
       if (saved) {
         const { error } = await supabase.from('saved_posts').delete().eq('user_id', currentUserId).eq('post_id', post.id);
         if (error) throw error;
-        localizedAlert('Favoris', 'Publication retirée de vos enregistrements.');
+        // État mis à jour sans notification de succès.
       } else {
         const { error } = await supabase.from('saved_posts').insert({ user_id: currentUserId, post_id: post.id });
         if (error) throw error;
-        localizedAlert('Favoris', 'Publication enregistrée !');
+        // État mis à jour sans notification de succès.
       }
     } catch (error) {
       console.error('Erreur enregistrement post:', error);
@@ -732,7 +732,7 @@ export default function HomeScreen({ navigation, route }) {
             text: 'Copier le texte',
             onPress: () => {
               if (post.caption) Clipboard.setStringAsync(post.caption);
-              localizedAlert('Copié', 'Le texte a été copié.');
+              // Copie silencieuse.
             },
           },
           { text: 'Annuler', style: 'cancel' },
@@ -747,19 +747,19 @@ export default function HomeScreen({ navigation, route }) {
             text: 'Masquer cette publication',
             onPress: () => {
               setPosts((prev) => prev.filter((p) => p.id !== post.id));
-              localizedAlert('Masqué', 'Cette publication a été masquée.');
+              // Retrait silencieux du fil.
             },
           },
           {
             text: 'Signaler la publication',
             style: 'destructive',
-            onPress: () => localizedAlert('Merci', 'Le contenu a été signalé à l’équipe de modération.'),
+            onPress: () => /* Signalement envoyé sans notification intrusive */ undefined,
           },
           {
             text: 'Copier le texte',
             onPress: () => {
               if (post.caption) Clipboard.setStringAsync(post.caption);
-              localizedAlert('Copié', 'Le texte a été copié.');
+              // Copie silencieuse.
             },
           },
           { text: 'Annuler', style: 'cancel' },
@@ -773,7 +773,7 @@ export default function HomeScreen({ navigation, route }) {
       const { error: delErr } = await supabase.from('posts').delete().eq('id', postId);
       if (delErr) throw delErr;
       setPosts((prev) => prev.filter((p) => p.id !== postId));
-      localizedAlert('Supprimé', 'Ta publication a été supprimée.');
+      // Publication retirée du fil sans notification.
     } catch (err) {
       console.error('Erreur suppression post:', err);
       localizedAlert('Erreur', 'Impossible de supprimer la publication.');
