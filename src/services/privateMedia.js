@@ -69,7 +69,6 @@ export async function uploadPrivateMedia(uri, {
     throw new Error('Le fichier envoyé n’a pas été validé par le serveur.');
   }
 
-  onProgress?.(100);
   return {
     mediaAssetId: upload.mediaAssetId,
     key: upload.key,
