@@ -1,3 +1,4 @@
+import { ForbiddenException } from '@nestjs/common';
 import { CallsService } from './calls.service';
 
 describe('CallsService accepted call access', () => {
