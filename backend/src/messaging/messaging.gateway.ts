@@ -117,6 +117,10 @@ export class MessagingGateway implements OnGatewayConnection, OnGatewayDisconnec
     return { joined: true };
   }
 
+  removeUserFromConversation(conversationId: string, userId: string): void {
+    this.server?.in(`user:${userId}`).socketsLeave(`conversation:${conversationId}`);
+  }
+
   emitNewMessage(conversationId: string, message: unknown): void {
     this.server?.to(`conversation:${conversationId}`).emit('message:new', message);
   }
