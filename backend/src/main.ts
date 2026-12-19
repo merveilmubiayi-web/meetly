@@ -19,7 +19,7 @@ async function bootstrap(): Promise<void> {
   app.use(raw({ type: [
     'image/jpeg', 'image/png', 'image/webp', 'image/gif',
     'video/mp4', 'video/quicktime', 'video/webm', 'audio/mp4', 'application/pdf',
-  ], limit: '26mb' }));
+  ], limit: '105mb' }));
   app.use(json({ limit: '1mb' }));
 
   app.use(helmet());
