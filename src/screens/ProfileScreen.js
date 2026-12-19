@@ -14,7 +14,6 @@ import { uploadPrivateMedia, getPrivateMediaDownloadUrl, resolveMediaReference }
 import { uniqueChannelName } from '../utils/realtime';
 import {
   BackIcon,
-  LogoutIcon,
   CameraIcon,
   GridIcon,
   HeartIcon,
@@ -323,8 +322,6 @@ export default function ProfileScreen() {
     }
   };
 
-  const handleLogout = () => supabase.auth.signOut().catch(console.error);
-
   const handleSaveBio = async () => {
     if (!isOwnProfile) return;
     try {
@@ -434,13 +431,7 @@ export default function ProfileScreen() {
         <Text style={[styles.headerUsername, themeStyles.text]}>
           @{userData?.username || 'username'}
         </Text>
-        {isOwnProfile ? (
-          <TouchableOpacity onPress={handleLogout} style={styles.logoutButton}>
-            <LogoutIcon size={18} color="#ff5c5c" />
-          </TouchableOpacity>
-        ) : (
-          <View style={{ width: 30 }} />
-        )}
+        <View style={{ width: 30 }} />
       </View>
 
       <FlatList
