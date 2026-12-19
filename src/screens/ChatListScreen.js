@@ -103,7 +103,7 @@ export default function ChatListScreen({ navigation }) {
     if (!currentUserId) return;
     try {
       const result = await messagingApi.listConversations({ filter: 'unread', limit: 50 });
-      setUnreadTotal((result.items || []).reduce((total, entry) => total + (entry._count?.messages || 0), 0));
+      setUnreadTotal((result.items || []).filter((entry) => entry.type === 'DIRECT').reduce((total, entry) => total + (entry._count?.messages || 0), 0));
     } catch (error) {
       console.warn('Compteur de messages non lus indisponible :', error?.message || error);
     }
