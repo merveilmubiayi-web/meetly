@@ -145,7 +145,7 @@ export default function ChatListScreen({ navigation }) {
           search: searchRef.current.trim() || undefined,
           cursor: reset ? undefined : nextCursorRef.current || undefined,
         });
-        page = await Promise.all((result.items || []).map(async (entry) => {
+        page = await Promise.all((result.items || []).filter((entry) => entry.type === 'DIRECT').map(async (entry) => {
           const otherMember = (entry.members || []).find((member) => member.user?.id !== currentUserId);
           const lastMessage = entry.messages?.[0] || null;
           return {
