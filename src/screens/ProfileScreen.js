@@ -220,20 +220,31 @@ export default function ProfileScreen() {
         setFollowStatus(null);
       } else {
         const status = userData?.is_public ? 'ACCEPTED' : 'PENDING';
-        const { error } = await supabase
+        // Upsert makes the action retry-safe if the row was created but a previous
+        // notification request failed or the client lost its network response.
+        const { data: followRow, error } = await supabase
           .from('follows')
-          .insert({ follower_id: sessionUser.id, following_id: userId, status });
+          .upsert(
+            { follower_id: sessionUser.id, following_id: userId, status },
+            { onConflict: 'follower_id,following_id', ignoreDuplicates: true }
+          )
+          .select('status')
+          .maybeSingle();
         if (error) throw error;
-        await supabase.from('notifications').insert({
+        const persistedStatus = followRow?.status || status;
+        setIsFollowing(true);
+        setFollowStatus(persistedStatus);
+        if (persistedStatus === 'ACCEPTED') {
+          setFollowersCount((count) => count + (followStatus === 'ACCEPTED' ? 0 : 1));
+        }
+        // A notification failure must not undo or misreport a successful follow.
+        const { error: notificationError } = await supabase.from('notifications').insert({
           recipient_id: userId,
           sender_id: sessionUser.id,
-          type: status === 'PENDING' ? 'follow_request' : 'follow',
-          message: status === 'PENDING' ? 'vous a envoyé une demande de suivi.' : 'a commencé à vous suivre.',
+          type: persistedStatus === 'PENDING' ? 'follow_request' : 'follow',
+          message: persistedStatus === 'PENDING' ? 'vous a envoyé une demande de suivi.' : 'a commencé à vous suivre.',
         });
-        setIsFollowing(true);
-        setFollowStatus(status);
-        if (status === 'ACCEPTED') setFollowersCount((count) => count + 1);
-        // Le statut de suivi est reflété directement dans le bouton.
+        if (notificationError) console.warn('Follow saved, notification failed:', notificationError.message);
       }
     } catch (err) {
       console.error('Erreur follow:', err);
