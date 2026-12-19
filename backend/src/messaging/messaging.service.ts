@@ -413,7 +413,15 @@ export class MessagingService {
         if (!relationship.outgoing_pending) {
           throw new ForbiddenException('Accept the follow request before continuing this conversation');
         }
-        if (input.mediaAssetId || input.replyToId) {
+        let parsedBody: unknown = null;
+        if (body.startsWith('{')) {
+          try { parsedBody = JSON.parse(body); } catch { parsedBody = null; }
+        }
+        const isPollPayload = Boolean(
+          parsedBody && typeof parsedBody === 'object' &&
+          Array.isArray((parsedBody as { options?: unknown }).options),
+        );
+        if (input.mediaAssetId || input.replyToId || isPollPayload) {
           throw new ForbiddenException('Only one initial text message is allowed until the request is accepted');
         }
         // The final one-message check is repeated under a transaction-scoped
