@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -421,6 +422,60 @@ export class MessagingService {
     const serialized = message ? this.serializeMessage(message) : message;
     this.gateway.emitMessageUpdated(conversationId, serialized);
     return serialized;
+  }
+
+  async votePoll(userId: string, conversationId: string, messageId: string, optionId: string) {
+    await this.assertMember(userId, conversationId);
+    if (!optionId?.trim() || optionId.length > 128) {
+      throw new BadRequestException('Invalid poll option');
+    }
+
+    // Compare-and-swap prevents concurrent votes from silently overwriting each other.
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const message = await this.database.message.findFirst({
+        where: { id: messageId, conversationId, deletedAt: null },
+        select: { id: true, body: true },
+      });
+      if (!message) throw new NotFoundException('Poll not found');
+
+      let poll: { options?: Array<{ id?: string; votes?: string[] }>; [key: string]: unknown };
+      try {
+        poll = JSON.parse(message.body) as typeof poll;
+      } catch {
+        throw new BadRequestException('Message is not a poll');
+      }
+      if (!Array.isArray(poll.options) || !poll.options.some((option) => option.id === optionId)) {
+        throw new BadRequestException('Poll option not found');
+      }
+
+      const alreadyVoted = poll.options.some((option) => (option.votes ?? []).includes(userId));
+      const options = poll.options.map((option) => {
+        const votes = option.votes ?? [];
+        if (option.id === optionId) {
+          return {
+            ...option,
+            votes: alreadyVoted ? votes.filter((id) => id !== userId) : [...votes.filter((id) => id !== userId), userId],
+          };
+        }
+        return { ...option, votes: votes.filter((id) => id !== userId) };
+      });
+      const body = JSON.stringify({ ...poll, options });
+      const updated = await this.database.message.updateMany({
+        where: { id: messageId, conversationId, deletedAt: null, body: message.body },
+        data: { body, editedAt: new Date() },
+      });
+      if (!updated.count) continue;
+
+      const saved = await this.database.message.findUnique({
+        where: { id: messageId },
+        select: this.messageSelect(),
+      });
+      const serialized = saved ? this.serializeMessage(saved) : saved;
+      this.gateway.emitMessageUpdated(conversationId, serialized);
+      return serialized;
+    }
+
+    throw new ConflictException('Poll changed too often; please try again');
   }
 
   async deleteMessage(userId: string, conversationId: string, messageId: string) {
