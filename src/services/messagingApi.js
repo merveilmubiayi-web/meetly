@@ -94,7 +94,13 @@ export async function connectMessagingSocket({ onConnect, onDisconnect, onError 
     },
   });
 
-  if (onConnect) socket.on('connect', onConnect);
+  const joinedConversationIds = new Set();
+  socket.on('connect', () => {
+    joinedConversationIds.forEach((conversationId) => {
+      socket.emit('conversation:join', { conversationId });
+    });
+    onConnect?.();
+  });
   if (onDisconnect) socket.on('disconnect', onDisconnect);
   if (onError) socket.on('connect_error', onError);
   socket.connect();
@@ -102,10 +108,14 @@ export async function connectMessagingSocket({ onConnect, onDisconnect, onError 
   return {
     socket,
     joinConversation: (conversationId) => {
-      if (!conversationId || !socket.connected) return false;
-      socket.emit('conversation:join', { conversationId });
+      if (!conversationId) return false;
+      joinedConversationIds.add(String(conversationId));
+      if (socket.connected) socket.emit('conversation:join', { conversationId });
       return true;
     },
-    disconnect: () => socket.disconnect(),
+    disconnect: () => {
+      joinedConversationIds.clear();
+      socket.disconnect();
+    },
   };
 }
