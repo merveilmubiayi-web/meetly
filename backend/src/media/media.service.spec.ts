@@ -171,6 +171,28 @@ describe('MediaService', () => {
       .rejects.toThrow(NotFoundException);
   });
 
+  it('allows a recipient to download media attached to a Neon conversation message', async () => {
+    database.mediaAsset.findFirst.mockResolvedValue({
+      id: 'asset-123',
+      ownerId: 'sender-123',
+      messageAttachment: {
+        message: { conversation: { members: [{ userId: 'recipient-123' }] } },
+      },
+    });
+    const result = await service.createDownloadUrl('recipient-123', 'users/sender-123/file.jpg');
+    expect(result.downloadUrl).toContain('https://meetly-media.t3.storage.dev/users/sender-123/file.jpg');
+  });
+
+  it('does not allow a non-member to download a Neon conversation attachment', async () => {
+    database.mediaAsset.findFirst.mockResolvedValue({
+      id: 'asset-123',
+      ownerId: 'sender-123',
+      messageAttachment: { message: { conversation: { members: [] } } },
+    });
+    await expect(service.createDownloadUrl('outsider-123', 'users/sender-123/file.jpg'))
+      .rejects.toThrow(NotFoundException);
+  });
+
   it('fails closed when storage credentials are absent', async () => {
     database.mediaAsset.findFirst.mockResolvedValue({
       id: 'asset-123',

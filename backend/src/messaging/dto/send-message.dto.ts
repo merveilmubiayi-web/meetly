@@ -13,4 +13,8 @@ export class SendMessageDto {
   @IsOptional()
   @IsUUID()
   replyToId?: string;
+
+  @IsOptional()
+  @IsUUID()
+  mediaAssetId?: string;
 }

@@ -58,6 +58,8 @@ export class MessagingService {
           select: {
             id: true,
             type: true,
+            title: true,
+            createdById: true,
             members: {
               where: { leftAt: null },
               select: { userId: true },
@@ -71,6 +73,19 @@ export class MessagingService {
       await this.assertNoBlock(membership.conversation.members.map((member) => member.userId));
     }
     return membership;
+  }
+
+  private serializeMessage(message: {
+    [key: string]: unknown;
+    attachments?: Array<{ [key: string]: unknown; sizeBytes: bigint | number | string }>;
+  }): Record<string, unknown> {
+    return {
+      ...message,
+      attachments: (message.attachments ?? []).map(({ sizeBytes, ...attachment }) => ({
+        ...attachment,
+        sizeBytes: String(sizeBytes),
+      })),
+    };
   }
 
   private messageSelect() {
@@ -89,6 +104,7 @@ export class MessagingService {
       attachments: {
         select: {
           id: true,
+          storageKey: true,
           fileName: true,
           mimeType: true,
           sizeBytes: true,
@@ -171,8 +187,12 @@ export class MessagingService {
     });
   }
 
-  async listConversations(userId: string, cursor?: string, rawLimit?: string) {
+  async listConversations(userId: string, cursor?: string, rawLimit?: string, rawSearch?: string, rawFilter?: string) {
     const limit = this.parseLimit(rawLimit);
+    const search = rawSearch?.trim();
+    if (search && search.length > 100) throw new BadRequestException('Search must be 100 characters or fewer');
+    const filter = rawFilter ?? 'inbox';
+    if (!['inbox', 'unread', 'groups'].includes(filter)) throw new BadRequestException('Invalid conversation filter');
     if (cursor) {
       const membership = await this.database.conversationMember.findFirst({
         where: { userId, conversationId: cursor, leftAt: null, archivedAt: null },
@@ -182,7 +202,31 @@ export class MessagingService {
     }
     const rows = await this.database.conversation.findMany({
       where: {
-        members: { some: { userId, leftAt: null, archivedAt: null } },
+        AND: [
+          { members: { some: { userId, leftAt: null, archivedAt: null } } },
+          ...(filter === 'groups' ? [{ type: 'GROUP' as const }] : []),
+          ...(filter === 'unread' ? [{
+            messages: {
+              some: {
+                deletedAt: null,
+                senderId: { not: userId },
+                receipts: { some: { userId, readAt: null } },
+              },
+            },
+          }] : []),
+          ...(search ? [{
+            OR: [
+              { title: { contains: search, mode: 'insensitive' as const } },
+              { members: { some: { leftAt: null, userId: { not: userId }, user: {
+                OR: [
+                  { displayName: { contains: search, mode: 'insensitive' as const } },
+                  { username: { contains: search, mode: 'insensitive' as const } },
+                ],
+              } } } },
+              { messages: { some: { deletedAt: null, body: { contains: search, mode: 'insensitive' as const } } } },
+            ],
+          }] : []),
+        ],
       },
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       take: limit + 1,
@@ -282,7 +326,7 @@ export class MessagingService {
     });
     const hasMore = rows.length > limit;
     const items = rows.slice(0, limit);
-    return { items, nextCursor: hasMore ? items[items.length - 1]?.id ?? null : null };
+    return { items: items.map((message) => this.serializeMessage(message)), nextCursor: hasMore ? items[items.length - 1]?.id ?? null : null };
   }
 
   async sendMessage(userId: string, conversationId: string, input: SendMessageDto) {
@@ -298,11 +342,21 @@ export class MessagingService {
         if (existing.conversationId !== conversationId) {
           throw new BadRequestException('clientMessageId has already been used');
         }
-        return this.database.message.findUnique({
+        const existingMessage = await this.database.message.findUnique({
           where: { id: existing.id },
           select: this.messageSelect(),
         });
+        return existingMessage ? this.serializeMessage(existingMessage) : existingMessage;
       }
+    }
+    const attachment = input.mediaAssetId
+      ? await this.database.mediaAsset.findFirst({
+          where: { id: input.mediaAssetId, ownerId: userId, status: 'READY' },
+          select: { id: true, storageKey: true, originalName: true, mimeType: true, sizeBytes: true },
+        })
+      : null;
+    if (input.mediaAssetId && !attachment) {
+      throw new NotFoundException('Uploaded attachment not found');
     }
     if (input.replyToId) {
       const parent = await this.database.message.findFirst({
@@ -323,6 +377,17 @@ export class MessagingService {
           body,
           clientMessageId: input.clientMessageId,
           replyToId: input.replyToId,
+          ...(attachment ? {
+            attachments: {
+              create: {
+                storageKey: attachment.storageKey,
+                fileName: attachment.originalName,
+                mimeType: attachment.mimeType,
+                sizeBytes: attachment.sizeBytes,
+                mediaAssetId: attachment.id,
+              },
+            },
+          } : {}),
           receipts: {
             create: memberRows.map((member) => ({ userId: member.userId })),
           },
@@ -335,8 +400,9 @@ export class MessagingService {
       });
       return created;
     });
-    this.gateway.emitNewMessage(conversationId, message);
-    return message;
+    const serialized = this.serializeMessage(message);
+    this.gateway.emitNewMessage(conversationId, serialized);
+    return serialized;
   }
 
   async editMessage(userId: string, conversationId: string, messageId: string, rawBody: string) {
@@ -352,8 +418,9 @@ export class MessagingService {
       where: { id: messageId },
       select: this.messageSelect(),
     });
-    this.gateway.emitMessageUpdated(conversationId, message);
-    return message;
+    const serialized = message ? this.serializeMessage(message) : message;
+    this.gateway.emitMessageUpdated(conversationId, serialized);
+    return serialized;
   }
 
   async deleteMessage(userId: string, conversationId: string, messageId: string) {
@@ -367,7 +434,7 @@ export class MessagingService {
       where: { id: messageId },
       select: this.messageSelect(),
     });
-    this.gateway.emitMessageUpdated(conversationId, message);
+    this.gateway.emitMessageUpdated(conversationId, message ? this.serializeMessage(message) : message);
     return { deleted: true };
   }
 
@@ -395,7 +462,8 @@ export class MessagingService {
 
   async addMember(actorId: string, conversationId: string, newUserId: string) {
     const membership = await this.assertMember(actorId, conversationId);
-    if (membership.conversation.type !== 'GROUP' || membership.role !== 'ADMIN') {
+    if (membership.conversation.type !== 'GROUP' ||
+        (membership.role !== 'ADMIN' && membership.conversation.createdById !== actorId)) {
       throw new ForbiddenException('Only group admins can add members');
     }
     const target = await this.database.user.findUnique({ where: { id: newUserId }, select: { id: true } });
@@ -410,14 +478,97 @@ export class MessagingService {
     return { added: true };
   }
 
+  async renameGroup(actorId: string, conversationId: string, title: string) {
+    const membership = await this.assertMember(actorId, conversationId);
+    if (membership.conversation.type !== 'GROUP') throw new BadRequestException('Not a group conversation');
+    if (membership.role !== 'ADMIN' && membership.conversation.createdById !== actorId) {
+      throw new ForbiddenException('Only group admins can rename the group');
+    }
+    const normalized = title?.trim();
+    if (!normalized || normalized.length > 60) throw new BadRequestException('Group title must contain 1 to 60 characters');
+    return this.database.conversation.update({
+      where: { id: conversationId },
+      data: { title: normalized },
+      select: { id: true, title: true, updatedAt: true },
+    });
+  }
+
+  async setGroupAdmin(actorId: string, conversationId: string, targetUserId: string, isAdmin: boolean) {
+    if (typeof isAdmin !== 'boolean') throw new BadRequestException('isAdmin must be a boolean');
+    const membership = await this.assertMember(actorId, conversationId);
+    if (membership.conversation.type !== 'GROUP' || membership.conversation.createdById !== actorId) {
+      throw new ForbiddenException('Only the group owner can manage administrators');
+    }
+    if (targetUserId === actorId) throw new BadRequestException('The owner role cannot be changed');
+    const target = await this.database.conversationMember.findFirst({
+      where: { conversationId, userId: targetUserId, leftAt: null },
+      select: { role: true },
+    });
+    if (!target) throw new NotFoundException('Member not found');
+    await this.database.conversationMember.update({
+      where: { conversationId_userId: { conversationId, userId: targetUserId } },
+      data: { role: isAdmin ? 'ADMIN' : 'MEMBER' },
+    });
+    return { updated: true, role: isAdmin ? 'ADMIN' : 'MEMBER' };
+  }
+
+  async leaveGroup(userId: string, conversationId: string) {
+    const membership = await this.assertMember(userId, conversationId);
+    if (membership.conversation.type !== 'GROUP') throw new BadRequestException('Not a group conversation');
+    const now = new Date();
+    return this.database.$transaction(async (tx) => {
+      const active = await tx.conversationMember.findMany({
+        where: { conversationId, leftAt: null, userId: { not: userId } },
+        orderBy: { joinedAt: 'asc' },
+        select: { userId: true, role: true },
+      });
+      if (membership.conversation.createdById === userId && active.length > 0) {
+        const successor = [...active].sort((a, b) => (a.role === 'ADMIN' ? 0 : 1) - (b.role === 'ADMIN' ? 0 : 1))[0];
+        await tx.conversation.update({ where: { id: conversationId }, data: { createdById: successor.userId } });
+        await tx.conversationMember.update({
+          where: { conversationId_userId: { conversationId, userId: successor.userId } },
+          data: { role: 'ADMIN' },
+        });
+      }
+      await tx.conversationMember.update({
+        where: { conversationId_userId: { conversationId, userId } },
+        data: { leftAt: now },
+      });
+      if (membership.conversation.createdById === userId && active.length === 0) {
+        await tx.conversation.delete({ where: { id: conversationId } });
+        return { left: true, deleted: true };
+      }
+      return { left: true, deleted: false };
+    });
+  }
+
+  async deleteGroup(actorId: string, conversationId: string) {
+    const membership = await this.assertMember(actorId, conversationId);
+    if (membership.conversation.type !== 'GROUP' || membership.conversation.createdById !== actorId) {
+      throw new ForbiddenException('Only the group owner can delete the group');
+    }
+    await this.database.conversation.delete({ where: { id: conversationId } });
+    return { deleted: true };
+  }
+
   async removeMember(actorId: string, conversationId: string, targetUserId: string) {
     const membership = await this.assertMember(actorId, conversationId);
     if (membership.conversation.type !== 'GROUP') {
       throw new BadRequestException('Direct conversation members cannot be removed');
     }
-    if (actorId !== targetUserId && membership.role !== 'ADMIN') {
-      throw new ForbiddenException('Only group admins can remove other members');
+    const isOwner = membership.conversation.createdById === actorId;
+    if (targetUserId === membership.conversation.createdById && actorId !== targetUserId) {
+      throw new ForbiddenException('The group owner cannot be removed');
     }
+    const targetMembership = await this.database.conversationMember.findFirst({
+      where: { conversationId, userId: targetUserId, leftAt: null },
+      select: { role: true },
+    });
+    if (!targetMembership) throw new NotFoundException('Member not found');
+    if (actorId !== targetUserId && !isOwner && (membership.role !== 'ADMIN' || targetMembership.role === 'ADMIN')) {
+      throw new ForbiddenException('Insufficient permissions to remove this member');
+    }
+    if (actorId === targetUserId) return this.leaveGroup(actorId, conversationId);
     const target = await this.database.conversationMember.updateMany({
       where: { conversationId, userId: targetUserId, leftAt: null },
       data: { leftAt: new Date() },
