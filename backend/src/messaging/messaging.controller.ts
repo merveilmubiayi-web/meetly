@@ -95,6 +95,35 @@ export class MessagingController {
     return this.messaging.addMember(req.authUser!.userId, id, body.userId);
   }
 
+  @Patch('conversations/:conversationId/group')
+  renameGroup(
+    @Req() req: AuthenticatedRequest,
+    @Param('conversationId') id: string,
+    @Body('title') title: string,
+  ) {
+    return this.messaging.renameGroup(req.authUser!.userId, id, title);
+  }
+
+  @Patch('conversations/:conversationId/members/:userId/admin')
+  setGroupAdmin(
+    @Req() req: AuthenticatedRequest,
+    @Param('conversationId') id: string,
+    @Param('userId') userId: string,
+    @Body('isAdmin') isAdmin: boolean,
+  ) {
+    return this.messaging.setGroupAdmin(req.authUser!.userId, id, userId, isAdmin);
+  }
+
+  @Post('conversations/:conversationId/leave')
+  leaveGroup(@Req() req: AuthenticatedRequest, @Param('conversationId') id: string) {
+    return this.messaging.leaveGroup(req.authUser!.userId, id);
+  }
+
+  @Delete('conversations/:conversationId/group')
+  deleteGroup(@Req() req: AuthenticatedRequest, @Param('conversationId') id: string) {
+    return this.messaging.deleteGroup(req.authUser!.userId, id);
+  }
+
   @Delete('conversations/:conversationId/members/:userId')
   removeMember(
     @Req() req: AuthenticatedRequest,
