@@ -25,6 +25,35 @@ export class MessagingService {
     private readonly gateway: MessagingGateway,
   ) {}
 
+  private async getRelationshipState(userId: string, otherUserId: string, supabaseAccessToken?: string): Promise<{ is_friend: boolean; outgoing_pending: boolean; incoming_pending: boolean }> {
+    const supabaseUrl = process.env.SUPABASE_URL;
+    const anonKey = process.env.SUPABASE_ANON_KEY;
+    if (!supabaseUrl || !anonKey || !supabaseAccessToken) {
+      throw new ForbiddenException('A valid Supabase session is required to verify relationship permissions');
+    }
+    try {
+      const authResponse = await fetch(new URL('/auth/v1/user', supabaseUrl), {
+        headers: { apikey: anonKey, Authorization: 'Bearer ' + supabaseAccessToken },
+      });
+      if (!authResponse.ok) throw new Error('Invalid Supabase session');
+      const authUser = await authResponse.json() as { id?: string };
+      if (authUser.id !== userId) throw new Error('Session identity mismatch');
+      const response = await fetch(new URL('/rest/v1/rpc/get_relationship_state', supabaseUrl), {
+        method: 'POST',
+        headers: {
+          apikey: anonKey,
+          Authorization: 'Bearer ' + supabaseAccessToken,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ p_other_user: otherUserId }),
+      });
+      if (!response.ok) throw new Error('Relationship status could not be verified');
+      return await response.json() as { is_friend: boolean; outgoing_pending: boolean; incoming_pending: boolean };
+    } catch {
+      throw new ForbiddenException('Could not verify relationship permissions');
+    }
+  }
+
   private parseLimit(rawLimit?: string): number {
     const limit = rawLimit === undefined ? 30 : Number(rawLimit);
     if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
@@ -117,7 +146,7 @@ export class MessagingService {
     } as const;
   }
 
-  async createDirect(userId: string, targetUserId: string) {
+  async createDirect(userId: string, targetUserId: string, supabaseAccessToken?: string) {
     if (userId === targetUserId) throw new BadRequestException('Cannot message yourself');
     const target = await this.database.user.findUnique({
       where: { id: targetUserId },
@@ -125,6 +154,10 @@ export class MessagingService {
     });
     if (!target) throw new NotFoundException('User not found');
     await this.assertNoBlock([userId, targetUserId]);
+    const relationship = await this.getRelationshipState(userId, targetUserId, supabaseAccessToken);
+    if (!relationship.is_friend && !relationship.outgoing_pending) {
+      throw new ForbiddenException('Send a follow request before starting a message');
+    }
     const directKey = [userId, targetUserId].sort().join(':');
     return this.database.conversation.upsert({
       where: { directKey },
@@ -330,8 +363,8 @@ export class MessagingService {
     return { items: items.map((message) => this.serializeMessage(message)), nextCursor: hasMore ? items[items.length - 1]?.id ?? null : null };
   }
 
-  async sendMessage(userId: string, conversationId: string, input: SendMessageDto) {
-    await this.assertMember(userId, conversationId);
+  async sendMessage(userId: string, conversationId: string, input: SendMessageDto, supabaseAccessToken?: string) {
+    const membership = await this.assertMember(userId, conversationId);
     const body = input.body.trim();
     if (!body) throw new BadRequestException('Message cannot be empty');
     if (input.clientMessageId) {
@@ -348,6 +381,22 @@ export class MessagingService {
           select: this.messageSelect(),
         });
         return existingMessage ? this.serializeMessage(existingMessage) : existingMessage;
+      }
+    }
+    if (membership.conversation.type === 'DIRECT') {
+      const otherUserId = membership.conversation.members.find((member) => member.userId !== userId)?.userId;
+      if (!otherUserId) throw new ForbiddenException('Direct conversation participant is unavailable');
+      const relationship = await this.getRelationshipState(userId, otherUserId, supabaseAccessToken);
+      if (!relationship.is_friend) {
+        if (!relationship.outgoing_pending) {
+          throw new ForbiddenException('Accept the follow request before continuing this conversation');
+        }
+        const messageCount = await this.database.message.count({
+          where: { conversationId, deletedAt: null },
+        });
+        if (messageCount > 0 || input.mediaAssetId || input.replyToId) {
+          throw new ForbiddenException('Only one initial text message is allowed until the request is accepted');
+        }
       }
     }
     const attachment = input.mediaAssetId
