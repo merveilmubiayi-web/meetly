@@ -68,12 +68,8 @@ export default function GroupChatScreen({ navigation, route }) {
   const [loading, setLoading] = useState(true);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [hasOlder, setHasOlder] = useState(false);
-  const messagesRef = useRef([]);
   const cursorRef = useRef(null);
-  const connectionRef = useRef(null);
   const activeRef = useRef(true);
-
-  useEffect(() => { messagesRef.current = messages; }, [messages]);
 
   const loadConversation = useCallback(async () => {
     const conversation = await messagingApi.getConversation(conversationId);
@@ -121,7 +117,6 @@ export default function GroupChatScreen({ navigation, route }) {
           onError: (error) => console.warn('Socket groupe :', error?.message || error),
         });
         if (!activeRef.current) { connection.disconnect(); return; }
-        connectionRef.current = connection;
         connection.joinConversation(conversationId);
         const refresh = (message) => {
           if (!message?.conversationId || message.conversationId === conversationId) {
@@ -145,7 +140,6 @@ export default function GroupChatScreen({ navigation, route }) {
       activeRef.current = false;
       focusSubscription?.();
       connection?.disconnect();
-      connectionRef.current = null;
     };
   }, [conversationId, loadConversation, loadMessages, localizedAlert, navigation]);
 
