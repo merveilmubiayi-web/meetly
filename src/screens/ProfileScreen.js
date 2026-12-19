@@ -12,6 +12,7 @@ import { supabase } from '../lib/supabase';
 import { appCache, CACHE_KEYS } from '../utils/cache';
 import { uploadPrivateMedia, getPrivateMediaDownloadUrl, resolveMediaReference } from '../services/privateMedia';
 import { uniqueChannelName } from '../utils/realtime';
+import { messagingApi } from '../services/messagingApi';
 import {
   BackIcon,
   CameraIcon,
@@ -219,7 +220,8 @@ export default function ProfileScreen() {
         if (followStatus === 'ACCEPTED') setFollowersCount((count) => Math.max(0, count - 1));
         setFollowStatus(null);
       } else {
-        const status = userData?.is_public ? 'ACCEPTED' : 'PENDING';
+        // Every new relationship starts as a request, including public profiles.
+        const status = 'PENDING';
         // Upsert makes the action retry-safe if the row was created but a previous
         // notification request failed or the client lost its network response.
         const { data: followRow, error } = await supabase
@@ -251,6 +253,17 @@ export default function ProfileScreen() {
       localizedAlert('Erreur', "L'opération a échoué.");
     } finally {
       setFollowLoading(false);
+    }
+  };
+
+  const handleStartChat = async () => {
+    if (!sessionUser?.id || !userId || !isFollowing || followStatus === 'PENDING' && !userData) return;
+    try {
+      const conversation = await messagingApi.createDirectConversation(userId);
+      if (!conversation?.id) throw new Error('Identifiant de conversation manquant');
+      navigation.navigate('ChatRoom', { chatId: conversation.id, recipientId: userId });
+    } catch (error) {
+      localizedAlert('Messagerie', error.message || 'Impossible de démarrer la discussion.');
     }
   };
 
@@ -587,12 +600,14 @@ export default function ProfileScreen() {
                       </View>
                     )}
                   </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.primaryButton, { backgroundColor: '#141418', width: 50 }]}
-                    onPress={() => navigation.navigate('ChatListScreen')}
-                  >
-                    <MessagesIcon size={20} color="#ffffff" />
-                  </TouchableOpacity>
+                  {isFollowing ? (
+                    <TouchableOpacity
+                      style={[styles.primaryButton, { backgroundColor: '#141418', width: 50 }]}
+                      onPress={handleStartChat}
+                    >
+                      <MessagesIcon size={20} color="#ffffff" />
+                    </TouchableOpacity>
+                  ) : null}
                 </>
               )}
             </View>
