@@ -10,7 +10,7 @@ import { messagingApi } from '../services/messagingApi';
 
 const PAGE_SIZE = 30;
 const MAX_TITLE = 60;
-const MAX_SELECTION = 255;
+const MAX_SELECTION = 49;
 
 /**
  * Deux modes :
@@ -41,7 +41,7 @@ export default function CreateGroupScreen({ navigation, route }) {
 
   const selectedList = Object.values(selected);
   const selectedCount = selectedList.length;
-  const canSubmit = !saving && selectedCount > 0 && (addMode || title.trim().length > 0);
+  const canSubmit = !saving && selectedCount >= (addMode ? 1 : 2) && (addMode || title.trim().length > 0);
 
   const load = useCallback(async (reset) => {
     const requestId = ++requestIdRef.current;
