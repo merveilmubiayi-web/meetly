@@ -41,15 +41,19 @@ export default function StudioPostScreen({ navigation, route }) {
     });
 
     if (!result.canceled && result.assets?.[0]?.uri) {
-      setSelectedImage(result.assets[0].uri);
+      setSelectedImage(result.assets[0]);
     }
   };
 
-  const uploadMediaToTigris = async (uri) => {
-    const fileName = `${isStory ? 'story' : isVideo ? 'video' : 'post'}_${Date.now()}.${isVideo ? 'mp4' : 'jpg'}`;
-    return uploadPrivateMedia(uri, {
+  const uploadMediaToTigris = async (asset) => {
+    const suppliedName = typeof asset.fileName === 'string' ? asset.fileName : '';
+    const fallbackExtension = isVideo ? 'mp4' : 'jpg';
+    const fileName = suppliedName || `${isStory ? 'story' : isVideo ? 'video' : 'post'}_${Date.now()}.${fallbackExtension}`;
+    // Preserve the picker-reported MIME type (including MOV/QuickTime) instead
+    // of labelling every selected video as MP4 regardless of its real format.
+    return uploadPrivateMedia(asset.uri, {
       fileName,
-      mimeType: isVideo ? 'video/mp4' : 'image/jpeg',
+      mimeType: asset.mimeType || undefined,
     });
   };
 
@@ -178,7 +182,7 @@ export default function StudioPostScreen({ navigation, route }) {
                 <Text style={styles.videoSelectedText}>Vidéo sélectionnée</Text>
               </View>
             ) : (
-              <Image source={{ uri: selectedImage }} style={styles.previewImage} />
+              <Image source={{ uri: selectedImage.uri }} style={styles.previewImage} />
             )}
             <TouchableOpacity style={styles.removeMediaButton} onPress={() => setSelectedImage(null)}>
               <Text style={styles.removeMediaText}>✕ Retirer</Text>
