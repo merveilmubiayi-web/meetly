@@ -753,7 +753,7 @@ export default function HomeScreen({ navigation, route }) {
           {
             text: 'Signaler la publication',
             style: 'destructive',
-            onPress: () => /* Signalement envoyé sans notification intrusive */ undefined,
+            onPress: () => {},
           },
           {
             text: 'Copier le texte',
