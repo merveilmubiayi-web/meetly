@@ -25,8 +25,10 @@ describe('CallsService concurrent call creation protection', () => {
     service = Reflect.construct(CallsService, [db, {}, { get: jest.fn() }, { emitToUser: jest.fn() }]) as CallsService;
     const servicePrivate = service as unknown as {
       assertSupabaseNotBlocked: (userId: string, otherUserId: string, token?: string) => Promise<void>;
+      assertSupabaseFriends: (userId: string, otherUserId: string, token?: string) => Promise<void>;
     };
     jest.spyOn(servicePrivate, 'assertSupabaseNotBlocked').mockResolvedValue(undefined);
+    jest.spyOn(servicePrivate, 'assertSupabaseFriends').mockResolvedValue(undefined);
   });
 
   it('locks both users in deterministic order before checking and creating a call', async () => {
