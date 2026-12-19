@@ -83,6 +83,7 @@ export default function StudioPostScreen({ navigation, route }) {
         const { error } = await supabase.from('stories').insert({
           author_id: user.id,
           media_url: mediaReference,
+          media_asset_id: uploadedMedia?.mediaAssetId || null,
           media_type: isVideo ? 'video' : 'image',
           caption: caption.trim(),
           visibility: 'PUBLIC',
@@ -105,6 +106,7 @@ export default function StudioPostScreen({ navigation, route }) {
           const { error: mediaError } = await supabase.from('post_media').insert({
             post_id: post.id,
             url: mediaReference,
+            media_asset_id: uploadedMedia.mediaAssetId,
             media_type: isVideo ? 'video' : 'image',
             position: 0,
           });
