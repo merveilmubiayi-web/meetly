@@ -39,7 +39,7 @@ export const messagingApi = {
       return await backendPost('/messaging/direct', { targetUserId });
     } catch (error) {
       if (error.status === 404) {
-        error.message = 'Ce membre doit ouvrir Meetly au moins une fois avec la nouvelle version pour activer sa messagerie.';
+        error.message = 'Ce membre doit se connecter à la nouvelle version de Meetly et ouvrir l’onglet Discussions au moins une fois pour activer sa messagerie.';
       }
       throw error;
     }
