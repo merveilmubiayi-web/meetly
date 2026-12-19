@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Image, KeyboardAvoidingView, Platform, StatusBar, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Video from 'react-native-video';
 import { BackIcon } from '../components/icons';
 import { I18nText as Text, I18nTextInput as TextInput, I18nTouchableOpacity as TouchableOpacity } from '../components/I18nText';
 import { getAvatarUri } from '../constants/assets';
@@ -288,6 +289,15 @@ export default function GroupChatScreen({ navigation, route }) {
               <Text style={styles.bodyText} translate={false}>{item.body}</Text>
             ) : item.media_type === 'image' && item.media_url ? (
               <Image source={{ uri: item.media_url }} style={styles.mediaImage} resizeMode="cover" />
+            ) : item.media_type === 'video' && item.media_url ? (
+              <Video
+                source={{ uri: item.media_url }}
+                style={styles.mediaVideo}
+                controls
+                paused
+                resizeMode="contain"
+                onError={(error) => console.warn('Lecture vidéo du groupe impossible :', error?.error?.errorString || 'erreur média')}
+              />
             ) : (
               <Text style={styles.bodyText}>{item.media_type === 'image' ? '📷 Photo' : mediaPlaceholder(item.media_type)}</Text>
             )}
@@ -397,6 +407,7 @@ const styles = StyleSheet.create({
   senderName: { fontSize: 12, fontWeight: '800', marginBottom: 2 },
   bodyText: { color: '#f5f5f7', fontSize: 15, lineHeight: 20 },
   mediaImage: { width: 220, height: 220, borderRadius: 12, backgroundColor: '#0a0a0c' },
+  mediaVideo: { width: 240, height: 180, borderRadius: 12, backgroundColor: '#000' },
   timeText: { color: 'rgba(255,255,255,0.55)', fontSize: 10, alignSelf: 'flex-end', marginTop: 3 },
   inputBar: { flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: 10, paddingVertical: 8, borderTopWidth: 1, borderColor: 'rgba(255,255,255,0.05)', backgroundColor: '#0a0a0c' },
   input: { flex: 1, backgroundColor: '#141418', color: '#f5f5f7', borderRadius: 20, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 10, fontSize: 15, maxHeight: 120, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
