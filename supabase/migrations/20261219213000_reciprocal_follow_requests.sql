@@ -79,3 +79,15 @@ REVOKE ALL ON FUNCTION public.get_relationship_state(uuid) FROM anon, PUBLIC;
 REVOKE ALL ON FUNCTION public.accept_follow_request(uuid) FROM anon, PUBLIC;
 GRANT EXECUTE ON FUNCTION public.get_relationship_state(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.accept_follow_request(uuid) TO authenticated;
+
+
+-- post_likes has a primary key on (post_id, user_id). Allow the owner to
+-- change a reaction value safely through the idempotent upsert used by mobile.
+DROP POLICY IF EXISTS "post likes own update" ON public.post_likes;
+CREATE POLICY "post likes own update"
+ON public.post_likes
+FOR UPDATE
+TO authenticated
+USING (user_id = auth.uid())
+WITH CHECK (user_id = auth.uid());
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.post_likes TO authenticated;
