@@ -211,7 +211,7 @@ export default function ChatScreen({ navigation, route }) {
           return {
             id: msg.id,
             senderId: msg.senderId,
-            mediaType,
+            mediaType: pollData ? 'poll' : mediaType,
             mediaUrl,
             timestamp: msg.createdAt,
             text: msg.body,
