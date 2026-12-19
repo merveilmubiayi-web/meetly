@@ -65,6 +65,7 @@ describe('MessagingService', () => {
   });
 
   it('creates a Tigris attachment only from a READY asset owned by the sender', async () => {
+    database.conversationMember.findMany.mockResolvedValue([{ userId: 'recipient' }]);
     database.conversationMember.findFirst.mockResolvedValue({
       role: 'MEMBER',
       conversation: { id: 'conversation', type: 'GROUP', members: [{ userId: 'sender' }] },
