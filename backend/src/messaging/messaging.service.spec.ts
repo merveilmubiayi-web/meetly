@@ -5,6 +5,7 @@ describe('MessagingService', () => {
   const database = {
     user: { findUnique: jest.fn(), findMany: jest.fn() },
     userBlock: { findFirst: jest.fn(), findMany: jest.fn() },
+    mediaAsset: { findFirst: jest.fn() },
     conversation: { upsert: jest.fn(), create: jest.fn(), findMany: jest.fn(), findUnique: jest.fn(), update: jest.fn() },
     conversationMember: { findFirst: jest.fn(), findMany: jest.fn(), upsert: jest.fn(), updateMany: jest.fn(), update: jest.fn() },
     message: { findFirst: jest.fn(), findMany: jest.fn(), findUnique: jest.fn(), create: jest.fn(), updateMany: jest.fn() },
@@ -22,6 +23,7 @@ describe('MessagingService', () => {
     jest.clearAllMocks();
     service = new MessagingService(database as never, gateway as never);
     database.userBlock.findFirst.mockResolvedValue(null);
+    database.mediaAsset.findFirst.mockResolvedValue(null);
   });
 
   it('rejects direct messages to oneself', async () => {
@@ -51,6 +53,64 @@ describe('MessagingService', () => {
       .rejects.toBeInstanceOf(BadRequestException);
   });
 
+  it('rejects an attachment that is not READY or owned by the sender', async () => {
+    database.conversationMember.findFirst.mockResolvedValue({
+      role: 'MEMBER',
+      conversation: { id: 'conversation', type: 'GROUP', members: [{ userId: 'sender' }] },
+    });
+    database.mediaAsset.findFirst.mockResolvedValue(null);
+    await expect(service.sendMessage('sender', 'conversation', {
+      body: 'Photo', mediaAssetId: '00000000-0000-4000-8000-000000000001',
+    })).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('creates a Tigris attachment only from a READY asset owned by the sender', async () => {
+    database.conversationMember.findMany.mockResolvedValue([{ userId: 'recipient' }]);
+    database.conversationMember.findFirst.mockResolvedValue({
+      role: 'MEMBER',
+      conversation: { id: 'conversation', type: 'GROUP', members: [{ userId: 'sender' }] },
+    });
+    database.mediaAsset.findFirst.mockResolvedValue({
+      id: 'asset-123',
+      storageKey: 'users/sender/photo.jpg',
+      originalName: 'photo.jpg',
+      mimeType: 'image/jpeg',
+      sizeBytes: BigInt(1024),
+    });
+    const createdMessage = {
+      id: 'message-123',
+      conversationId: 'conversation',
+      attachments: [{ id: 'attachment-123', storageKey: 'users/sender/photo.jpg', sizeBytes: BigInt(1024) }],
+    };
+    const tx = {
+      message: { create: jest.fn().mockResolvedValue(createdMessage) },
+      conversation: { update: jest.fn().mockResolvedValue({}) },
+    };
+    database.$transaction.mockImplementation(async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx));
+
+    const response = await service.sendMessage('sender', 'conversation', {
+      body: 'Photo', mediaAssetId: 'asset-123', clientMessageId: 'client-123',
+    });
+    expect(response).toEqual({
+      ...createdMessage,
+      attachments: [{ id: 'attachment-123', storageKey: 'users/sender/photo.jpg', sizeBytes: '1024' }],
+    });
+    expect(() => JSON.stringify(response)).not.toThrow();
+    expect(gateway.emitNewMessage).toHaveBeenCalledWith('conversation', expect.objectContaining({
+      attachments: [expect.objectContaining({ sizeBytes: '1024' })],
+    }));
+    expect(tx.message.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        attachments: { create: expect.objectContaining({
+          storageKey: 'users/sender/photo.jpg',
+          fileName: 'photo.jpg',
+          mimeType: 'image/jpeg',
+          mediaAssetId: 'asset-123',
+        }) },
+      }),
+    }));
+  });
+
   it('rejects group member management by non-admins', async () => {
     database.conversationMember.findFirst.mockResolvedValue({
       role: 'MEMBER',
@@ -58,6 +118,97 @@ describe('MessagingService', () => {
     });
     await expect(service.addMember('member', 'conversation', 'new-user'))
       .rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('allows the group owner to add members even if their member role is not ADMIN', async () => {
+    database.conversationMember.findFirst.mockResolvedValue({
+      role: 'MEMBER',
+      conversation: { id: 'conversation', type: 'GROUP', createdById: 'owner', members: [{ userId: 'owner' }] },
+    });
+    database.user.findUnique.mockResolvedValue({ id: 'new-user' });
+    database.conversationMember.upsert.mockResolvedValue({});
+    await expect(service.addMember('owner', 'conversation', 'new-user')).resolves.toEqual({ added: true });
+    expect(database.conversationMember.upsert).toHaveBeenCalled();
+  });
+
+  it('prevents a regular member from renaming a group', async () => {
+    database.conversationMember.findFirst.mockResolvedValue({
+      role: 'MEMBER',
+      conversation: { id: 'conversation', type: 'GROUP', createdById: 'owner', title: 'Old', members: [{ userId: 'member' }] },
+    });
+    await expect(service.renameGroup('member', 'conversation', 'New name'))
+      .rejects.toBeInstanceOf(ForbiddenException);
+    expect(database.conversation.update).not.toHaveBeenCalled();
+  });
+
+  it('allows the group owner to rename even if their member role is not ADMIN', async () => {
+    database.conversationMember.findFirst.mockResolvedValue({
+      role: 'MEMBER',
+      conversation: { id: 'conversation', type: 'GROUP', createdById: 'owner', title: 'Old', members: [{ userId: 'owner' }] },
+    });
+    database.conversation.update.mockResolvedValue({ id: 'conversation', title: 'New name' });
+    await expect(service.renameGroup('owner', 'conversation', 'New name'))
+      .resolves.toEqual({ id: 'conversation', title: 'New name' });
+  });
+
+  it('transfers ownership to an active admin when the owner leaves', async () => {
+    database.conversationMember.findFirst.mockResolvedValue({
+      role: 'ADMIN',
+      conversation: { id: 'conversation', type: 'GROUP', createdById: 'owner', members: [{ userId: 'owner' }] },
+    });
+    const tx = {
+      conversationMember: {
+        findMany: jest.fn().mockResolvedValue([
+          { userId: 'ordinary-member', role: 'MEMBER' },
+          { userId: 'admin-successor', role: 'ADMIN' },
+        ]),
+        update: jest.fn().mockResolvedValue({}),
+      },
+      conversation: { update: jest.fn().mockResolvedValue({}), delete: jest.fn() },
+    };
+    database.$transaction.mockImplementation(async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx));
+    await expect(service.leaveGroup('owner', 'conversation')).resolves.toEqual({ left: true, deleted: false });
+    expect(tx.conversation.update).toHaveBeenCalledWith({
+      where: { id: 'conversation' }, data: { createdById: 'admin-successor' },
+    });
+    expect(tx.conversationMember.update).toHaveBeenCalled();
+    expect(tx.conversation.delete).not.toHaveBeenCalled();
+  });
+
+  it('allows only the owner to delete a group', async () => {
+    database.conversationMember.findFirst.mockResolvedValue({
+      role: 'ADMIN',
+      conversation: { id: 'conversation', type: 'GROUP', createdById: 'owner', members: [{ userId: 'admin' }] },
+    });
+    await expect(service.deleteGroup('admin', 'conversation')).rejects.toBeInstanceOf(ForbiddenException);
+    expect(database.conversation.delete).not.toHaveBeenCalled();
+  });
+
+  it('rejects unsupported chat list filters', async () => {
+    await expect(service.listConversations('viewer', undefined, '30', undefined, 'received_calls'))
+      .rejects.toBeInstanceOf(BadRequestException);
+    expect(database.conversation.findMany).not.toHaveBeenCalled();
+  });
+
+  it('bounds chat list search input', async () => {
+    await expect(service.listConversations('viewer', undefined, '30', 'x'.repeat(101), 'inbox'))
+      .rejects.toBeInstanceOf(BadRequestException);
+    expect(database.conversation.findMany).not.toHaveBeenCalled();
+  });
+
+  it('applies group and text search filters to chat list queries', async () => {
+    database.conversation.findMany.mockResolvedValue([]);
+    await service.listConversations('viewer', undefined, '30', 'alice', 'groups');
+    expect(database.conversation.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        AND: expect.arrayContaining([
+          { type: 'GROUP' },
+          expect.objectContaining({ OR: expect.arrayContaining([
+            { title: { contains: 'alice', mode: 'insensitive' } },
+          ]) }),
+        ]),
+      }),
+    }));
   });
 
   it('bounds message pagination', async () => {

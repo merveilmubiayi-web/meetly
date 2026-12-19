@@ -34,8 +34,11 @@ export class MessagingController {
   }
 
   @Get('conversations')
-  list(@Req() req: AuthenticatedRequest, @Query('cursor') cursor?: string, @Query('limit') limit?: string) {
-    return this.messaging.listConversations(req.authUser!.userId, cursor, limit);
+  list(@Req() req: AuthenticatedRequest, @Query('cursor') cursor?: string, @Query('limit') limit?: string,
+    @Query('search') search?: string,
+    @Query('filter') filter?: string,
+  ) {
+    return this.messaging.listConversations(req.authUser!.userId, cursor, limit, search, filter);
   }
 
   @Get('conversations/:conversationId')
@@ -93,6 +96,35 @@ export class MessagingController {
     @Body() body: AddMemberDto,
   ) {
     return this.messaging.addMember(req.authUser!.userId, id, body.userId);
+  }
+
+  @Patch('conversations/:conversationId/group')
+  renameGroup(
+    @Req() req: AuthenticatedRequest,
+    @Param('conversationId') id: string,
+    @Body('title') title: string,
+  ) {
+    return this.messaging.renameGroup(req.authUser!.userId, id, title);
+  }
+
+  @Patch('conversations/:conversationId/members/:userId/admin')
+  setGroupAdmin(
+    @Req() req: AuthenticatedRequest,
+    @Param('conversationId') id: string,
+    @Param('userId') userId: string,
+    @Body('isAdmin') isAdmin: boolean,
+  ) {
+    return this.messaging.setGroupAdmin(req.authUser!.userId, id, userId, isAdmin);
+  }
+
+  @Post('conversations/:conversationId/leave')
+  leaveGroup(@Req() req: AuthenticatedRequest, @Param('conversationId') id: string) {
+    return this.messaging.leaveGroup(req.authUser!.userId, id);
+  }
+
+  @Delete('conversations/:conversationId/group')
+  deleteGroup(@Req() req: AuthenticatedRequest, @Param('conversationId') id: string) {
+    return this.messaging.deleteGroup(req.authUser!.userId, id);
   }
 
   @Delete('conversations/:conversationId/members/:userId')
