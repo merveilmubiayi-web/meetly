@@ -19,6 +19,20 @@ export class MediaController {
     return this.media.createUploadUrl(req.authUser!.userId, body);
   }
 
+  @Put('upload/:mediaAssetId')
+  @HttpCode(200)
+  uploadBinary(
+    @Req() req: AuthenticatedRequest,
+    @Param('mediaAssetId') mediaAssetId: string,
+    @Headers('content-type') contentType: string,
+  ) {
+    const bytes = req.body;
+    if (!Buffer.isBuffer(bytes) || bytes.length < 1) {
+      throw new BadRequestException('A non-empty image body is required');
+    }
+    return this.media.uploadBinary(req.authUser!.userId, mediaAssetId, contentType, bytes);
+  }
+
   @Post('confirm-upload')
   confirmUpload(
     @Req() req: AuthenticatedRequest,
