@@ -77,6 +77,19 @@ const QUICK_REPLIES = [
 
 const makeTempId = (prefix = 'temp') => `${prefix}_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
 const getIsoNow = () => new Date().toISOString();
+const reconcileOptimisticMessage = (messages, temporaryId, serverId, patch = {}) => {
+  const existingServerMessage = messages.some((message) => message.id === serverId);
+  if (existingServerMessage) {
+    return messages
+      .filter((message) => message.id !== temporaryId)
+      .map((message) => message.id === serverId
+        ? { ...messages.find((item) => item.id === temporaryId), ...message, ...patch, id: serverId, status: 'sent' }
+        : message);
+  }
+  return messages.map((message) => message.id === temporaryId
+    ? { ...message, ...patch, id: serverId, status: 'sent' }
+    : message);
+};
 
 export default function ChatScreen({ navigation, route }) {
   const localizedAlert = useI18nAlert();
@@ -314,14 +327,9 @@ export default function ChatScreen({ navigation, route }) {
         body: pollData ? JSON.stringify(pollData) : text,
         clientMessageId: Crypto.randomUUID(),
       });
-      setMessages((prev) => prev.map((msg) =>
-        msg.id === tempId ? {
-          ...msg,
-          id: message.id,
-          timestamp: message.createdAt,
-          status: 'sent',
-        } : msg
-      ));
+      setMessages((prev) => reconcileOptimisticMessage(prev, tempId, message.id, {
+        timestamp: message.createdAt,
+      }));
     } catch (error) {
       console.error('Erreur envoi message Neon :', error);
       setMessages((prev) => prev.map((msg) => msg.id === tempId ? { ...msg, status: 'failed' } : msg));
@@ -356,9 +364,10 @@ export default function ChatScreen({ navigation, route }) {
         });
         data = { id: result.id, created_at: result.createdAt };
       }
-      setMessages((prev) => prev.map((m) => m.id === failedMsg.id
-        ? { ...m, id: data.id, mediaUrl: data.mediaUrl || m.mediaUrl, timestamp: data.created_at, status: 'sent' }
-        : m));
+      setMessages((prev) => reconcileOptimisticMessage(prev, failedMsg.id, data.id, {
+        mediaUrl: data.mediaUrl || failedMsg.mediaUrl,
+        timestamp: data.created_at,
+      }));
     } catch (err) {
       console.error('Retry failed:', err);
       setMessages((prev) => prev.map((m) => m.id === failedMsg.id ? { ...m, status: 'failed' } : m));
@@ -416,9 +425,10 @@ export default function ChatScreen({ navigation, route }) {
         fileName: `voice_${chatId}_${Date.now()}.m4a`,
         text: 'Note vocale',
       });
-      setMessages((prev) => prev.map((m) => m.id === tempId
-        ? { ...m, id: data.id, mediaUrl: data.mediaUrl, timestamp: data.created_at, status: 'sent' }
-        : m));
+      setMessages((prev) => reconcileOptimisticMessage(prev, tempId, data.id, {
+        mediaUrl: data.mediaUrl,
+        timestamp: data.created_at,
+      }));
     } catch (error) {
       console.error('Erreur envoi note vocale :', error);
       setMessages((prev) => prev.map((m) => m.id.startsWith('temp_voice_') ? { ...m, status: 'failed' } : m));
@@ -463,9 +473,10 @@ export default function ChatScreen({ navigation, route }) {
         fileName: `chat_media_${Date.now()}.${isVideo ? 'mp4' : 'jpg'}`,
         text: label,
       });
-      setMessages((prev) => prev.map((m) => m.id === tempId
-        ? { ...m, id: data.id, mediaUrl: data.mediaUrl, timestamp: data.created_at, status: 'sent' }
-        : m));
+      setMessages((prev) => reconcileOptimisticMessage(prev, tempId, data.id, {
+        mediaUrl: data.mediaUrl,
+        timestamp: data.created_at,
+      }));
     } catch (error) {
       console.error('Erreur média :', error);
       localizedAlert('Envoi du média', error?.message || 'Le média n’a pas pu être envoyé.');
