@@ -526,6 +526,9 @@ export class MessagingService {
     const target = await this.database.user.findUnique({ where: { id: newUserId }, select: { id: true } });
     if (!target) throw new NotFoundException('User not found');
     const current = membership.conversation.members.map((member) => member.userId);
+    if (!current.includes(newUserId) && current.length >= 50) {
+      throw new BadRequestException('A group cannot exceed 50 members');
+    }
     await this.assertNoBlock([...current, newUserId]);
     await this.database.conversationMember.upsert({
       where: { conversationId_userId: { conversationId, userId: newUserId } },
