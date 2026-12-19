@@ -38,13 +38,21 @@ export class MessagingService {
       if (!authResponse.ok) throw new Error('Invalid Supabase session');
       const authUser = await authResponse.json() as { id?: string };
       if (authUser.id !== userId) throw new Error('Session identity mismatch');
+      const rpcHeaders = {
+        apikey: anonKey,
+        Authorization: 'Bearer ' + supabaseAccessToken,
+        'Content-Type': 'application/json',
+      };
+      const blockedResponse = await fetch(new URL('/rest/v1/rpc/is_blocked_between', supabaseUrl), {
+        method: 'POST',
+        headers: rpcHeaders,
+        body: JSON.stringify({ p_other_user: otherUserId }),
+      });
+      if (!blockedResponse.ok) throw new Error('Block status could not be verified');
+      if (await blockedResponse.json()) throw new ForbiddenException('Messaging is unavailable between blocked users');
       const response = await fetch(new URL('/rest/v1/rpc/get_relationship_state', supabaseUrl), {
         method: 'POST',
-        headers: {
-          apikey: anonKey,
-          Authorization: 'Bearer ' + supabaseAccessToken,
-          'Content-Type': 'application/json',
-        },
+        headers: rpcHeaders,
         body: JSON.stringify({ p_other_user: otherUserId }),
       });
       if (!response.ok) throw new Error('Relationship status could not be verified');
