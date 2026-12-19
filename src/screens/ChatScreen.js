@@ -164,8 +164,16 @@ export default function ChatScreen({ navigation, route }) {
 
     const loadMessages = async () => {
       try {
-        const result = await messagingApi.listMessages(chatId, { limit: 50 });
-        const rows = [...(result.items || [])].reverse();
+        const firstPage = await messagingApi.listMessages(chatId, { limit: 50 });
+        let rows = [...(firstPage.items || [])];
+        if (firstPage.nextCursor) {
+          const secondPage = await messagingApi.listMessages(chatId, {
+            limit: 50,
+            cursor: firstPage.nextCursor,
+          });
+          rows = [...rows, ...(secondPage.items || [])];
+        }
+        rows.reverse();
         const serverMessages = await Promise.all(rows.map(async (msg) => {
           const attachment = msg.attachments?.[0] || null;
           const mimeType = attachment?.mimeType || '';
