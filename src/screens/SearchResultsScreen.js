@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import SkeletonLoader from '../components/SkeletonLoader';
 import { getAvatarUri } from '../constants/assets';
 import { supabase } from '../lib/supabase';
+import { messagingApi } from '../services/messagingApi';
 import { resolveMediaReference } from '../services/privateMedia';
 import { useSafeBottomPadding } from '../utils/safeAreaHelpers';
 
@@ -144,32 +145,9 @@ export default function SearchResultsScreen({ navigation, route }) {
     if (!currentUser?.id || !targetUserId || targetUserId === currentUser.id) return;
     setActionLoadingId(targetUserId);
     try {
-      const { data: ownMemberships, error: ownMembershipError } = await supabase.from('conversation_members').select('conversation_id').eq('user_id', currentUser.id);
-      if (ownMembershipError) throw ownMembershipError;
-      const candidateIds = (ownMemberships || []).map((item) => item.conversation_id);
-      let conversationId = null;
-      if (candidateIds.length) {
-        const { data: shared, error: sharedError } = await supabase.from('conversation_members').select('conversation_id').in('conversation_id', candidateIds).eq('user_id', targetUserId).limit(1).maybeSingle();
-        if (sharedError) throw sharedError;
-        conversationId = shared?.conversation_id || null;
-      }
-      if (!conversationId) {
-        const { data: conversation, error: conversationError } = await supabase
-          .from('conversations')
-          .insert({ created_by: currentUser.id, is_group: false })
-          .select('id')
-          .single();
-        if (conversationError) throw conversationError;
-        conversationId = conversation?.id;
-        if (!conversationId) throw new Error('Identifiant de conversation manquant');
-
-        const { error: membersError } = await supabase.from('conversation_members').insert([
-          { conversation_id: conversationId, user_id: currentUser.id, role: 'admin' },
-          { conversation_id: conversationId, user_id: targetUserId, role: 'member' },
-        ]);
-        if (membersError) throw membersError;
-      }
-      navigation.navigate('ChatRoom', { chatId: conversationId, recipientId: targetUserId });
+      const conversation = await messagingApi.createDirectConversation(targetUserId);
+      if (!conversation?.id) throw new Error('Identifiant de conversation manquant');
+      navigation.navigate('ChatRoom', { chatId: conversation.id, recipientId: targetUserId });
     } catch (error) {
       console.error('Erreur démarrage discussion:', error);
       localizedAlert('Erreur', error.message || 'Impossible de démarrer la discussion.');
