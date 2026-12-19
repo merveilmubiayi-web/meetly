@@ -1,4 +1,4 @@
-import { AudioRecorder, createAudioPlayer, requestRecordingPermissionsAsync, setAudioModeAsync, RecordingPresets } from 'expo-audio';
+import { AudioModule, createAudioPlayer, setAudioModeAsync, useAudioRecorder, RecordingPresets } from 'expo-audio';
 import * as Clipboard from 'expo-clipboard';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -103,6 +103,7 @@ export default function HomeScreen({ navigation, route }) {
   const [modalComments, setModalComments] = useState([]);
   const [modalCommentInput, setModalCommentInput] = useState('');
   const [modalRecording, setModalRecording] = useState(null);
+  const modalAudioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const [modalRecordingDuration, setModalRecordingDuration] = useState(0);
   const [modalAudioUploading, setModalAudioUploading] = useState(false);
   const [playingCommentId, setPlayingCommentId] = useState(null);
@@ -223,8 +224,11 @@ export default function HomeScreen({ navigation, route }) {
   };
 
   const uploadCommentMediaToTigris = async (uri, resourceType = 'audio', fileName = 'upload_audio.m4a') => {
-    const mimeType = resourceType === 'audio' ? 'audio/mp4' : resourceType === 'video' ? 'video/mp4' : 'image/jpeg';
-    const uploaded = await uploadPrivateMedia(uri, { fileName, mimeType });
+    // Expo Audio records WebM in browsers and M4A/AAC on iOS/Android.
+    const webAudio = resourceType === 'audio' && Platform.OS === 'web';
+    const normalizedFileName = webAudio ? fileName.replace(/\\.m4a$/i, '.webm') : fileName;
+    const mimeType = resourceType === 'audio' ? (webAudio ? 'audio/webm' : 'audio/mp4') : resourceType === 'video' ? 'video/mp4' : 'image/jpeg';
+    const uploaded = await uploadPrivateMedia(uri, { fileName: normalizedFileName, mimeType });
     return `tigris://${uploaded.key}`;
   };
 
@@ -306,7 +310,7 @@ export default function HomeScreen({ navigation, route }) {
     if (!activePost) return;
 
     try {
-      const { granted } = await requestRecordingPermissionsAsync();
+      const { granted } = await AudioModule.requestRecordingPermissionsAsync();
       if (!granted) {
         localizedAlert('Permission requise', 'L’accès au micro est nécessaire pour enregistrer un commentaire vocal.');
         return;
@@ -318,10 +322,9 @@ export default function HomeScreen({ navigation, route }) {
         interruptionMode: 'doNotMix',
       });
 
-      const recordingInstance = new AudioRecorder(RecordingPresets.HIGH_QUALITY);
-      await recordingInstance.prepareToRecordAsync();
-      recordingInstance.record();
-      setModalRecording(recordingInstance);
+      await modalAudioRecorder.prepareToRecordAsync();
+      modalAudioRecorder.record();
+      setModalRecording(modalAudioRecorder);
       setModalRecordingDuration(0);
       modalRecordingInterval.current = setInterval(() => {
         setModalRecordingDuration((prev) => prev + 100);
@@ -350,7 +353,8 @@ export default function HomeScreen({ navigation, route }) {
       }
 
       setModalAudioUploading(true);
-      const uploadedUrl = await uploadCommentMediaToTigris(uri, 'audio', `comment_${activePost.id}_${Date.now()}.m4a`);
+      const audioExtension = Platform.OS === 'web' ? 'webm' : 'm4a';
+      const uploadedUrl = await uploadCommentMediaToTigris(uri, 'audio', `comment_${activePost.id}_${Date.now()}.${audioExtension}`);
       await submitComment(activePost.id, {
         text: 'Note vocale',
         mediaType: 'audio',

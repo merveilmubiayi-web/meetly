@@ -36,7 +36,8 @@ export default function StudioPostScreen({ navigation, route }) {
 
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: isVideo ? ['videos'] : ['images'],
-      allowsEditing: true,
+      // Regular posts go straight to publishing; preserve the existing story edit flow.
+      allowsEditing: isStory,
       aspect: [4, 3],
       quality: 0.8,
     });
