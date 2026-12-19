@@ -34,8 +34,11 @@ export class MessagingController {
   }
 
   @Get('conversations')
-  list(@Req() req: AuthenticatedRequest, @Query('cursor') cursor?: string, @Query('limit') limit?: string) {
-    return this.messaging.listConversations(req.authUser!.userId, cursor, limit);
+  list(@Req() req: AuthenticatedRequest, @Query('cursor') cursor?: string, @Query('limit') limit?: string,
+    @Query('search') search?: string,
+    @Query('filter') filter?: string,
+  ) {
+    return this.messaging.listConversations(req.authUser!.userId, cursor, limit, search, filter);
   }
 
   @Get('conversations/:conversationId')
