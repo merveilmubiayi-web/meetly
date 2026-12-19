@@ -576,7 +576,7 @@ export class MessagingService {
     const membership = await this.assertMember(userId, conversationId);
     if (membership.conversation.type !== 'GROUP') throw new BadRequestException('Not a group conversation');
     const now = new Date();
-    return this.database.$transaction(async (tx) => {
+    const result = await this.database.$transaction(async (tx) => {
       const active = await tx.conversationMember.findMany({
         where: { conversationId, leftAt: null, userId: { not: userId } },
         orderBy: { joinedAt: 'asc' },
@@ -600,6 +600,8 @@ export class MessagingService {
       }
       return { left: true, deleted: false };
     });
+    this.gateway.removeUserFromConversation(conversationId, userId);
+    return result;
   }
 
   async deleteGroup(actorId: string, conversationId: string) {
@@ -608,6 +610,9 @@ export class MessagingService {
       throw new ForbiddenException('Only the group owner can delete the group');
     }
     await this.database.conversation.delete({ where: { id: conversationId } });
+    for (const member of membership.conversation.members) {
+      this.gateway.removeUserFromConversation(conversationId, member.userId);
+    }
     return { deleted: true };
   }
 
@@ -634,6 +639,7 @@ export class MessagingService {
       data: { leftAt: new Date() },
     });
     if (!target.count) throw new NotFoundException('Member not found');
+    this.gateway.removeUserFromConversation(conversationId, targetUserId);
     return { removed: true };
   }
 }
