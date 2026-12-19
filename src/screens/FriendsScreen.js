@@ -171,31 +171,36 @@ export default function FriendsScreen({ navigation }) {
 
     try {
       let result;
-      let followStatus = null;
+      let createdRequest = false;
       if (shouldFollow) {
-        const { data: targetProfile, error: profileError } = await supabase
-          .from('profiles').select('is_public').eq('id', item.id).maybeSingle();
-        if (profileError) throw profileError;
-        const status = 'PENDING';
-        followStatus = status;
-        result = await supabase.from('follows').upsert(
-          { follower_id: currentUserId, following_id: item.id, status },
-          { onConflict: 'follower_id,following_id', ignoreDuplicates: true }
-        );
+        const { data: existingFollow, error: existingError } = await supabase
+          .from('follows')
+          .select('status')
+          .eq('follower_id', currentUserId)
+          .eq('following_id', item.id)
+          .maybeSingle();
+        if (existingError) throw existingError;
+        if (!existingFollow) {
+          result = await supabase.from('follows').upsert(
+            { follower_id: currentUserId, following_id: item.id, status: 'PENDING' },
+            { onConflict: 'follower_id,following_id', ignoreDuplicates: true }
+          ).select('follower_id').maybeSingle();
+          if (result.error) throw result.error;
+          createdRequest = Boolean(result.data);
+        }
       } else {
         result = await supabase.from('follows')
           .delete().eq('follower_id', currentUserId).eq('following_id', item.id);
+        if (result.error) throw result.error;
       }
-      const { error } = result;
-      // 23505 = déjà suivi : l'état voulu est atteint
-      if (error && !(shouldFollow && error.code === '23505')) throw error;
-      if (shouldFollow && !error) {
-        await supabase.from('notifications').insert({
+      if (shouldFollow && createdRequest) {
+        const { error: notificationError } = await supabase.from('notifications').insert({
           recipient_id: item.id,
           sender_id: currentUserId,
-          type: followStatus === 'PENDING' ? 'follow_request' : 'follow',
-          message: followStatus === 'PENDING' ? 'vous a envoyé une demande de suivi.' : 'a commencé à vous suivre.',
+          type: 'follow_request',
+          message: 'vous a envoyé une demande de suivi.',
         });
+        if (notificationError) console.warn('Follow request saved, notification failed:', notificationError.message);
       }
 
       if (!shouldFollow && (tabRef.current === 'following' || tabRef.current === 'friends')) removeItem(item.id);
