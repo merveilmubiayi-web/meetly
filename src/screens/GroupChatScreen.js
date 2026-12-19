@@ -110,8 +110,34 @@ export default function GroupChatScreen({ navigation, route }) {
       console.error('Erreur chargement des messages du groupe :', error);
       return;
     }
-    setMessages(await Promise.all((data || []).map(mapGroupMessage)));
-    setHasOlder((data || []).length === PAGE_SIZE);
+    const rows = data || [];
+    const senderIds = [...new Set(rows.map((message) => message.sender_id).filter(Boolean))];
+    if (senderIds.length) {
+      const { data: profiles, error: profilesError } = await supabase
+        .from('profiles')
+        .select('id, name, username, avatar_url')
+        .in('id', senderIds);
+      if (profilesError) {
+        console.warn('Profils des auteurs de messages indisponibles :', profilesError.message);
+      } else if (profiles?.length) {
+        setMembers((previous) => {
+          const next = { ...previous };
+          profiles.forEach((profile) => {
+            const existing = next[profile.id] || {};
+            next[profile.id] = {
+              ...existing,
+              user_id: profile.id,
+              name: profile.name || existing.name || null,
+              username: profile.username || existing.username || null,
+              avatar_url: profile.avatar_url || existing.avatar_url || null,
+            };
+          });
+          return next;
+        });
+      }
+    }
+    setMessages(await Promise.all(rows.map(mapGroupMessage)));
+    setHasOlder(rows.length === PAGE_SIZE);
   }, [conversationId]);
 
   const leaveScreen = useCallback((message) => {
@@ -257,7 +283,7 @@ export default function GroupChatScreen({ navigation, route }) {
     const showDay = !older || !sameDay(older.created_at, item.created_at);
     const showSender = !mine && (!older || older.sender_id !== item.sender_id || showDay);
     const member = members[item.sender_id];
-    const senderName = member?.name || member?.username || tText('Ancien membre');
+    const senderName = member?.name || member?.username || (member ? tText('Membre') : tText('Ancien membre'));
     const isText = !item.media_type || item.media_type === 'text';
     const failed = item.status === 'failed';
 
