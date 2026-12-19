@@ -541,10 +541,14 @@ export default function ChatScreen({ navigation, route }) {
       prev.map((m) => (m.id === messageItem.id ? { ...m, pollData: updatedPoll } : m))
     );
 
-    await supabase
-      .from('messages')
-      .update({ body: JSON.stringify(updatedPoll) })
-      .eq('id', messageItem.id);
+    try {
+      await messagingApi.votePoll(chatId, messageItem.id, optionId);
+    } catch (error) {
+      setMessages((prev) =>
+        prev.map((message) => (message.id === messageItem.id ? { ...message, pollData: currentPoll } : message))
+      );
+      localizedAlert('Sondage', error.message || 'Impossible d’enregistrer votre vote.');
+    }
   };
 
   // ─── 📞 APPELS LIVEKIT FLUIDES ET RÉSISTANTS ───
