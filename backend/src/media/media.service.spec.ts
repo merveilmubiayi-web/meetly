@@ -90,6 +90,48 @@ describe('MediaService', () => {
     fetchSpy.mockRestore();
   });
 
+  it('proxies binary uploads to Tigris and confirms the asset', async () => {
+    database.mediaAsset.findFirst.mockResolvedValue({
+      id: 'asset-123',
+      storageKey: 'users/user-123/photo.jpg',
+      mimeType: 'image/jpeg',
+      sizeBytes: BigInt(4),
+      status: 'PENDING',
+    });
+    const fetchSpy = jest.spyOn(global, 'fetch')
+      .mockResolvedValueOnce({ ok: true } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        headers: new Headers({ 'content-length': '4', 'content-type': 'image/jpeg' }),
+      } as Response);
+    await expect(service.uploadBinary('user-123', 'asset-123', 'image/jpeg', Buffer.from('test')))
+      .resolves.toEqual({ mediaAssetId: 'asset-123', status: 'READY' });
+    expect(fetchSpy).toHaveBeenNthCalledWith(1, expect.stringContaining('X-Amz-SignedHeaders=content-type%3Bhost'), {
+      method: 'PUT',
+      headers: { 'Content-Type': 'image/jpeg' },
+      body: Buffer.from('test'),
+    });
+    expect(database.mediaAsset.update).toHaveBeenCalledWith({
+      where: { id: 'asset-123' },
+      data: expect.objectContaining({ status: 'READY', confirmedAt: expect.any(Date) }),
+    });
+    fetchSpy.mockRestore();
+  });
+
+  it('rejects binary uploads with mismatched content type or size', async () => {
+    database.mediaAsset.findFirst.mockResolvedValue({
+      id: 'asset-123',
+      storageKey: 'users/user-123/photo.jpg',
+      mimeType: 'image/jpeg',
+      sizeBytes: BigInt(4),
+      status: 'PENDING',
+    });
+    await expect(service.uploadBinary('user-123', 'asset-123', 'image/png', Buffer.from('test')))
+      .rejects.toThrow(BadRequestException);
+    await expect(service.uploadBinary('user-123', 'asset-123', 'image/jpeg', Buffer.from('too long')))
+      .rejects.toThrow(BadRequestException);
+  });
+
   it('rejects an uploaded object whose actual size does not match and marks it rejected', async () => {
     database.mediaAsset.findFirst.mockResolvedValue({
       id: 'asset-123',
