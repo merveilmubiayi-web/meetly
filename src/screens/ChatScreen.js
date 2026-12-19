@@ -29,6 +29,7 @@ import {
   ZapIcon,
 } from '../components/icons';
 import { createCall } from '../services/callsApi';
+import { messagingApi, connectMessagingSocket } from '../services/messagingApi';
 import { getAvatarUri } from '../constants/assets';
 import { supabase } from '../lib/supabase';
 import { createAudioRecorder } from '../utils/audioRecorder';
@@ -76,6 +77,19 @@ const QUICK_REPLIES = [
 
 const makeTempId = (prefix = 'temp') => `${prefix}_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
 const getIsoNow = () => new Date().toISOString();
+const reconcileOptimisticMessage = (messages, temporaryId, serverId, patch = {}) => {
+  const existingServerMessage = messages.some((message) => message.id === serverId);
+  if (existingServerMessage) {
+    return messages
+      .filter((message) => message.id !== temporaryId)
+      .map((message) => message.id === serverId
+        ? { ...messages.find((item) => item.id === temporaryId), ...message, ...patch, id: serverId, status: 'sent' }
+        : message);
+  }
+  return messages.map((message) => message.id === temporaryId
+    ? { ...message, ...patch, id: serverId, status: 'sent' }
+    : message);
+};
 
 export default function ChatScreen({ navigation, route }) {
   const localizedAlert = useI18nAlert();
@@ -155,119 +169,106 @@ export default function ChatScreen({ navigation, route }) {
 
   // 4. Appels entrants : gérés globalement par CallAndPushHost (AppNavigator)
 
-  // 5. Charger messages & écouter modifications avec Optimistic UI
+  // 5. Charger les messages Neon et écouter les événements Socket.IO
   useEffect(() => {
-    if (!chatId) return undefined;
+    if (!chatId || !currentUser?.id) return undefined;
     let active = true;
+    let connection = null;
 
     const loadMessages = async () => {
-      const { data, error } = await supabase
-        .from('messages')
-        .select('*, message_attachments(*)')
-        .eq('conversation_id', chatId)
-        .is('deleted_at', null)
-        .order('created_at', { ascending: true })
-        .limit(100);
-
-      if (error) {
-        console.error('Erreur flux messages :', error);
-        setLoading(false);
-        return;
-      }
-      if (!active) return;
-
-      const serverMessages = await Promise.all((data || []).map(async (msg) => {
-        const attachment = msg.message_attachments?.[0] || null;
-        const mimeType = attachment?.mime_type || '';
-        const mediaType = mimeType.startsWith('image/') ? 'image'
-          : mimeType.startsWith('video/') ? 'video'
-          : mimeType.startsWith('audio/') ? 'audio'
-          : 'text';
-        let mediaUrl = attachment?.storage_key ? `tigris://${attachment.storage_key}` : null;
-        if (attachment?.storage_key) {
-          try {
-            mediaUrl = await getPrivateMediaDownloadUrl(attachment.storage_key);
-          } catch (mediaError) {
-            console.warn('Own attachment preview is unavailable:', mediaError?.message || mediaError);
-          }
-        }
-        let pollData = null;
-        if (msg.body?.startsWith('{')) {
-          try { pollData = JSON.parse(msg.body); } catch { pollData = null; }
-        }
-        return {
-          id: msg.id,
-          senderId: msg.sender_id,
-          mediaType,
-          mediaUrl,
-          timestamp: msg.created_at,
-          text: msg.body,
-          readAt: null,
-          status: 'sent',
-          pollData,
-        };
-      }));
-
-      setMessages((prev) => {
-        const pendingLocals = prev.filter((m) => m.status === 'sending' || m.status === 'failed');
-        const serverIds = new Set(serverMessages.map((m) => m.id));
-        const filteredLocals = pendingLocals.filter((m) => !serverIds.has(m.id));
-        return [...serverMessages, ...filteredLocals];
-      });
-
-      setLoading(false);
-
-      // Marque la conversation comme lue dès qu'un nouveau message reçu est affiché
-      const lastIncoming = [...serverMessages].reverse().find((m) => m.senderId !== currentUser?.id);
-      if (currentUser?.id && lastIncoming && lastIncoming.id !== lastMarkedReadRef.current) {
-        lastMarkedReadRef.current = lastIncoming.id;
-        const readAt = new Date().toISOString();
-        const receiptPromise = supabase.from('message_receipts')
-          .insert({ message_id: lastIncoming.id, user_id: currentUser.id, read_at: readAt })
-          .then(async ({ error }) => {
-            if (error?.code === '23505') {
-              const { error: updateError } = await supabase.from('message_receipts')
-                .update({ read_at: readAt })
-                .eq('message_id', lastIncoming.id)
-                .eq('user_id', currentUser.id);
-              if (updateError) console.warn('Read receipt refresh failed:', updateError.message);
-            } else if (error) {
-              console.warn('Read receipt failed:', error.message);
-            }
+      try {
+        const firstPage = await messagingApi.listMessages(chatId, { limit: 50 });
+        let rows = [...(firstPage.items || [])];
+        if (firstPage.nextCursor) {
+          const secondPage = await messagingApi.listMessages(chatId, {
+            limit: 50,
+            cursor: firstPage.nextCursor,
           });
-        const conversationReadPromise = supabase.rpc('mark_conversation_read', { p_conversation_id: chatId })
-          .then(({ error }) => { if (error) console.warn('Conversation read marker failed:', error.message); });
-        Promise.all([receiptPromise, conversationReadPromise]);
-      }
-
-      setTimeout(() => {
-        if (flatListRef.current) {
-          flatListRef.current.scrollToEnd({ animated: true });
+          rows = [...rows, ...(secondPage.items || [])];
         }
-      }, 100);
+        rows.reverse();
+        const serverMessages = await Promise.all(rows.map(async (msg) => {
+          const attachment = msg.attachments?.[0] || null;
+          const mimeType = attachment?.mimeType || '';
+          const mediaType = mimeType.startsWith('image/') ? 'image'
+            : mimeType.startsWith('video/') ? 'video'
+            : mimeType.startsWith('audio/') ? 'audio'
+            : 'text';
+          let mediaUrl = attachment?.storageKey ? `tigris://${attachment.storageKey}` : null;
+          if (attachment?.storageKey) {
+            try {
+              mediaUrl = await getPrivateMediaDownloadUrl(attachment.storageKey);
+            } catch (mediaError) {
+              console.warn('Aperçu de pièce jointe indisponible :', mediaError?.message || mediaError);
+            }
+          }
+          let pollData = null;
+          if (msg.body?.startsWith('{')) {
+            try { pollData = JSON.parse(msg.body); } catch { pollData = null; }
+          }
+          const otherReceipt = (msg.receipts || []).find((receipt) => receipt.userId !== currentUser.id);
+          const readAt = otherReceipt?.readAt || null;
+          return {
+            id: msg.id,
+            senderId: msg.senderId,
+            mediaType: pollData ? 'poll' : mediaType,
+            mediaUrl,
+            timestamp: msg.createdAt,
+            text: msg.body,
+            readAt,
+            status: readAt ? 'read' : otherReceipt?.deliveredAt ? 'delivered' : 'sent',
+            pollData,
+          };
+        }));
+        if (!active) return;
 
-      // Les accusés de lecture sont stockés dans message_receipts, séparément du contenu du message.
+        setMessages((prev) => {
+          const pendingLocals = prev.filter((message) => message.status === 'sending' || message.status === 'failed');
+          const serverIds = new Set(serverMessages.map((message) => message.id));
+          return [...serverMessages, ...pendingLocals.filter((message) => !serverIds.has(message.id))];
+        });
+        setLoading(false);
+
+        const lastIncoming = [...serverMessages].reverse().find((message) => message.senderId !== currentUser.id);
+        if (lastIncoming && lastIncoming.id !== lastMarkedReadRef.current) {
+          lastMarkedReadRef.current = lastIncoming.id;
+          messagingApi.markRead(chatId).catch((error) => {
+            console.warn('Accusé de lecture non confirmé :', error?.message || error);
+          });
+        }
+        setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 100);
+      } catch (error) {
+        if (!active) return;
+        console.error('Erreur flux messages Neon :', error);
+        setLoading(false);
+      }
+    };
+
+    const refreshIfCurrentConversation = (message) => {
+      if (message?.conversationId && message.conversationId !== chatId) return;
+      loadMessages();
     };
 
     loadMessages();
-
-    const channel = supabase
-      .channel(uniqueChannelName(`messages-${chatId}`))
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'messages', filter: `conversation_id=eq.${chatId}` },
-        loadMessages
-      )
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'message_attachments', filter: `conversation_id=eq.${chatId}` },
-        loadMessages
-      )
-      .subscribe();
+    connectMessagingSocket({
+      onError: (error) => console.warn('Socket messagerie :', error?.message || error),
+    }).then((connected) => {
+      if (!active) {
+        connected.disconnect();
+        return;
+      }
+      connection = connected;
+      connection.joinConversation(chatId);
+      connection.socket.on('message:new', refreshIfCurrentConversation);
+      connection.socket.on('message:updated', refreshIfCurrentConversation);
+      connection.socket.on('message:receipt', refreshIfCurrentConversation);
+    }).catch((error) => {
+      console.warn('Connexion temps réel impossible :', error?.message || error);
+    });
 
     return () => {
       active = false;
-      supabase.removeChannel(channel);
+      connection?.disconnect();
     };
   }, [chatId, currentUser]);
 
@@ -294,37 +295,22 @@ export default function ChatScreen({ navigation, route }) {
 
   const persistAttachmentMessage = async ({ uri, mimeType, fileName, text }) => {
     const uploaded = await uploadPrivateMedia(uri, { fileName, mimeType });
-    const { data: message, error: messageError } = await supabase
-      .from('messages')
-      .insert({
-        conversation_id: chatId,
-        sender_id: currentUser.id,
-        body: text,
-        type: 'TEXT',
-        client_message_id: Crypto.randomUUID(),
-      })
-      .select('id, created_at')
-      .single();
-    if (messageError) throw messageError;
-
-    const { error: attachmentError } = await supabase.from('message_attachments').insert({
-      message_id: message.id,
-      storage_key: uploaded.key,
-      media_asset_id: uploaded.mediaAssetId,
-      file_name: fileName,
-      mime_type: uploaded.mimeType,
-      size_bytes: uploaded.sizeBytes,
+    const message = await messagingApi.sendMessage(chatId, {
+      body: (text || '').trim() || 'Pièce jointe',
+      clientMessageId: Crypto.randomUUID(),
+      mediaAssetId: uploaded.mediaAssetId,
     });
-    if (attachmentError) {
-      await supabase.from('messages').delete().eq('id', message.id);
-      throw attachmentError;
-    }
     let mediaUrl = `tigris://${uploaded.key}`;
     try { mediaUrl = await getPrivateMediaDownloadUrl(uploaded.key); } catch {}
-    return { ...message, mediaUrl, mediaType: uploaded.mimeType.startsWith('image/') ? 'image' : uploaded.mimeType.startsWith('video/') ? 'video' : 'audio' };
+    return {
+      id: message.id,
+      created_at: message.createdAt,
+      mediaUrl,
+      mediaType: uploaded.mimeType.startsWith('image/') ? 'image' : uploaded.mimeType.startsWith('video/') ? 'video' : 'audio',
+    };
   };
 
-  // ─── ENVOI OPTIMISTE : LE SCHÉMA MESSAGES NE CONTIENT QUE BODY/TYPE ───
+  // ─── ENVOI OPTIMISTE VIA L'API NEON ───
   const sendOptimisticPayload = async ({ text, mediaType = 'text', mediaUrl = null, pollData = null }) => {
     if (!currentUser || !chatId) return;
     const tempId = makeTempId('temp');
@@ -337,19 +323,15 @@ export default function ChatScreen({ navigation, route }) {
     setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 50);
 
     try {
-      const { data, error } = await supabase.from('messages').insert({
-        conversation_id: chatId,
-        sender_id: currentUser.id,
+      const message = await messagingApi.sendMessage(chatId, {
         body: pollData ? JSON.stringify(pollData) : text,
-        type: 'TEXT',
-        client_message_id: Crypto.randomUUID(),
-      }).select('id, created_at').single();
-      if (error) throw error;
-      setMessages((prev) => prev.map((msg) =>
-        msg.id === tempId ? { ...msg, id: data.id, timestamp: data.created_at, status: 'sent' } : msg
-      ));
+        clientMessageId: Crypto.randomUUID(),
+      });
+      setMessages((prev) => reconcileOptimisticMessage(prev, tempId, message.id, {
+        timestamp: message.createdAt,
+      }));
     } catch (error) {
-      console.error('Erreur envoi message :', error);
+      console.error('Erreur envoi message Neon :', error);
       setMessages((prev) => prev.map((msg) => msg.id === tempId ? { ...msg, status: 'failed' } : msg));
     }
   };
@@ -376,19 +358,16 @@ export default function ChatScreen({ navigation, route }) {
           text: failedMsg.text || 'Média',
         });
       } else {
-        const result = await supabase.from('messages').insert({
-          conversation_id: chatId,
-          sender_id: currentUser.id,
-          body: failedMsg.text || '',
-          type: 'TEXT',
-          client_message_id: Crypto.randomUUID(),
-        }).select('id, created_at').single();
-        if (result.error) throw result.error;
-        data = result.data;
+        const result = await messagingApi.sendMessage(chatId, {
+          body: failedMsg.text || 'Message',
+          clientMessageId: Crypto.randomUUID(),
+        });
+        data = { id: result.id, created_at: result.createdAt };
       }
-      setMessages((prev) => prev.map((m) => m.id === failedMsg.id
-        ? { ...m, id: data.id, mediaUrl: data.mediaUrl || m.mediaUrl, timestamp: data.created_at, status: 'sent' }
-        : m));
+      setMessages((prev) => reconcileOptimisticMessage(prev, failedMsg.id, data.id, {
+        mediaUrl: data.mediaUrl || failedMsg.mediaUrl,
+        timestamp: data.created_at,
+      }));
     } catch (err) {
       console.error('Retry failed:', err);
       setMessages((prev) => prev.map((m) => m.id === failedMsg.id ? { ...m, status: 'failed' } : m));
@@ -446,9 +425,10 @@ export default function ChatScreen({ navigation, route }) {
         fileName: `voice_${chatId}_${Date.now()}.m4a`,
         text: 'Note vocale',
       });
-      setMessages((prev) => prev.map((m) => m.id === tempId
-        ? { ...m, id: data.id, mediaUrl: data.mediaUrl, timestamp: data.created_at, status: 'sent' }
-        : m));
+      setMessages((prev) => reconcileOptimisticMessage(prev, tempId, data.id, {
+        mediaUrl: data.mediaUrl,
+        timestamp: data.created_at,
+      }));
     } catch (error) {
       console.error('Erreur envoi note vocale :', error);
       setMessages((prev) => prev.map((m) => m.id.startsWith('temp_voice_') ? { ...m, status: 'failed' } : m));
@@ -493,9 +473,10 @@ export default function ChatScreen({ navigation, route }) {
         fileName: `chat_media_${Date.now()}.${isVideo ? 'mp4' : 'jpg'}`,
         text: label,
       });
-      setMessages((prev) => prev.map((m) => m.id === tempId
-        ? { ...m, id: data.id, mediaUrl: data.mediaUrl, timestamp: data.created_at, status: 'sent' }
-        : m));
+      setMessages((prev) => reconcileOptimisticMessage(prev, tempId, data.id, {
+        mediaUrl: data.mediaUrl,
+        timestamp: data.created_at,
+      }));
     } catch (error) {
       console.error('Erreur média :', error);
       localizedAlert('Envoi du média', error?.message || 'Le média n’a pas pu être envoyé.');
@@ -579,10 +560,14 @@ export default function ChatScreen({ navigation, route }) {
       prev.map((m) => (m.id === messageItem.id ? { ...m, pollData: updatedPoll } : m))
     );
 
-    await supabase
-      .from('messages')
-      .update({ body: JSON.stringify(updatedPoll) })
-      .eq('id', messageItem.id);
+    try {
+      await messagingApi.votePoll(chatId, messageItem.id, optionId);
+    } catch (error) {
+      setMessages((prev) =>
+        prev.map((message) => (message.id === messageItem.id ? { ...message, pollData: currentPoll } : message))
+      );
+      localizedAlert('Sondage', error.message || 'Impossible d’enregistrer votre vote.');
+    }
   };
 
   // ─── 📞 APPELS LIVEKIT FLUIDES ET RÉSISTANTS ───

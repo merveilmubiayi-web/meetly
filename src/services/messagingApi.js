@@ -34,8 +34,16 @@ export const messagingApi = {
   listMessages: (conversationId, options = {}) =>
     backendGet('/messaging/conversations/' + segment(conversationId) + '/messages' + queryString(options)),
 
-  createDirectConversation: (targetUserId) =>
-    backendPost('/messaging/direct', { targetUserId }),
+  createDirectConversation: async (targetUserId) => {
+    try {
+      return await backendPost('/messaging/direct', { targetUserId });
+    } catch (error) {
+      if (error.status === 404) {
+        error.message = 'Ce membre doit se connecter à la nouvelle version de Meetly et ouvrir l’onglet Discussions au moins une fois pour activer sa messagerie.';
+      }
+      throw error;
+    }
+  },
 
   createGroupConversation: (input) =>
     backendPost('/messaging/groups', input),
@@ -45,6 +53,9 @@ export const messagingApi = {
 
   editMessage: (conversationId, messageId, body) =>
     backendPatch('/messaging/conversations/' + segment(conversationId) + '/messages/' + segment(messageId), { body }),
+
+  votePoll: (conversationId, messageId, optionId) =>
+    backendPost('/messaging/conversations/' + segment(conversationId) + '/messages/' + segment(messageId) + '/poll-vote', { optionId }),
 
   deleteMessage: (conversationId, messageId) =>
     backendDelete('/messaging/conversations/' + segment(conversationId) + '/messages/' + segment(messageId)),
