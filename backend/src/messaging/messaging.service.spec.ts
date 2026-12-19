@@ -6,7 +6,7 @@ describe('MessagingService', () => {
     user: { findUnique: jest.fn(), findMany: jest.fn() },
     userBlock: { findFirst: jest.fn(), findMany: jest.fn() },
     mediaAsset: { findFirst: jest.fn() },
-    conversation: { upsert: jest.fn(), create: jest.fn(), findMany: jest.fn(), findUnique: jest.fn(), update: jest.fn() },
+    conversation: { upsert: jest.fn(), create: jest.fn(), findMany: jest.fn(), findUnique: jest.fn(), update: jest.fn(), delete: jest.fn() },
     conversationMember: { findFirst: jest.fn(), findMany: jest.fn(), upsert: jest.fn(), updateMany: jest.fn(), update: jest.fn() },
     message: { findFirst: jest.fn(), findMany: jest.fn(), findUnique: jest.fn(), create: jest.fn(), updateMany: jest.fn() },
     messageReceipt: { updateMany: jest.fn() },
