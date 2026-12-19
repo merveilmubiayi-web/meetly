@@ -430,10 +430,17 @@ export default function HomeScreen({ navigation, route }) {
     ]);
 
     if (storiesResult.error || postsResult.error) {
-      console.warn('Supabase feed failed:', storiesResult.error?.message || postsResult.error?.message);
+      const failedResults = [
+        storiesResult.error ? { table: 'stories', error: storiesResult.error } : null,
+        postsResult.error ? { table: 'posts', error: postsResult.error } : null,
+      ].filter(Boolean);
+      const details = failedResults
+        .map(({ table, error: queryError }) => `${table}: ${queryError.code || 'erreur'} — ${queryError.message || 'lecture impossible'}`)
+        .join(' | ');
+      console.error('Supabase feed query failed:', details, failedResults);
       // Une erreur pendant un rafraîchissement discret laisse le fil affiché tel quel.
       if (keepOlder) return;
-      setError('Les tables Supabase posts/stories doivent être créées.');
+      setError(`Impossible de charger le fil (${details}). Réessaie dans un instant.`);
       setLoading(false);
       return;
     }
