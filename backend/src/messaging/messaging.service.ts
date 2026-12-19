@@ -163,10 +163,31 @@ export class MessagingService {
     if (!target) throw new NotFoundException('User not found');
     await this.assertNoBlock([userId, targetUserId]);
     const relationship = await this.getRelationshipState(userId, targetUserId, supabaseAccessToken);
+    const directKey = [userId, targetUserId].sort().join(':');
+    const selectConversation = {
+      id: true,
+      type: true,
+      createdAt: true,
+      members: {
+        where: { leftAt: null },
+        select: { user: { select: safeUser }, role: true },
+      },
+    } as const;
+    const existingConversation = await this.database.conversation.findUnique({
+      where: { directKey },
+      select: selectConversation,
+    });
+    // The recipient may open an existing first-contact thread to read the request,
+    // but cannot create a new thread or reply until accepting the request.
+    if (existingConversation) {
+      if (!relationship.is_friend && !relationship.outgoing_pending && !relationship.incoming_pending) {
+        throw new ForbiddenException('Send a follow request before starting a message');
+      }
+      return existingConversation;
+    }
     if (!relationship.is_friend && !relationship.outgoing_pending) {
       throw new ForbiddenException('Send a follow request before starting a message');
     }
-    const directKey = [userId, targetUserId].sort().join(':');
     return this.database.conversation.upsert({
       where: { directKey },
       create: {
@@ -181,15 +202,7 @@ export class MessagingService {
         },
       },
       update: {},
-      select: {
-        id: true,
-        type: true,
-        createdAt: true,
-        members: {
-          where: { leftAt: null },
-          select: { user: { select: safeUser }, role: true },
-        },
-      },
+      select: selectConversation,
     });
   }
 
