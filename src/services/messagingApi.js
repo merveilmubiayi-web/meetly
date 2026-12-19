@@ -54,6 +54,9 @@ export const messagingApi = {
   editMessage: (conversationId, messageId, body) =>
     backendPatch('/messaging/conversations/' + segment(conversationId) + '/messages/' + segment(messageId), { body }),
 
+  votePoll: (conversationId, messageId, optionId) =>
+    backendPost('/messaging/conversations/' + segment(conversationId) + '/messages/' + segment(messageId) + '/poll-vote', { optionId }),
+
   deleteMessage: (conversationId, messageId) =>
     backendDelete('/messaging/conversations/' + segment(conversationId) + '/messages/' + segment(messageId)),
 
