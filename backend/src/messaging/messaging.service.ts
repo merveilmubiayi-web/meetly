@@ -89,6 +89,7 @@ export class MessagingService {
       attachments: {
         select: {
           id: true,
+          storageKey: true,
           fileName: true,
           mimeType: true,
           sizeBytes: true,
@@ -304,6 +305,15 @@ export class MessagingService {
         });
       }
     }
+    const attachment = input.mediaAssetId
+      ? await this.database.mediaAsset.findFirst({
+          where: { id: input.mediaAssetId, ownerId: userId, status: 'READY' },
+          select: { id: true, storageKey: true, originalName: true, mimeType: true, sizeBytes: true },
+        })
+      : null;
+    if (input.mediaAssetId && !attachment) {
+      throw new NotFoundException('Uploaded attachment not found');
+    }
     if (input.replyToId) {
       const parent = await this.database.message.findFirst({
         where: { id: input.replyToId, conversationId, deletedAt: null },
@@ -323,6 +333,17 @@ export class MessagingService {
           body,
           clientMessageId: input.clientMessageId,
           replyToId: input.replyToId,
+          ...(attachment ? {
+            attachments: {
+              create: {
+                storageKey: attachment.storageKey,
+                fileName: attachment.originalName,
+                mimeType: attachment.mimeType,
+                sizeBytes: attachment.sizeBytes,
+                mediaAssetId: attachment.id,
+              },
+            },
+          } : {}),
           receipts: {
             create: memberRows.map((member) => ({ userId: member.userId })),
           },
