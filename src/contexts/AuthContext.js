@@ -8,16 +8,36 @@ import { clearBackendSession } from '../services/backendApi';
 const AuthContext = createContext(null);
 const RECENT_ACCOUNTS_KEY = '@meetly/recent-accounts';
 
+function getIdentityMetadata(user) {
+  const metadata = user?.user_metadata || {};
+  const emailName = user?.email?.split('@')[0] || 'Meetly user';
+  const displayName = [metadata.name, metadata.full_name, metadata.fullName, metadata.display_name, metadata.user_name]
+    .find((value) => typeof value === 'string' && value.trim()) || emailName;
+  const avatarUrl = [metadata.avatar_url, metadata.picture, metadata.photo_url, metadata.profile_image_url]
+    .find((value) => typeof value === 'string' && value.trim()) || null;
+  return {
+    name: displayName.trim().slice(0, 80),
+    username: typeof metadata.username === 'string' && metadata.username.trim()
+      ? metadata.username.trim().replace(/^@/, '').slice(0, 30)
+      : null,
+    phone_number: typeof metadata.phoneNumber === 'string' && metadata.phoneNumber.trim()
+      ? metadata.phoneNumber.trim().slice(0, 30)
+      : null,
+    avatar_url: avatarUrl,
+  };
+}
+
 async function rememberAccount(user) {
   if (!user?.email) return;
   try {
     const stored = await AsyncStorage.getItem(RECENT_ACCOUNTS_KEY);
     const accounts = stored ? JSON.parse(stored) : [];
+    const metadata = getIdentityMetadata(user);
     const nextAccount = {
       id: user.id,
       email: user.email,
-      name: user.user_metadata?.name || user.email.split('@')[0],
-      avatarUrl: user.user_metadata?.avatar_url || null,
+      name: metadata.name,
+      avatarUrl: metadata.avatar_url,
     };
     const nextAccounts = [nextAccount, ...accounts.filter((account) => account.email !== user.email)].slice(0, 5);
     await AsyncStorage.setItem(RECENT_ACCOUNTS_KEY, JSON.stringify(nextAccounts));
@@ -29,20 +49,46 @@ async function rememberAccount(user) {
 
 async function ensureProfile(user) {
   if (!user) return null;
-  const profile = {
-    id: user.id,
-    name: user.user_metadata?.name || user.email?.split('@')[0] || 'Meetly user',
-    username: user.user_metadata?.username || null,
-    phone_number: user.user_metadata?.phoneNumber || null,
-    avatar_url: user.user_metadata?.avatar_url || null,
-  };
-  const { data, error } = await supabase
+  const metadata = getIdentityMetadata(user);
+  const candidate = { id: user.id, ...metadata };
+  const { data: inserted, error: insertError } = await supabase
     .from('profiles')
-    .upsert(profile, { onConflict: 'id', ignoreDuplicates: true })
+    .upsert(candidate, { onConflict: 'id', ignoreDuplicates: true })
     .select()
     .maybeSingle();
-  if (error) throw error;
-  return data || profile;
+  if (insertError) throw insertError;
+  if (inserted) return inserted;
+
+  const { data: existing, error: readError } = await supabase
+    .from('profiles')
+    .select('*')
+    .eq('id', user.id)
+    .maybeSingle();
+  if (readError) throw readError;
+  if (!existing) throw new Error('Le profil Meetly n’a pas pu être créé ou retrouvé.');
+
+  // Compléter uniquement les champs encore vides ou génériques : ne jamais écraser
+  // le nom, le pseudo ou la photo que la personne a déjà personnalisés dans Meetly.
+  const updates = {};
+  const genericNames = new Set(['', 'meetly user', user.email?.split('@')[0]?.toLowerCase()]);
+  if ((!existing.name || genericNames.has(String(existing.name).trim().toLowerCase())) && metadata.name) {
+    updates.name = metadata.name;
+  }
+  if (!existing.avatar_url && metadata.avatar_url) updates.avatar_url = metadata.avatar_url;
+  if (!existing.username && metadata.username) updates.username = metadata.username;
+  if (!existing.phone_number && metadata.phone_number) updates.phone_number = metadata.phone_number;
+
+  if (Object.keys(updates).length) {
+    const { data: updated, error: updateError } = await supabase
+      .from('profiles')
+      .update(updates)
+      .eq('id', user.id)
+      .select()
+      .maybeSingle();
+    if (updateError) throw updateError;
+    return updated || { ...existing, ...updates };
+  }
+  return existing;
 }
 
 export function AuthProvider({ children }) {
