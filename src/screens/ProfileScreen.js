@@ -313,10 +313,10 @@ export default function ProfileScreen() {
         photoURL: field === 'coverUrl' ? prev?.photoURL : signedUrl,
         coverUrl: field === 'coverUrl' ? signedUrl : prev?.coverUrl,
       }));
-      localizedAlert('Succès', field === 'coverUrl' ? 'Couverture mise à jour !' : 'Photo de profil mise à jour !');
+      // Mise à jour silencieuse : l’image apparaît immédiatement dans le profil.
     } catch (error) {
       console.error('Erreur téléversement profil:', error);
-      localizedAlert('Erreur', error.message || 'Le téléversement Tigris a échoué.');
+      // Les erreurs techniques sont journalisées sans bannière navigateur.
     } finally {
       setUploading(false);
     }
@@ -331,7 +331,7 @@ export default function ProfileScreen() {
       if (error) throw error;
       setUserData((prev) => ({ ...prev, bio: bioDraft }));
       setBioModalVisible(false);
-      localizedAlert('Profil', 'Description mise à jour.');
+      // La modification est reflétée directement dans le profil.
     } catch (_error) {
       localizedAlert('Erreur', "Impossible de mettre à jour ta description.");
     }
