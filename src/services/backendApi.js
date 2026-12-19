@@ -138,6 +138,39 @@ export async function backendPost(path, body, { retryUnauthorized = true } = {})
   }
 }
 
+export async function backendPutBinary(path, body, contentType, { retryUnauthorized = true } = {}) {
+  const send = async (token, supabaseToken) => {
+    const response = await fetch(API_BASE_URL + path, {
+      method: 'PUT',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': contentType,
+        Authorization: 'Bearer ' + token,
+        ...(supabaseToken ? { 'X-Supabase-Access-Token': supabaseToken } : {}),
+      },
+      body,
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const error = new Error(payload.message || 'Le transfert du fichier vers Meetly a échoué.');
+      error.status = response.status;
+      throw error;
+    }
+    return payload;
+  };
+
+  let token = await getBackendAccessToken();
+  let supabaseToken = await getCurrentSupabaseAccessToken();
+  try {
+    return await send(token, supabaseToken);
+  } catch (error) {
+    if (!retryUnauthorized || (error.status !== 401 && error.status !== 403)) throw error;
+    token = await getBackendAccessToken({ forceRefresh: true });
+    supabaseToken = await getCurrentSupabaseAccessToken();
+    return send(token, supabaseToken);
+  }
+}
+
 export async function backendGet(path, { retryUnauthorized = true } = {}) {
   let token = await getBackendAccessToken();
   let supabaseToken = await getCurrentSupabaseAccessToken();

@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Post, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Headers, HttpCode, Param, Post, Put, Req, UseGuards } from '@nestjs/common';
 import { AccessTokenGuard, AuthenticatedRequest } from '../auth/access-token.guard';
 import { MediaService } from './media.service';
 
@@ -17,6 +17,20 @@ export class MediaController {
       throw new BadRequestException('fileName, mimeType and sizeBytes are required');
     }
     return this.media.createUploadUrl(req.authUser!.userId, body);
+  }
+
+  @Put('upload/:mediaAssetId')
+  @HttpCode(200)
+  uploadBinary(
+    @Req() req: AuthenticatedRequest,
+    @Param('mediaAssetId') mediaAssetId: string,
+    @Headers('content-type') contentType: string,
+  ) {
+    const bytes = req.body;
+    if (!Buffer.isBuffer(bytes) || bytes.length < 1) {
+      throw new BadRequestException('A non-empty media body is required');
+    }
+    return this.media.uploadBinary(req.authUser!.userId, mediaAssetId, contentType, bytes);
   }
 
   @Post('confirm-upload')

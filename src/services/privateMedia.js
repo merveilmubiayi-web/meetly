@@ -1,4 +1,4 @@
-import { backendPost } from './backendApi';
+import { backendPost, backendPutBinary } from './backendApi';
 import { supabase } from '../lib/supabase';
 
 const MAX_MEDIA_BYTES = 25 * 1024 * 1024;
@@ -51,22 +51,17 @@ export async function uploadPrivateMedia(uri, {
     sizeBytes: actualSize,
   });
 
-  if (!upload.uploadUrl || upload.method !== 'PUT' || !upload.mediaAssetId || !upload.key) {
+  if (upload.method !== 'PUT' || !upload.mediaAssetId || !upload.key) {
     throw new Error('Le serveur a retourné des informations d’envoi invalides.');
   }
 
-  const putResponse = await fetch(upload.uploadUrl, {
-    method: 'PUT',
-    headers: upload.headers || { 'Content-Type': contentType },
-    body: blob,
-  });
-  if (!putResponse.ok) {
-    throw new Error('Le transfert vers le stockage privé a échoué.');
-  }
-
-  const confirmation = await backendPost('/media/confirm-upload', {
-    mediaAssetId: upload.mediaAssetId,
-  });
+  // Send binary bytes through the authenticated API. This avoids browser CORS
+  // failures against private Tigris bucket endpoints on the Vercel web app.
+  const confirmation = await backendPutBinary(
+    '/media/upload/' + encodeURIComponent(upload.mediaAssetId),
+    blob,
+    contentType,
+  );
   if (confirmation.status !== 'READY') {
     throw new Error('Le fichier envoyé n’a pas été validé par le serveur.');
   }

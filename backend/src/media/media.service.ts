@@ -122,6 +122,38 @@ export class MediaService {
     };
   }
 
+  async uploadBinary(userId: string, mediaAssetId: string, contentType: string, bytes: Buffer) {
+    const asset = await this.database.mediaAsset.findFirst({
+      where: { id: mediaAssetId, ownerId: userId },
+      select: { id: true, storageKey: true, mimeType: true, sizeBytes: true, status: true },
+    });
+    if (!asset) throw new NotFoundException('Media asset not found');
+    if (asset.status !== 'PENDING') throw new BadRequestException('Media upload is no longer pending');
+    if (contentType?.split(';')[0].trim().toLowerCase() !== asset.mimeType) {
+      throw new BadRequestException('Uploaded content type does not match the declared media type');
+    }
+    if (!Buffer.isBuffer(bytes) || bytes.length < 1 || bytes.length > MAX_FILE_SIZE ||
+        BigInt(bytes.length) !== asset.sizeBytes) {
+      throw new BadRequestException('Uploaded file size does not match the declared media size');
+    }
+
+    let response: Response;
+    try {
+      response = await fetch(this.presign('PUT', asset.storageKey, asset.mimeType), {
+        method: 'PUT',
+        headers: { 'Content-Type': asset.mimeType },
+        // Convert Node's Buffer to a plain Uint8Array for the Fetch BodyInit type.
+        body: new Uint8Array(bytes),
+      });
+    } catch {
+      throw new InternalServerErrorException('Unable to transfer media to private storage');
+    }
+    if (!response.ok) {
+      throw new BadRequestException('Private storage rejected the media upload');
+    }
+    return this.confirmUpload(userId, mediaAssetId);
+  }
+
   async confirmUpload(userId: string, mediaAssetId: string) {
     const asset = await this.database.mediaAsset.findFirst({
       where: { id: mediaAssetId, ownerId: userId },

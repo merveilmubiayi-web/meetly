@@ -14,6 +14,12 @@ async function bootstrap(): Promise<void> {
   // LiveKit signs the exact request bytes. Parse its webhook MIME as a Buffer
   // before the normal JSON parser can transform the payload.
   app.use(raw({ type: 'application/webhook+json', limit: '1mb' }));
+  // Keep binary media uploads out of JSON parsing; the authenticated media
+  // controller proxies these bytes to Tigris without browser-to-bucket CORS.
+  app.use(raw({ type: [
+    'image/jpeg', 'image/png', 'image/webp', 'image/gif',
+    'video/mp4', 'video/quicktime', 'video/webm', 'audio/mp4', 'application/pdf',
+  ], limit: '26mb' }));
   app.use(json({ limit: '1mb' }));
 
   app.use(helmet());
