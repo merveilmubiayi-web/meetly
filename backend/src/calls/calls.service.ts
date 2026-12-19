@@ -148,6 +148,12 @@ export class CallsService {
       throw new ForbiddenException('A valid Supabase session is required');
     }
     try {
+      const authResponse = await fetch(new URL('/auth/v1/user', supabaseUrl), {
+        headers: { apikey: anonKey, Authorization: 'Bearer ' + supabaseAccessToken },
+      });
+      if (!authResponse.ok) throw new Error('Invalid Supabase session');
+      const authUser = await authResponse.json() as { id?: string };
+      if (authUser.id !== userId) throw new Error('Session identity mismatch');
       const response = await fetch(new URL('/rest/v1/rpc/get_relationship_state', supabaseUrl), {
         method: 'POST',
         headers: {
