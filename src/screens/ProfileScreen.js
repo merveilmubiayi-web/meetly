@@ -10,7 +10,7 @@ import { getAvatarUri, getCoverColor } from '../constants/assets';
 import { useThemeStyles } from '../constants/themeStyles';
 import { supabase } from '../lib/supabase';
 import { appCache, CACHE_KEYS } from '../utils/cache';
-import { uploadPrivateMedia, getPrivateMediaDownloadUrl } from '../services/privateMedia';
+import { uploadPrivateMedia, getPrivateMediaDownloadUrl, resolveMediaReference } from '../services/privateMedia';
 import { uniqueChannelName } from '../utils/realtime';
 import {
   BackIcon,
@@ -126,9 +126,15 @@ export default function ProfileScreen() {
     if (reactionsError) console.warn('Likes could not be loaded:', reactionsError.message);
 
     const reactionRows = reactions || [];
-    const posts = rows.map((post) => {
+    const posts = await Promise.all(rows.map(async (post) => {
       const postReactions = reactionRows.filter((reaction) => reaction.post_id === post.id);
       const media = (post.post_media || []).sort((a, b) => a.position - b.position)[0];
+      let mediaUrl = null;
+      try {
+        mediaUrl = await resolveMediaReference(media?.url || null);
+      } catch (error) {
+        console.warn('Profile post media could not be resolved:', error?.message || error);
+      }
       return {
         ...post,
         authorId: post.author_id,
@@ -136,13 +142,13 @@ export default function ProfileScreen() {
         author_avatar: avatarUrl,
         caption: post.text,
         type: media?.media_type || 'text',
-        media_url: media?.url || null,
-        mediaUrl: media?.url || null,
+        media_url: mediaUrl,
+        mediaUrl,
         likedBy: postReactions.map((reaction) => reaction.user_id),
         isPinned: false,
         likesCount: postReactions.length,
       };
-    });
+    }));
     setUserPosts(posts);
     setTotalLikes(reactionRows.length);
     setFollowersCount(followersResult.count || 0);
