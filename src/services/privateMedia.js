@@ -1,4 +1,4 @@
-import { backendPost } from './backendApi';
+import { backendPost, backendPutBinary } from './backendApi';
 import { supabase } from '../lib/supabase';
 
 const MAX_MEDIA_BYTES = 25 * 1024 * 1024;
