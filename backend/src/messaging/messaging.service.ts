@@ -58,6 +58,8 @@ export class MessagingService {
           select: {
             id: true,
             type: true,
+            title: true,
+            createdById: true,
             members: {
               where: { leftAt: null },
               select: { userId: true },
@@ -447,14 +449,90 @@ export class MessagingService {
     return { added: true };
   }
 
+  async renameGroup(actorId: string, conversationId: string, title: string) {
+    const membership = await this.assertMember(actorId, conversationId);
+    if (membership.conversation.type !== 'GROUP') throw new BadRequestException('Not a group conversation');
+    if (membership.role !== 'ADMIN') throw new ForbiddenException('Only group admins can rename the group');
+    const normalized = title?.trim();
+    if (!normalized || normalized.length > 60) throw new BadRequestException('Group title must contain 1 to 60 characters');
+    return this.database.conversation.update({
+      where: { id: conversationId },
+      data: { title: normalized },
+      select: { id: true, title: true, updatedAt: true },
+    });
+  }
+
+  async setGroupAdmin(actorId: string, conversationId: string, targetUserId: string, isAdmin: boolean) {
+    const membership = await this.assertMember(actorId, conversationId);
+    if (membership.conversation.type !== 'GROUP' || membership.conversation.createdById !== actorId) {
+      throw new ForbiddenException('Only the group owner can manage administrators');
+    }
+    if (targetUserId === actorId) throw new BadRequestException('The owner role cannot be changed');
+    const target = await this.database.conversationMember.findFirst({
+      where: { conversationId, userId: targetUserId, leftAt: null },
+      select: { role: true },
+    });
+    if (!target) throw new NotFoundException('Member not found');
+    await this.database.conversationMember.update({
+      where: { conversationId_userId: { conversationId, userId: targetUserId } },
+      data: { role: isAdmin ? 'ADMIN' : 'MEMBER' },
+    });
+    return { updated: true, role: isAdmin ? 'ADMIN' : 'MEMBER' };
+  }
+
+  async leaveGroup(userId: string, conversationId: string) {
+    const membership = await this.assertMember(userId, conversationId);
+    if (membership.conversation.type !== 'GROUP') throw new BadRequestException('Not a group conversation');
+    const now = new Date();
+    return this.database.$transaction(async (tx) => {
+      const active = await tx.conversationMember.findMany({
+        where: { conversationId, leftAt: null, userId: { not: userId } },
+        orderBy: [{ role: 'desc' }, { joinedAt: 'asc' }],
+        select: { userId: true, role: true },
+      });
+      if (membership.conversation.createdById === userId && active.length > 0) {
+        const successor = active.find((member) => member.role === 'ADMIN') ?? active[0];
+        await tx.conversation.update({ where: { id: conversationId }, data: { createdById: successor.userId } });
+      }
+      await tx.conversationMember.update({
+        where: { conversationId_userId: { conversationId, userId } },
+        data: { leftAt: now },
+      });
+      if (membership.conversation.createdById === userId && active.length === 0) {
+        await tx.conversation.delete({ where: { id: conversationId } });
+        return { left: true, deleted: true };
+      }
+      return { left: true, deleted: false };
+    });
+  }
+
+  async deleteGroup(actorId: string, conversationId: string) {
+    const membership = await this.assertMember(actorId, conversationId);
+    if (membership.conversation.type !== 'GROUP' || membership.conversation.createdById !== actorId) {
+      throw new ForbiddenException('Only the group owner can delete the group');
+    }
+    await this.database.conversation.delete({ where: { id: conversationId } });
+    return { deleted: true };
+  }
+
   async removeMember(actorId: string, conversationId: string, targetUserId: string) {
     const membership = await this.assertMember(actorId, conversationId);
     if (membership.conversation.type !== 'GROUP') {
       throw new BadRequestException('Direct conversation members cannot be removed');
     }
-    if (actorId !== targetUserId && membership.role !== 'ADMIN') {
-      throw new ForbiddenException('Only group admins can remove other members');
+    const isOwner = membership.conversation.createdById === actorId;
+    if (targetUserId === membership.conversation.createdById && actorId !== targetUserId) {
+      throw new ForbiddenException('The group owner cannot be removed');
     }
+    const targetMembership = await this.database.conversationMember.findFirst({
+      where: { conversationId, userId: targetUserId, leftAt: null },
+      select: { role: true },
+    });
+    if (!targetMembership) throw new NotFoundException('Member not found');
+    if (actorId !== targetUserId && !isOwner && (membership.role !== 'ADMIN' || targetMembership.role === 'ADMIN')) {
+      throw new ForbiddenException('Insufficient permissions to remove this member');
+    }
+    if (actorId === targetUserId) return this.leaveGroup(actorId, conversationId);
     const target = await this.database.conversationMember.updateMany({
       where: { conversationId, userId: targetUserId, leftAt: null },
       data: { leftAt: new Date() },
