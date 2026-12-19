@@ -5,6 +5,7 @@ describe('MessagingService', () => {
   const database = {
     user: { findUnique: jest.fn(), findMany: jest.fn() },
     userBlock: { findFirst: jest.fn(), findMany: jest.fn() },
+    mediaAsset: { findFirst: jest.fn() },
     conversation: { upsert: jest.fn(), create: jest.fn(), findMany: jest.fn(), findUnique: jest.fn(), update: jest.fn() },
     conversationMember: { findFirst: jest.fn(), findMany: jest.fn(), upsert: jest.fn(), updateMany: jest.fn(), update: jest.fn() },
     message: { findFirst: jest.fn(), findMany: jest.fn(), findUnique: jest.fn(), create: jest.fn(), updateMany: jest.fn() },
@@ -22,6 +23,7 @@ describe('MessagingService', () => {
     jest.clearAllMocks();
     service = new MessagingService(database as never, gateway as never);
     database.userBlock.findFirst.mockResolvedValue(null);
+    database.mediaAsset.findFirst.mockResolvedValue(null);
   });
 
   it('rejects direct messages to oneself', async () => {
@@ -49,6 +51,17 @@ describe('MessagingService', () => {
     });
     await expect(service.sendMessage('sender', 'conversation', { body: '   ' }))
       .rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('rejects an attachment that is not READY or owned by the sender', async () => {
+    database.conversationMember.findFirst.mockResolvedValue({
+      role: 'MEMBER',
+      conversation: { id: 'conversation', type: 'GROUP', members: [{ userId: 'sender' }] },
+    });
+    database.mediaAsset.findFirst.mockResolvedValue(null);
+    await expect(service.sendMessage('sender', 'conversation', {
+      body: 'Photo', mediaAssetId: '00000000-0000-4000-8000-000000000001',
+    })).rejects.toBeInstanceOf(NotFoundException);
   });
 
   it('rejects group member management by non-admins', async () => {
