@@ -2,6 +2,9 @@ import { AudioRecorder, createAudioPlayer, requestRecordingPermissionsAsync, set
 import * as Clipboard from 'expo-clipboard';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Svg, { Circle } from 'react-native-svg';
+import MicIcon from '../components/icons/MicIcon';
+import { subscribePostPublishEvents } from '../utils/postPublishEvents';
 import { Animated, Easing, FlatList, Image, KeyboardAvoidingView, Modal, Platform, ScrollView, Share, StatusBar, StyleSheet, View } from 'react-native';
 import VideoPreview from '../components/VideoPreview';
 import { useI18n } from '../i18n/I18nContext';
@@ -104,6 +107,7 @@ export default function HomeScreen({ navigation, route }) {
   const [modalAudioUploading, setModalAudioUploading] = useState(false);
   const [playingCommentId, setPlayingCommentId] = useState(null);
   const [audioSound, setAudioSound] = useState(null);
+  const [postPublishProgress, setPostPublishProgress] = useState(null);
 
   const commentsListenerRef = useRef(null);
   const modalRecordingInterval = useRef(null);
@@ -237,6 +241,7 @@ export default function HomeScreen({ navigation, route }) {
     const { data, error } = await supabase.from('comments').insert({
       post_id: postId,
       author_id: user.id,
+      text: commentBody,
       body: commentBody,
       media_type: mediaType,
       media_url: mediaUrl || null,
@@ -293,6 +298,7 @@ export default function HomeScreen({ navigation, route }) {
       }
     } catch (error) {
       console.error('Erreur ajout commentaire:', error);
+      localizedAlert('Erreur de commentaire', error?.message || 'Impossible d’envoyer ce commentaire.');
     }
   };
 
@@ -488,6 +494,31 @@ export default function HomeScreen({ navigation, route }) {
     setLoading(false);
     setError(null);
   }, []);
+
+  useEffect(() => {
+    let dismissTimer = null;
+    const unsubscribe = subscribePostPublishEvents((event) => {
+      if (event.type === 'started') {
+        setPostPublishProgress({ progress: 1 });
+      } else if (event.type === 'progress') {
+        setPostPublishProgress((current) => current
+          ? { ...current, progress: Math.max(current.progress || 1, event.progress || 1) }
+          : current);
+      } else if (event.type === 'completed') {
+        setPostPublishProgress({ progress: 100 });
+        loadFeed({ keepOlder: true }).finally(() => {
+          dismissTimer = setTimeout(() => setPostPublishProgress(null), 850);
+        });
+      } else if (event.type === 'failed') {
+        setPostPublishProgress(null);
+        localizedAlert('Erreur de publication', event.message || 'La publication n’a pas pu être envoyée.');
+      }
+    });
+    return () => {
+      unsubscribe();
+      if (dismissTimer) clearTimeout(dismissTimer);
+    };
+  }, [loadFeed, localizedAlert]);
 
   useEffect(() => {
     let active = true;
@@ -929,6 +960,32 @@ export default function HomeScreen({ navigation, route }) {
         </TouchableOpacity>
       </View>
 
+      {postPublishProgress ? (
+        <View style={styles.publishProgressBanner}>
+          <View style={styles.publishProgressRing}>
+            <Svg width={44} height={44} viewBox="0 0 44 44">
+              <Circle cx="22" cy="22" r="18" stroke="#393943" strokeWidth="4" fill="none" />
+              <Circle
+                cx="22" cy="22" r="18"
+                stroke="#ffffff"
+                strokeWidth="4"
+                fill="none"
+                strokeLinecap="round"
+                strokeDasharray={2 * Math.PI * 18}
+                strokeDashoffset={2 * Math.PI * 18 * (1 - (postPublishProgress.progress || 1) / 100)}
+                rotation="-90"
+                origin="22, 22"
+              />
+            </Svg>
+            <Text style={styles.publishProgressPercent}>{Math.round(postPublishProgress.progress || 1)}%</Text>
+          </View>
+          <View style={styles.publishProgressCopy}>
+            <Text style={styles.publishProgressTitle}>Publication en cours</Text>
+            <Text style={styles.publishProgressSubtitle}>Votre contenu arrive dans le fil…</Text>
+          </View>
+        </View>
+      ) : null}
+
       {loading ? (
         <View style={[styles.centerLoading, { paddingBottom: 92 + insets.bottom }]}> 
           <SkeletonLoader style={styles.skeletonHeader} />
@@ -1099,7 +1156,7 @@ export default function HomeScreen({ navigation, route }) {
                       }
                     }}
                   >
-                    <Text style={styles.voiceButtonText}>{modalRecording ? '⏹️' : '🎙️'}</Text>
+                    {modalRecording ? <View style={styles.recordingStopMark} /> : <MicIcon size={22} color="#ffffff" />}
                   </TouchableOpacity>
                   <TextInput
                     style={styles.commentModalInput} 
@@ -1227,6 +1284,44 @@ const styles = StyleSheet.create({
     borderRadius: 17,
     borderWidth: 1,
     borderColor: '#a613c4',
+  },
+  publishProgressBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginHorizontal: 14,
+    marginTop: 10,
+    marginBottom: 6,
+    padding: 12,
+    borderRadius: 16,
+    backgroundColor: '#17171d',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.09)',
+  },
+  publishProgressRing: {
+    width: 44,
+    height: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  publishProgressPercent: {
+    position: 'absolute',
+    color: '#fff',
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  publishProgressCopy: {
+    marginLeft: 12,
+    flex: 1,
+  },
+  publishProgressTitle: {
+    color: '#fff',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  publishProgressSubtitle: {
+    color: '#9b9ba7',
+    fontSize: 11,
+    marginTop: 3,
   },
   centerLoading: {
     flex: 1,
@@ -1664,12 +1759,20 @@ const styles = StyleSheet.create({
     paddingBottom: 10,
   },
   voiceButton: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: '#27272f',
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#202027',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.14)',
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  recordingStopMark: {
+    width: 12,
+    height: 12,
+    borderRadius: 3,
+    backgroundColor: '#ffffff',
   },
   voiceButtonRecording: {
     backgroundColor: '#c4295a',
