@@ -119,7 +119,19 @@ export default function RegisterScreen({ navigation }) {
           },
         },
       });
-      if (error) throw error;
+      if (error) {
+        const alreadyRegistered = error.code === 'user_already_exists'
+          || /user already registered|already registered/i.test(error.message || '');
+        if (alreadyRegistered) {
+          localizedAlert(
+            'Compte déjà existant',
+            'Cette adresse e-mail possède déjà un compte Meetly. Connecte-toi avec cette adresse ou utilise « Se connecter avec Google » si tu avais créé ton compte avec Google.'
+          );
+          navigation.replace('LoginScreen', { email: trimmedEmail });
+          return;
+        }
+        throw error;
+      }
       if (data.session) {
         // AuthProvider switches to the authenticated navigator as soon as the
         // Supabase auth event arrives. Do not navigate to HomeScreen here:
