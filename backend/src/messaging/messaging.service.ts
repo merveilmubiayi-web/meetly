@@ -187,8 +187,12 @@ export class MessagingService {
     });
   }
 
-  async listConversations(userId: string, cursor?: string, rawLimit?: string) {
+  async listConversations(userId: string, cursor?: string, rawLimit?: string, rawSearch?: string, rawFilter?: string) {
     const limit = this.parseLimit(rawLimit);
+    const search = rawSearch?.trim();
+    if (search && search.length > 100) throw new BadRequestException('Search must be 100 characters or fewer');
+    const filter = rawFilter ?? 'inbox';
+    if (!['inbox', 'unread', 'groups'].includes(filter)) throw new BadRequestException('Invalid conversation filter');
     if (cursor) {
       const membership = await this.database.conversationMember.findFirst({
         where: { userId, conversationId: cursor, leftAt: null, archivedAt: null },
@@ -198,7 +202,31 @@ export class MessagingService {
     }
     const rows = await this.database.conversation.findMany({
       where: {
-        members: { some: { userId, leftAt: null, archivedAt: null } },
+        AND: [
+          { members: { some: { userId, leftAt: null, archivedAt: null } } },
+          ...(filter === 'groups' ? [{ type: 'GROUP' as const }] : []),
+          ...(filter === 'unread' ? [{
+            messages: {
+              some: {
+                deletedAt: null,
+                senderId: { not: userId },
+                receipts: { some: { userId, readAt: null } },
+              },
+            },
+          }] : []),
+          ...(search ? [{
+            OR: [
+              { title: { contains: search, mode: 'insensitive' as const } },
+              { members: { some: { leftAt: null, userId: { not: userId }, user: {
+                OR: [
+                  { displayName: { contains: search, mode: 'insensitive' as const } },
+                  { username: { contains: search, mode: 'insensitive' as const } },
+                ],
+              } } } },
+              { messages: { some: { deletedAt: null, body: { contains: search, mode: 'insensitive' as const } } } },
+            ],
+          }] : []),
+        ],
       },
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       take: limit + 1,
