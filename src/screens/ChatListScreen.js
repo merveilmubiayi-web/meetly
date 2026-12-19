@@ -244,6 +244,9 @@ export default function ChatListScreen({ navigation }) {
           return;
         }
         socketRef.current = connection;
+        itemsRef.current.filter((item) => !item.is_group).forEach((item) => {
+          connection.joinConversation(item.conversation_id);
+        });
         connection.socket.on('message:new', refresh);
         connection.socket.on('message:receipt', refresh);
       })
