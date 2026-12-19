@@ -141,12 +141,38 @@ export class CallsService {
     }
   }
 
+  private async assertSupabaseFriends(userId: string, otherUserId: string, supabaseAccessToken?: string) {
+    const supabaseUrl = this.config.get<string>('SUPABASE_URL');
+    const anonKey = this.config.get<string>('SUPABASE_ANON_KEY');
+    if (!supabaseUrl || !anonKey || !supabaseAccessToken) {
+      throw new ForbiddenException('A valid Supabase session is required');
+    }
+    try {
+      const response = await fetch(new URL('/rest/v1/rpc/get_relationship_state', supabaseUrl), {
+        method: 'POST',
+        headers: {
+          apikey: anonKey,
+          Authorization: 'Bearer ' + supabaseAccessToken,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ p_other_user: otherUserId }),
+      });
+      if (!response.ok) throw new Error('Relationship status could not be verified');
+      const state = await response.json() as { is_friend?: boolean };
+      if (!state.is_friend) throw new ForbiddenException('Calls are available only between friends');
+    } catch (error) {
+      if (error instanceof ForbiddenException) throw error;
+      throw new ForbiddenException('Could not verify friendship for this call');
+    }
+  }
+
   async create(userId: string, targetUserId: string, type: 'AUDIO' | 'VIDEO', supabaseAccessToken?: string) {
     if (userId === targetUserId) throw new BadRequestException('Cannot call yourself');
     const target = await this.db.user.findUnique({ where: { id: targetUserId }, select: { id: true } });
     if (!target) throw new NotFoundException('User not found');
     await this.assertParticipantsNotBlocked(userId, targetUserId);
     await this.assertSupabaseNotBlocked(userId, targetUserId, supabaseAccessToken);
+    await this.assertSupabaseFriends(userId, targetUserId, supabaseAccessToken);
 
     const id = randomUUID();
     const roomName = `meetly-${id}`;
@@ -209,6 +235,7 @@ export class CallsService {
     if (member.call.startedById === userId) throw new ForbiddenException('Caller cannot accept their own call');
     await this.assertParticipantsNotBlocked(userId, member.call.startedById);
     await this.assertSupabaseNotBlocked(userId, member.call.startedById, supabaseAccessToken);
+    await this.assertSupabaseFriends(userId, member.call.startedById, supabaseAccessToken);
     const now = new Date();
     const result = await this.db.$transaction(async (tx) => {
       const changed = await tx.call.updateMany({
@@ -359,6 +386,7 @@ export class CallsService {
     if (!otherParticipant) throw new NotFoundException('Call participant not found');
     await this.assertSupabaseNotBlocked(userId, otherParticipant.userId, supabaseAccessToken);
     await this.assertParticipantsNotBlocked(userId, otherParticipant.userId);
+    await this.assertSupabaseFriends(userId, otherParticipant.userId, supabaseAccessToken);
 
     const apiKey = this.config.get<string>('LIVEKIT_API_KEY');
     const secret = this.config.get<string>('LIVEKIT_API_SECRET');
