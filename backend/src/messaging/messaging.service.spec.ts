@@ -151,6 +151,38 @@ describe('MessagingService', () => {
     }));
   });
 
+  it('moves a member vote from one poll option to another', async () => {
+    const initialPoll = {
+      question: 'Choix ?',
+      options: [
+        { id: 'option-a', text: 'A', votes: ['voter'] },
+        { id: 'option-b', text: 'B', votes: [] },
+      ],
+    };
+    const updatedPoll = {
+      ...initialPoll,
+      options: [
+        { id: 'option-a', text: 'A', votes: [] },
+        { id: 'option-b', text: 'B', votes: ['voter'] },
+      ],
+    };
+    database.conversationMember.findFirst.mockResolvedValue({
+      role: 'MEMBER',
+      conversation: { id: 'conversation', type: 'DIRECT', members: [{ userId: 'voter' }, { userId: 'author' }] },
+    });
+    database.message.findFirst.mockResolvedValue({ id: 'poll-1', body: JSON.stringify(initialPoll) });
+    database.message.updateMany.mockResolvedValue({ count: 1 });
+    database.message.findUnique.mockResolvedValue({
+      id: 'poll-1', conversationId: 'conversation', body: JSON.stringify(updatedPoll), attachments: [],
+    });
+
+    await service.votePoll('voter', 'conversation', 'poll-1', 'option-b');
+
+    expect(database.message.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ body: JSON.stringify(updatedPoll) }),
+    }));
+  });
+
   it('rejects a vote for an option that does not exist', async () => {
     database.conversationMember.findFirst.mockResolvedValue({
       role: 'MEMBER',
