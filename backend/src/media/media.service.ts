@@ -237,10 +237,34 @@ export class MediaService {
     }
     const asset = await this.database.mediaAsset.findFirst({
       where: { storageKey: key, status: 'READY' },
-      select: { id: true, ownerId: true },
+      select: {
+        id: true,
+        ownerId: true,
+        messageAttachment: {
+          select: {
+            message: {
+              select: {
+                conversation: {
+                  select: {
+                    members: {
+                      where: { userId, leftAt: null },
+                      select: { userId: true },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
     });
     if (!asset) throw new NotFoundException('Media object not found');
-    if (asset.ownerId !== userId && !(await this.canReadSharedMedia(userId, key, supabaseAccessToken))) {
+    const isConversationMember = (asset as typeof asset & {
+      messageAttachment?: { message?: { conversation?: { members?: Array<{ userId: string }> } } } | null;
+    }).messageAttachment?.message?.conversation?.members?.length;
+    const isSharedInNeonConversation = Boolean(isConversationMember);
+    if (asset.ownerId !== userId && !isSharedInNeonConversation &&
+        !(await this.canReadSharedMedia(userId, key, supabaseAccessToken))) {
       throw new NotFoundException('Media object not found');
     }
     return {
