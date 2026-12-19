@@ -16,6 +16,7 @@ import { CreateGroupConversationDto } from './dto/create-group-conversation.dto'
 import { SendMessageDto } from './dto/send-message.dto';
 import { EditMessageDto } from './dto/edit-message.dto';
 import { AddMemberDto } from './dto/add-member.dto';
+import { VotePollDto } from './dto/vote-poll.dto';
 import { MessagingService } from './messaging.service';
 
 @Controller('messaging')
@@ -73,6 +74,16 @@ export class MessagingController {
     @Body() body: EditMessageDto,
   ) {
     return this.messaging.editMessage(req.authUser!.userId, id, messageId, body.body);
+  }
+
+  @Post('conversations/:conversationId/messages/:messageId/poll-vote')
+  votePoll(
+    @Req() req: AuthenticatedRequest,
+    @Param('conversationId') id: string,
+    @Param('messageId') messageId: string,
+    @Body() body: VotePollDto,
+  ) {
+    return this.messaging.votePoll(req.authUser!.userId, id, messageId, body.optionId);
   }
 
   @Delete('conversations/:conversationId/messages/:messageId')
