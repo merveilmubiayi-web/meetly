@@ -133,6 +133,7 @@ export default function ChatScreen({ navigation, route }) {
   useEffect(() => {
     if (!currentUser?.id || !recipientId) return undefined;
     let active = true;
+    setRelationship({ is_friend: false, outgoing_pending: false, incoming_pending: false });
     const refreshRelationship = async () => {
       const { data, error } = await supabase.rpc('get_relationship_state', { p_other_user: recipientId });
       if (!active) return;
