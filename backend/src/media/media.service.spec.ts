@@ -109,7 +109,7 @@ describe('MediaService', () => {
     expect(fetchSpy).toHaveBeenNthCalledWith(1, expect.stringContaining('X-Amz-SignedHeaders=content-type%3Bhost'), {
       method: 'PUT',
       headers: { 'Content-Type': 'image/jpeg' },
-      body: Buffer.from('test'),
+      body: new Uint8Array(Buffer.from('test')),
     });
     expect(database.mediaAsset.update).toHaveBeenCalledWith({
       where: { id: 'asset-123' },
