@@ -60,3 +60,51 @@ describe('CallsService accepted call access', () => {
     }));
   });
 });
+
+
+describe('CallsService friendship authorization', () => {
+  const makeService = () => {
+    const config = {
+      get: jest.fn((key: string) => key === 'SUPABASE_URL' ? 'https://meetly-test.supabase.co' : 'test-anon-key'),
+    };
+    const service = new CallsService({} as never, {} as never, config as never, { emitToUser: jest.fn() } as never);
+    return service as unknown as {
+      assertSupabaseFriends: (userId: string, otherUserId: string, token?: string) => Promise<void>;
+    };
+  };
+  const response = (payload: unknown, ok = true) => ({
+    ok,
+    json: async () => payload,
+  }) as Response;
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it('allows a valid Supabase user only when both accepted follow edges exist', async () => {
+    const service = makeService();
+    jest.spyOn(global, 'fetch')
+      .mockResolvedValueOnce(response({ id: 'user-a' }))
+      .mockResolvedValueOnce(response({ is_friend: true }));
+
+    await expect(service.assertSupabaseFriends('user-a', 'user-b', 'valid-token')).resolves.toBeUndefined();
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('rejects calls when the users are not reciprocal friends', async () => {
+    const service = makeService();
+    jest.spyOn(global, 'fetch')
+      .mockResolvedValueOnce(response({ id: 'user-a' }))
+      .mockResolvedValueOnce(response({ is_friend: false }));
+
+    await expect(service.assertSupabaseFriends('user-a', 'user-b', 'valid-token'))
+      .rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('rejects a Supabase token that belongs to a different user', async () => {
+    const service = makeService();
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(response({ id: 'attacker' }));
+
+    await expect(service.assertSupabaseFriends('user-a', 'user-b', 'other-token'))
+      .rejects.toBeInstanceOf(ForbiddenException);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+});
