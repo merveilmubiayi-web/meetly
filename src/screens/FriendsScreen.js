@@ -176,13 +176,12 @@ export default function FriendsScreen({ navigation }) {
         const { data: targetProfile, error: profileError } = await supabase
           .from('profiles').select('is_public').eq('id', item.id).maybeSingle();
         if (profileError) throw profileError;
-        const status = targetProfile?.is_public ? 'ACCEPTED' : 'PENDING';
+        const status = 'PENDING';
         followStatus = status;
-        result = await supabase.from('follows').insert({
-          follower_id: currentUserId,
-          following_id: item.id,
-          status,
-        });
+        result = await supabase.from('follows').upsert(
+          { follower_id: currentUserId, following_id: item.id, status },
+          { onConflict: 'follower_id,following_id', ignoreDuplicates: true }
+        );
       } else {
         result = await supabase.from('follows')
           .delete().eq('follower_id', currentUserId).eq('following_id', item.id);
@@ -225,12 +224,11 @@ export default function FriendsScreen({ navigation }) {
     if (!currentUserId || busyIds[item.id]) return;
     setBusy(item.id, true);
     try {
-      const { error } = await supabase.from('follows')
-        .update({ status: 'ACCEPTED' })
-        .eq('follower_id', item.id)
-        .eq('following_id', currentUserId)
-        .eq('status', 'PENDING');
+      const { data: accepted, error } = await supabase.rpc('accept_follow_request', {
+        p_requester_id: item.id,
+      });
       if (error) throw error;
+      if (!accepted?.accepted || !accepted?.is_friend) throw new Error('La demande n’a pas été confirmée.');
       await supabase.from('notifications').insert({
         recipient_id: item.id,
         sender_id: currentUserId,
@@ -349,7 +347,7 @@ export default function FriendsScreen({ navigation }) {
   const renderUserItem = ({ item }) => {
     const sub = subtitle(item);
     const busy = Boolean(busyIds[item.id]);
-    const canMessage = item.i_follow || item.follows_me;
+    const canMessage = item.i_follow;
 
     return (
       <View style={styles.userCard}>
