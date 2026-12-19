@@ -142,7 +142,8 @@ export class MediaService {
       response = await fetch(this.presign('PUT', asset.storageKey, asset.mimeType), {
         method: 'PUT',
         headers: { 'Content-Type': asset.mimeType },
-        body: bytes,
+        // Convert Node's Buffer to a plain Uint8Array for the Fetch BodyInit type.
+        body: new Uint8Array(bytes),
       });
     } catch {
       throw new InternalServerErrorException('Unable to transfer media to private storage');
