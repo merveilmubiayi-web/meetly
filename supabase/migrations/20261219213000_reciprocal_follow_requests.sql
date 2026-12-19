@@ -1,10 +1,10 @@
 -- Meetly relationship workflow: requests are always explicit, acceptance is reciprocal.
--- SECURITY DEFINER functions expose only the authenticated caller's relationship state.
+-- Read-only relationship lookup runs as the caller and is constrained by follows RLS.
 CREATE OR REPLACE FUNCTION public.get_relationship_state(p_other_user uuid)
 RETURNS jsonb
 LANGUAGE sql
 STABLE
-SECURITY DEFINER
+SECURITY INVOKER
 SET search_path = pg_catalog, public, auth
 AS $$
   SELECT jsonb_build_object(
@@ -21,11 +21,14 @@ AS $$
   );
 $$;
 
-CREATE OR REPLACE FUNCTION public.accept_follow_request(p_requester_id uuid)
+-- The privileged implementation is kept in the non-exposed private schema.
+-- It validates auth.uid() itself; the public REST wrapper below is SECURITY INVOKER.
+CREATE OR REPLACE FUNCTION private.accept_follow_request_impl(p_requester_id uuid)
 RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = pg_catalog, public, auth
+SET search_path = pg_catalog, public, auth, pg_temp
+SET row_security = off
 AS $$
 DECLARE
   v_status text;
@@ -54,6 +57,19 @@ BEGIN
 
   RETURN jsonb_build_object('accepted', true, 'is_friend', true);
 END;
+$$;
+
+REVOKE ALL ON FUNCTION private.accept_follow_request_impl(uuid) FROM PUBLIC;
+GRANT USAGE ON SCHEMA private TO authenticated;
+GRANT EXECUTE ON FUNCTION private.accept_follow_request_impl(uuid) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.accept_follow_request(p_requester_id uuid)
+RETURNS jsonb
+LANGUAGE sql
+SECURITY INVOKER
+SET search_path = pg_catalog, public, auth
+AS $$
+  SELECT private.accept_follow_request_impl(p_requester_id);
 $$;
 
 REVOKE ALL ON FUNCTION public.get_relationship_state(uuid) FROM PUBLIC;
