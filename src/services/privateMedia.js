@@ -16,6 +16,7 @@ function inferMimeType(fileName, suppliedType, blobType) {
     webp: 'image/webp',
     gif: 'image/gif',
     mp4: 'video/mp4',
+    mov: 'video/quicktime',
     webm: 'video/webm',
     m4a: 'audio/mp4',
     pdf: 'application/pdf',
