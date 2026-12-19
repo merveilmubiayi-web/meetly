@@ -249,7 +249,7 @@ export default function ChatListScreen({ navigation }) {
           return;
         }
         socketRef.current = connection;
-        itemsRef.current.forEach((item) => {
+        itemsRef.current.filter((item) => !item.legacy_conversation).forEach((item) => {
           connection.joinConversation(item.conversation_id);
         });
         connection.socket.on('message:new', refresh);
@@ -268,7 +268,7 @@ export default function ChatListScreen({ navigation }) {
 
   useEffect(() => {
     if (!socketRef.current) return;
-    items.forEach((item) => {
+    items.filter((item) => !item.legacy_conversation).forEach((item) => {
       socketRef.current.joinConversation(item.conversation_id);
     });
   }, [items]);
