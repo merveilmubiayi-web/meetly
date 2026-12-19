@@ -310,6 +310,7 @@ export default function ChatScreen({ navigation, route }) {
     const { error: attachmentError } = await supabase.from('message_attachments').insert({
       message_id: message.id,
       storage_key: uploaded.key,
+      media_asset_id: uploaded.mediaAssetId,
       file_name: fileName,
       mime_type: uploaded.mimeType,
       size_bytes: uploaded.sizeBytes,
