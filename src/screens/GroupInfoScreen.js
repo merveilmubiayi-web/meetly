@@ -40,7 +40,7 @@ export default function GroupInfoScreen({ navigation, route }) {
 
   const me = members.find((member) => member.user_id === myId);
   const iAmOwner = Boolean(me?.is_owner);
-  const iAmAdmin = me?.role === 'admin';
+  const iAmAdmin = Boolean(me?.is_owner || String(me?.role || '').toLowerCase() === 'admin');
 
   const exitToList = useCallback((message) => {
     if (exitedRef.current) return;
@@ -218,11 +218,45 @@ export default function GroupInfoScreen({ navigation, route }) {
     ]);
   };
 
-  const goAddMembers = () => navigation.navigate('CreateGroupScreen', {
-    mode: 'add',
-    conversationId,
-    existingMemberIds: members.map((member) => member.user_id),
-  });
+  const goAddMembers = () => {
+    if (!iAmAdmin) {
+      localizedAlert('Ajouter des membres', 'Seuls les administrateurs peuvent ajouter des membres à ce groupe.');
+      return;
+    }
+    navigation.navigate('CreateGroupScreen', {
+      mode: 'add',
+      conversationId,
+      existingMemberIds: members.map((member) => member.user_id),
+    });
+  };
+
+  const reportGroup = () => {
+    localizedAlert('Signaler le groupe', 'Choisissez le motif du signalement.', [
+      { text: 'Spam ou contenu indésirable', onPress: () => submitGroupReport('spam') },
+      { text: 'Harcèlement ou intimidation', onPress: () => submitGroupReport('harassment') },
+      { text: 'Contenu inapproprié', onPress: () => submitGroupReport('inappropriate_content') },
+      { text: 'Autre motif', onPress: () => submitGroupReport('other') },
+      { text: 'Annuler', style: 'cancel' },
+    ]);
+  };
+
+  const submitGroupReport = async (reason) => {
+    setBusy(true);
+    try {
+      const { error } = await supabase.rpc('report_group', {
+        p_conversation_id: conversationId,
+        p_reason: reason,
+        p_details: null,
+      });
+      if (error) throw error;
+      localizedAlert('Signalement envoyé', 'Merci. Votre signalement a été transmis pour examen.');
+    } catch (error) {
+      console.error('Erreur signalement du groupe :', error);
+      localizedAlert('Signalement', error.message || 'Impossible de signaler ce groupe pour le moment.');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const renderMember = ({ item }) => {
     const name = item.name || item.username || tText('Membre');
@@ -293,12 +327,10 @@ export default function GroupInfoScreen({ navigation, route }) {
         </View>
       </View>
 
-      {iAmAdmin ? (
-        <TouchableOpacity style={styles.addRow} onPress={goAddMembers}>
-          <View style={styles.addIconWrap}><Text style={styles.addIcon} translate={false}>＋</Text></View>
-          <Text style={styles.addText}>Ajouter des membres</Text>
-        </TouchableOpacity>
-      ) : null}
+      <TouchableOpacity style={styles.addRow} onPress={goAddMembers} disabled={busy}>
+        <View style={styles.addIconWrap}><Text style={styles.addIcon} translate={false}>＋</Text></View>
+        <Text style={styles.addText}>Ajouter des membres</Text>
+      </TouchableOpacity>
 
       <Text style={styles.sectionTitle}>Membres</Text>
     </View>
@@ -306,6 +338,9 @@ export default function GroupInfoScreen({ navigation, route }) {
 
   const footer = (
     <View style={styles.dangerZone}>
+      <TouchableOpacity style={styles.dangerRow} onPress={reportGroup} disabled={busy}>
+        <Text style={styles.dangerText}>🚩 Signaler le groupe</Text>
+      </TouchableOpacity>
       <TouchableOpacity style={styles.dangerRow} onPress={confirmLeave} disabled={busy}>
         <Text style={styles.dangerText}>🚪 Quitter le groupe</Text>
       </TouchableOpacity>
