@@ -28,7 +28,7 @@ export class MediaController {
   ) {
     const bytes = req.body;
     if (!Buffer.isBuffer(bytes) || bytes.length < 1) {
-      throw new BadRequestException('A non-empty image body is required');
+      throw new BadRequestException('A non-empty media body is required');
     }
     return this.media.uploadBinary(req.authUser!.userId, mediaAssetId, contentType, bytes);
   }
