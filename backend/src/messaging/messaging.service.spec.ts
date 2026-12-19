@@ -120,6 +120,49 @@ describe('MessagingService', () => {
       .rejects.toBeInstanceOf(ForbiddenException);
   });
 
+  it('prevents a regular member from renaming a group', async () => {
+    database.conversationMember.findFirst.mockResolvedValue({
+      role: 'MEMBER',
+      conversation: { id: 'conversation', type: 'GROUP', createdById: 'owner', title: 'Old', members: [{ userId: 'member' }] },
+    });
+    await expect(service.renameGroup('member', 'conversation', 'New name'))
+      .rejects.toBeInstanceOf(ForbiddenException);
+    expect(database.conversation.update).not.toHaveBeenCalled();
+  });
+
+  it('transfers ownership to an active admin when the owner leaves', async () => {
+    database.conversationMember.findFirst.mockResolvedValue({
+      role: 'ADMIN',
+      conversation: { id: 'conversation', type: 'GROUP', createdById: 'owner', members: [{ userId: 'owner' }] },
+    });
+    const tx = {
+      conversationMember: {
+        findMany: jest.fn().mockResolvedValue([
+          { userId: 'ordinary-member', role: 'MEMBER' },
+          { userId: 'admin-successor', role: 'ADMIN' },
+        ]),
+        update: jest.fn().mockResolvedValue({}),
+      },
+      conversation: { update: jest.fn().mockResolvedValue({}), delete: jest.fn() },
+    };
+    database.$transaction.mockImplementation(async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx));
+    await expect(service.leaveGroup('owner', 'conversation')).resolves.toEqual({ left: true, deleted: false });
+    expect(tx.conversation.update).toHaveBeenCalledWith({
+      where: { id: 'conversation' }, data: { createdById: 'admin-successor' },
+    });
+    expect(tx.conversationMember.update).toHaveBeenCalled();
+    expect(tx.conversation.delete).not.toHaveBeenCalled();
+  });
+
+  it('allows only the owner to delete a group', async () => {
+    database.conversationMember.findFirst.mockResolvedValue({
+      role: 'ADMIN',
+      conversation: { id: 'conversation', type: 'GROUP', createdById: 'owner', members: [{ userId: 'admin' }] },
+    });
+    await expect(service.deleteGroup('admin', 'conversation')).rejects.toBeInstanceOf(ForbiddenException);
+    expect(database.conversation.delete).not.toHaveBeenCalled();
+  });
+
   it('bounds message pagination', async () => {
     database.conversationMember.findFirst.mockResolvedValue({
       role: 'MEMBER',
