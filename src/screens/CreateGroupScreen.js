@@ -6,7 +6,7 @@ import { I18nText as Text, I18nTextInput as TextInput, I18nTouchableOpacity as T
 import { getAvatarUri } from '../constants/assets';
 import { useI18n } from '../i18n/I18nContext';
 import { useI18nAlert } from '../i18n/useI18nAlert';
-import { supabase } from '../lib/supabase';
+import { messagingApi } from '../services/messagingApi';
 
 const PAGE_SIZE = 30;
 const MAX_TITLE = 60;
@@ -98,29 +98,30 @@ export default function CreateGroupScreen({ navigation, route }) {
 
     try {
       if (addMode) {
-        const { data, error } = await supabase.rpc('add_group_members', {
-          p_conversation_id: conversationId,
-          p_user_ids: ids,
-        });
-        if (error) throw error;
-        if (typeof data === 'number' && data < ids.length) {
-          localizedAlert('Ajout partiel', tFormat("{count} personne(s) ajoutée(s). Les autres n'ont pas pu être ajoutées.", { count: data }));
+        let added = 0;
+        const failures = [];
+        for (const userId of ids) {
+          try {
+            await messagingApi.addMember(conversationId, userId);
+            added += 1;
+          } catch (error) {
+            failures.push(error);
+          }
+        }
+        if (added === 0 && failures.length) throw failures[0];
+        if (failures.length) {
+          localizedAlert('Ajout partiel', tFormat("{count} personne(s) ajoutée(s). Les autres n'ont pas pu être ajoutées.", { count: added }));
         }
         navigation.goBack();
         return;
       }
 
-      const { data, error } = await supabase.rpc('create_group', {
-        p_title: title.trim(),
-        p_member_ids: ids,
+      const created = await messagingApi.createGroupConversation({
+        title: title.trim(),
+        memberIds: ids,
       });
-      if (error) throw error;
-      const created = Array.isArray(data) ? data[0] : data;
-      if (!created?.group_id) throw new Error('Création du groupe impossible.');
-      if (created.skipped_count > 0) {
-        localizedAlert('Groupe créé', tFormat("{count} personne(s) n'ont pas pu être ajoutées.", { count: created.skipped_count }));
-      }
-      navigation.replace('GroupChatScreen', { conversationId: created.group_id, title: title.trim() });
+      if (!created?.id) throw new Error('Création du groupe impossible.');
+      navigation.replace('GroupChatScreen', { conversationId: created.id, title: created.title || title.trim() });
     } catch (error) {
       console.error('Erreur groupe :', error);
       localizedAlert('Erreur', error.message || 'Opération impossible.');
