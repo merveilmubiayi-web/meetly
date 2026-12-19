@@ -50,6 +50,14 @@ describe('MediaService', () => {
     expect(result.headers).toEqual({ 'Content-Type': 'image/jpeg' });
   });
 
+  it('supports QuickTime videos using their real MIME type and extension', async () => {
+    const result = await service.createUploadUrl('user-123', {
+      fileName: 'clip.mov', mimeType: 'video/quicktime', sizeBytes: 2048,
+    });
+    expect(result.key).toMatch(/\\.mov$/);
+    expect(result.headers).toEqual({ 'Content-Type': 'video/quicktime' });
+  });
+
   it('rejects unsupported types and oversized declared files', async () => {
     await expect(service.createUploadUrl('u1', {
       fileName: 'x.exe', mimeType: 'application/octet-stream', sizeBytes: 10,
