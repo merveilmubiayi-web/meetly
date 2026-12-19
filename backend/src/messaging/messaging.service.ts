@@ -73,6 +73,19 @@ export class MessagingService {
     return membership;
   }
 
+  private serializeMessage(message: {
+    [key: string]: unknown;
+    attachments?: Array<{ [key: string]: unknown; sizeBytes: bigint | number | string }>;
+  }): Record<string, unknown> {
+    return {
+      ...message,
+      attachments: (message.attachments ?? []).map(({ sizeBytes, ...attachment }) => ({
+        ...attachment,
+        sizeBytes: String(sizeBytes),
+      })),
+    };
+  }
+
   private messageSelect() {
     return {
       id: true,
@@ -283,7 +296,7 @@ export class MessagingService {
     });
     const hasMore = rows.length > limit;
     const items = rows.slice(0, limit);
-    return { items, nextCursor: hasMore ? items[items.length - 1]?.id ?? null : null };
+    return { items: items.map((message) => this.serializeMessage(message)), nextCursor: hasMore ? items[items.length - 1]?.id ?? null : null };
   }
 
   async sendMessage(userId: string, conversationId: string, input: SendMessageDto) {
@@ -299,10 +312,11 @@ export class MessagingService {
         if (existing.conversationId !== conversationId) {
           throw new BadRequestException('clientMessageId has already been used');
         }
-        return this.database.message.findUnique({
+        const existingMessage = await this.database.message.findUnique({
           where: { id: existing.id },
           select: this.messageSelect(),
         });
+        return existingMessage ? this.serializeMessage(existingMessage) : existingMessage;
       }
     }
     const attachment = input.mediaAssetId
@@ -356,8 +370,9 @@ export class MessagingService {
       });
       return created;
     });
-    this.gateway.emitNewMessage(conversationId, message);
-    return message;
+    const serialized = this.serializeMessage(message);
+    this.gateway.emitNewMessage(conversationId, serialized);
+    return serialized;
   }
 
   async editMessage(userId: string, conversationId: string, messageId: string, rawBody: string) {
@@ -373,8 +388,9 @@ export class MessagingService {
       where: { id: messageId },
       select: this.messageSelect(),
     });
-    this.gateway.emitMessageUpdated(conversationId, message);
-    return message;
+    const serialized = message ? this.serializeMessage(message) : message;
+    this.gateway.emitMessageUpdated(conversationId, serialized);
+    return serialized;
   }
 
   async deleteMessage(userId: string, conversationId: string, messageId: string) {
