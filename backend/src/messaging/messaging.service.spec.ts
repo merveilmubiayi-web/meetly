@@ -130,6 +130,16 @@ describe('MessagingService', () => {
     expect(database.conversation.update).not.toHaveBeenCalled();
   });
 
+  it('allows the group owner to rename even if their member role is not ADMIN', async () => {
+    database.conversationMember.findFirst.mockResolvedValue({
+      role: 'MEMBER',
+      conversation: { id: 'conversation', type: 'GROUP', createdById: 'owner', title: 'Old', members: [{ userId: 'owner' }] },
+    });
+    database.conversation.update.mockResolvedValue({ id: 'conversation', title: 'New name' });
+    await expect(service.renameGroup('owner', 'conversation', 'New name'))
+      .resolves.toEqual({ id: 'conversation', title: 'New name' });
+  });
+
   it('transfers ownership to an active admin when the owner leaves', async () => {
     database.conversationMember.findFirst.mockResolvedValue({
       role: 'ADMIN',
