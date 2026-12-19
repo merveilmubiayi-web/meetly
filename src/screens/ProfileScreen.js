@@ -276,7 +276,7 @@ export default function ProfileScreen() {
   };
 
   const handleStartChat = async () => {
-    if (!sessionUser?.id || !userId || !isFollowing || followStatus === 'PENDING' && !userData) return;
+    if (!sessionUser?.id || !userId || !isFollowing) return;
     try {
       const conversation = await messagingApi.createDirectConversation(userId);
       if (!conversation?.id) throw new Error('Identifiant de conversation manquant');
