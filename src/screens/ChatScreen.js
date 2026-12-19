@@ -103,6 +103,7 @@ export default function ChatScreen({ navigation, route }) {
   const [isRecordingActive, setIsRecordingActive] = useState(false);
   const [currentPlayingId, setCurrentPlayingId] = useState(null);
   const [currentUser, setCurrentUser] = useState(null);
+  const [relationship, setRelationship] = useState({ is_friend: false, outgoing_pending: false, incoming_pending: false });
   const [recipientProfile, setRecipientProfile] = useState(null);
   const [isRecipientTyping, setIsRecipientTyping] = useState(false);
   const [attachModalVisible, setAttachModalVisible] = useState(false);
@@ -112,6 +113,9 @@ export default function ChatScreen({ navigation, route }) {
   const [pollOptions, setPollOptions] = useState(['', '']);
   const [selectedMessageAction, setSelectedMessageAction] = useState(null);
   const { isOnline: recipientIsOnline } = usePresence(recipientId);
+  const isFriend = Boolean(relationship.is_friend);
+  const canSendInitialMessage = Boolean(relationship.outgoing_pending && !loading && messages.length === 0);
+  const canSendText = isFriend || canSendInitialMessage;
 
   const flatListRef = useRef();
   const audioRecorderRef = useRef(null);
@@ -124,6 +128,32 @@ export default function ChatScreen({ navigation, route }) {
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => setCurrentUser(data.user || null));
   }, []);
+
+  // Relationship permissions refresh after the recipient accepts the request.
+  useEffect(() => {
+    if (!currentUser?.id || !recipientId) return undefined;
+    let active = true;
+    const refreshRelationship = async () => {
+      const { data, error } = await supabase.rpc('get_relationship_state', { p_other_user: recipientId });
+      if (!active) return;
+      if (error) {
+        console.warn('Relationship state unavailable:', error.message);
+        setRelationship({ is_friend: false, outgoing_pending: false, incoming_pending: false });
+        return;
+      }
+      setRelationship(data || { is_friend: false, outgoing_pending: false, incoming_pending: false });
+    };
+    refreshRelationship();
+    const channel = supabase
+      .channel(uniqueChannelName(`chat-relationship-${currentUser.id}-${recipientId}`))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'follows', filter: `follower_id=eq.${currentUser.id}` }, refreshRelationship)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'follows', filter: `following_id=eq.${currentUser.id}` }, refreshRelationship)
+      .subscribe();
+    return () => {
+      active = false;
+      supabase.removeChannel(channel);
+    };
+  }, [currentUser, recipientId]);
 
   // 2. Profil destinataire
   useEffect(() => {
@@ -752,23 +782,25 @@ export default function ChatScreen({ navigation, route }) {
           </View>
         </TouchableOpacity>
 
-        <View style={styles.headerActions}>
-          <TouchableOpacity
-            style={styles.callHeaderBtn}
-            onPress={() => initiateCall('audio')}
-            accessibilityLabel="Appel vocal"
-          >
-            <PhoneIcon size={20} color="#ffffff" />
-          </TouchableOpacity>
+        {isFriend ? (
+          <View style={styles.headerActions}>
+            <TouchableOpacity
+              style={styles.callHeaderBtn}
+              onPress={() => initiateCall('audio')}
+              accessibilityLabel="Appel vocal"
+            >
+              <PhoneIcon size={20} color="#ffffff" />
+            </TouchableOpacity>
 
-          <TouchableOpacity
-            style={styles.callHeaderBtn}
-            onPress={() => initiateCall('video')}
-            accessibilityLabel="Appel vidéo"
-          >
-            <VideoIcon size={21} color="#ffffff" />
-          </TouchableOpacity>
-        </View>
+            <TouchableOpacity
+              style={styles.callHeaderBtn}
+              onPress={() => initiateCall('video')}
+              accessibilityLabel="Appel vidéo"
+            >
+              <VideoIcon size={21} color="#ffffff" />
+            </TouchableOpacity>
+          </View>
+        ) : null}
       </View>
 
       {/* ─── LISTE DES MESSAGES ─── */}
@@ -808,24 +840,27 @@ export default function ChatScreen({ navigation, route }) {
             />
           ) : (
             <>
-              <TouchableOpacity
-                style={styles.attachButton}
-                onPress={() => setAttachModalVisible(true)}
-                accessibilityLabel="Pièces jointes"
-              >
-                <PaperclipIcon size={22} color="#8a8a9a" />
-              </TouchableOpacity>
+              {isFriend ? (
+                <TouchableOpacity
+                  style={styles.attachButton}
+                  onPress={() => setAttachModalVisible(true)}
+                  accessibilityLabel="Pièces jointes"
+                >
+                  <PaperclipIcon size={22} color="#8a8a9a" />
+                </TouchableOpacity>
+              ) : null}
 
               <TextInput
                 style={styles.input}
-                placeholder="Message..."
+                placeholder={canSendText ? "Message..." : "Accepte la demande pour répondre"}
                 placeholderTextColor="#8a8a9a"
                 value={inputText}
                 onChangeText={handleInputChange}
+                editable={canSendText}
                 multiline
               />
 
-              {inputText.trim().length > 0 ? (
+              {inputText.trim().length > 0 && canSendText ? (
                 <TouchableOpacity
                   style={styles.sendButton}
                   onPress={handleSendMessage}
@@ -834,7 +869,7 @@ export default function ChatScreen({ navigation, route }) {
                 >
                   <SendIcon size={18} color="#ffffff" />
                 </TouchableOpacity>
-              ) : (
+              ) : isFriend ? (
                 <TouchableOpacity
                   style={styles.micButton}
                   onPress={startRecording}
@@ -843,7 +878,7 @@ export default function ChatScreen({ navigation, route }) {
                 >
                   <MicIcon size={20} color="#ffffff" />
                 </TouchableOpacity>
-              )}
+              ) : null}
             </>
           )}
         </View>
