@@ -7,6 +7,7 @@ import { BackIcon } from '../components/icons';
 import { getAvatarUri } from '../constants/assets';
 import { useThemeStyles } from '../constants/themeStyles';
 import { useI18n } from '../i18n/I18nContext';
+import { useI18nAlert } from '../i18n/useI18nAlert';
 import { supabase } from '../lib/supabase';
 import { resolveMediaReference } from '../services/privateMedia';
 import { uniqueChannelName } from '../utils/realtime';
@@ -78,6 +79,7 @@ const callPreview = (item, userId, tText) => {
 export default function ChatListScreen({ navigation }) {
   const themeStyles = useThemeStyles();
   const { language, tText, tFormat } = useI18n();
+  const localizedAlert = useI18nAlert();
   const insets = useSafeAreaInsets();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -134,6 +136,7 @@ export default function ChatListScreen({ navigation }) {
         if (error) throw error;
         page = await Promise.all((data || []).map(async (entry) => ({
           ...entry,
+          legacy_conversation: true,
           other_avatar_url: await resolveMediaReference(entry.other_avatar_url || null).catch(() => null),
         })));
         nextCursorRef.current = null;
@@ -272,16 +275,26 @@ export default function ChatListScreen({ navigation }) {
     if (!loading && !loadingMore && hasMore) load({ reset: false });
   };
 
-  const openChat = (item) => {
+  const openChat = async (item) => {
     // Pastille effacée tout de suite ; le serveur confirme à l'ouverture de la discussion
     setItems((prev) => prev.map((entry) => (
       entry.conversation_id === item.conversation_id ? { ...entry, unread_count: 0, unread_calls: 0 } : entry
     )));
     if (item.is_group) {
       navigation.navigate('GroupChatScreen', { conversationId: item.conversation_id, title: item.title || 'Groupe' });
-    } else {
-      navigation.navigate('ChatRoom', { chatId: item.conversation_id, recipientId: item.other_user_id });
+      return;
     }
+    if (item.legacy_conversation) {
+      try {
+        const conversation = await messagingApi.createDirectConversation(item.other_user_id);
+        if (!conversation?.id) throw new Error('Identifiant de conversation manquant');
+        navigation.navigate('ChatRoom', { chatId: conversation.id, recipientId: item.other_user_id });
+      } catch (error) {
+        localizedAlert('Messagerie', error.message || 'Impossible d’ouvrir cette discussion.');
+      }
+      return;
+    }
+    navigation.navigate('ChatRoom', { chatId: item.conversation_id, recipientId: item.other_user_id });
   };
 
   const goCreateGroup = () => navigation.navigate('CreateGroupScreen');
