@@ -463,6 +463,7 @@ export class MessagingService {
   }
 
   async setGroupAdmin(actorId: string, conversationId: string, targetUserId: string, isAdmin: boolean) {
+    if (typeof isAdmin !== 'boolean') throw new BadRequestException('isAdmin must be a boolean');
     const membership = await this.assertMember(actorId, conversationId);
     if (membership.conversation.type !== 'GROUP' || membership.conversation.createdById !== actorId) {
       throw new ForbiddenException('Only the group owner can manage administrators');
