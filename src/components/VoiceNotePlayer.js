@@ -42,7 +42,31 @@ export default function VoiceNotePlayer({
   const [playbackSpeed, setPlaybackSpeed] = useState(1.0);
   const [bars] = useState(() => generateBars(uri || messageId || 'voice'));
   const hasLoadedRef = useRef(false);
+  const pendingPlayRef = useRef(false);
   const didFinishRef = useRef(false);
+
+  useEffect(() => {
+    hasLoadedRef.current = false;
+    pendingPlayRef.current = false;
+  }, [uri]);
+
+  // A remote voice note may need time to load after replace(). Queue the first
+  // play request and start playback as soon as expo-audio reports it is ready.
+  useEffect(() => {
+    if (status.error && pendingPlayRef.current) {
+      pendingPlayRef.current = false;
+      if (onPlayStop) onPlayStop(messageId);
+      console.error('Error loading voice note:', status.error);
+      return;
+    }
+    if (status.isLoaded) {
+      hasLoadedRef.current = true;
+      if (pendingPlayRef.current) {
+        pendingPlayRef.current = false;
+        player.play();
+      }
+    }
+  }, [status.isLoaded, status.error, messageId, onPlayStop, player]);
 
   const isPlaying = status.playing;
   const positionMillis = (status.currentTime || 0) * 1000;
@@ -75,13 +99,15 @@ export default function VoiceNotePlayer({
         return;
       }
 
+      if (pendingPlayRef.current) return;
       if (onPlayStart) onPlayStart(messageId);
       if (!hasLoadedRef.current) {
+        pendingPlayRef.current = true;
         player.replace(uri);
-        hasLoadedRef.current = true;
         if (playbackSpeed !== 1.0) {
           player.setPlaybackRate(playbackSpeed, 'high');
         }
+        return;
       }
       player.play();
     } catch (err) {
