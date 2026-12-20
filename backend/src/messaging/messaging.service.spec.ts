@@ -232,6 +232,22 @@ describe('MessagingService', () => {
     }));
   });
 
+  it('restores a former group member as MEMBER instead of restoring stale admin privileges', async () => {
+    database.conversationMember.findFirst
+      .mockResolvedValueOnce({
+        role: 'ADMIN',
+        conversation: { id: 'conversation', type: 'GROUP', createdById: 'owner', members: [{ userId: 'owner' }] },
+      })
+      .mockResolvedValueOnce({ leftAt: new Date(), archivedAt: null });
+    database.user.findUnique.mockResolvedValue({ id: 'former-admin' });
+    database.conversationMember.upsert.mockResolvedValue({});
+    await expect(service.addMember('owner', 'conversation', 'former-admin')).resolves.toEqual({ added: true });
+    expect(database.conversationMember.upsert).toHaveBeenCalledWith(expect.objectContaining({
+      create: expect.objectContaining({ role: 'MEMBER' }),
+      update: expect.objectContaining({ role: 'MEMBER', leftAt: null, archivedAt: null }),
+    }));
+  });
+
   it('enforces the 50-member limit when adding a group member', async () => {
     database.conversationMember.findFirst.mockResolvedValue({
       role: 'ADMIN',
