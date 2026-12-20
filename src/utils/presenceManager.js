@@ -220,12 +220,14 @@ export function formatLastSeen(lastSeen) {
   if (!lastSeen) return '';
   const d = new Date(lastSeen);
   if (isNaN(d.getTime())) return '';
-  const diffMs = Date.now() - d.getTime();
+  const diffMs = Math.max(0, Date.now() - d.getTime());
   const diffMins = Math.floor(diffMs / 60000);
-  if (diffMins < 1) return 'à l\'instant';
+  if (diffMins < 1) return "à l'instant";
   if (diffMins < 60) return `il y a ${diffMins} min`;
   const diffH = Math.floor(diffMins / 60);
   if (diffH < 24) return `il y a ${diffH} h`;
-  return d.toLocaleDateString([], { day: '2-digit', month: 'short' });
+  const diffDays = Math.floor(diffH / 24);
+  if (diffDays < 31) return `il y a ${diffDays} ${diffDays === 1 ? 'jour' : 'jours'}`;
+  return d.toLocaleDateString([], { day: '2-digit', month: 'short', year: d.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined });
 }
 
