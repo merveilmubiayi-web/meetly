@@ -219,6 +219,19 @@ describe('MessagingService', () => {
     expect(database.conversationMember.upsert).toHaveBeenCalled();
   });
 
+  it('allows a group admin to add members directly', async () => {
+    database.conversationMember.findFirst.mockResolvedValue({
+      role: 'ADMIN',
+      conversation: { id: 'conversation', type: 'GROUP', createdById: 'owner', members: [{ userId: 'admin' }] },
+    });
+    database.user.findUnique.mockResolvedValue({ id: 'new-user' });
+    database.conversationMember.upsert.mockResolvedValue({});
+    await expect(service.addMember('admin', 'conversation', 'new-user')).resolves.toEqual({ added: true });
+    expect(database.conversationMember.upsert).toHaveBeenCalledWith(expect.objectContaining({
+      where: { conversationId_userId: { conversationId: 'conversation', userId: 'new-user' } },
+    }));
+  });
+
   it('enforces the 50-member limit when adding a group member', async () => {
     database.conversationMember.findFirst.mockResolvedValue({
       role: 'ADMIN',
