@@ -4,6 +4,7 @@
  * Évite les N canaux presence redondants qui créent des fuites mémoire
  */
 
+import { AppState } from 'react-native';
 import { supabase } from '../lib/supabase';
 import { useCallback, useSyncExternalStore } from 'react';
 
@@ -26,6 +27,8 @@ class PresenceManager {
     this._currentUserId = null;
     this._heartbeatInterval = null;
     this._initialized = false;
+    this._lastSeenPersistedAt = 0;
+    this._appStateSubscription = null;
   }
 
   /**
@@ -48,8 +51,20 @@ class PresenceManager {
     watchedShards.add(getPresenceShard(userId));
     watchedShards.forEach((shard) => this._ensureChannel(shard));
 
+    this._appStateSubscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        this._trackCurrentUser();
+      } else {
+        this._persistLastSeen(true).finally(() => {
+          const ownChannel = this._channels.get(getPresenceShard(this._currentUserId));
+          ownChannel?.untrack().catch(() => {});
+          this._setPresence(this._currentUserId, { online: false, lastSeen: new Date().toISOString() });
+        });
+      }
+    });
     this._heartbeatInterval = setInterval(() => {
       this._trackCurrentUser();
+      this._persistLastSeen(false);
     }, 30_000);
   }
 
@@ -97,8 +112,19 @@ class PresenceManager {
     this._notifyUser(userId);
   }
 
+  async _persistLastSeen(force = false) {
+    const userId = this._currentUserId;
+    if (!userId) return;
+    const now = Date.now();
+    if (!force && now - this._lastSeenPersistedAt < 5 * 60_000) return;
+    const lastSeen = new Date(now).toISOString();
+    const { error } = await supabase.from('profiles').update({ last_seen: lastSeen }).eq('id', userId);
+    if (!error) this._lastSeenPersistedAt = now;
+    else console.warn('Last-seen timestamp could not be saved:', error.message);
+  }
+
   _trackCurrentUser() {
-    if (!this._currentUserId) return;
+    if (!this._currentUserId || AppState.currentState !== 'active') return;
     const channel = this._channels.get(getPresenceShard(this._currentUserId));
     if (!channel) return;
     const lastSeen = new Date().toISOString();
@@ -134,6 +160,8 @@ class PresenceManager {
       this._heartbeatInterval = null;
     }
     await Promise.all([...this._channels.keys()].map((shard) => this._removeChannel(shard)));
+    this._appStateSubscription?.remove?.();
+    this._appStateSubscription = null;
     this._presenceMap.clear();
     this._notifyShardWatchers(-1);
     this._currentUserId = null;
@@ -196,6 +224,7 @@ class PresenceManager {
       return;
     }
 
+    await this._persistLastSeen(true);
     const ownChannel = this._channels.get(getPresenceShard(this._currentUserId));
     if (ownChannel) await ownChannel.untrack().catch(() => {});
     await this._stopChannels();
