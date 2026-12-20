@@ -279,8 +279,10 @@ export default function ProfileScreen() {
     if (!sessionUser?.id || !userId || !isFollowing) return;
     try {
       const conversation = await messagingApi.createDirectConversation(userId);
-      if (!conversation?.id) throw new Error('Identifiant de conversation manquant');
-      navigation.navigate('ChatRoom', { chatId: conversation.id, recipientId: userId });
+      if (!conversation?.id || (conversation.type && conversation.type !== 'DIRECT')) {
+        throw new Error('La conversation privée n’a pas pu être préparée.');
+      }
+      navigation.push('ChatRoom', { chatId: conversation.id, recipientId: userId });
     } catch (error) {
       localizedAlert('Messagerie', error.message || 'Impossible de démarrer la discussion.');
     }
