@@ -404,11 +404,11 @@ export default function HomeScreen({ navigation, route }) {
       const [profileResult, savedResult, likesResult] = await Promise.all([
         supabase.from('profiles').select('*').eq('id', currentUserId).maybeSingle(),
         supabase.from('saved_posts').select('post_id').eq('user_id', currentUserId),
-        supabase.from('post_reactions').select('post_id, type').eq('user_id', currentUserId).eq('type', 'LIKE'),
+        supabase.from('post_likes').select('post_id, reaction').eq('user_id', currentUserId),
       ]);
       if (!active) return;
-      if (profileResult.error || savedResult.error) {
-        console.warn('Supabase user data failed:', profileResult.error?.message || savedResult.error?.message);
+      if (profileResult.error || savedResult.error || likesResult.error) {
+        console.warn('Supabase user data failed:', profileResult.error?.message || savedResult.error?.message || likesResult.error?.message);
         return;
       }
       const profile = profileResult.data;
@@ -417,7 +417,7 @@ export default function HomeScreen({ navigation, route }) {
       setCurrentUserProfile(profile ? { ...profile, displayName: profile.name, photoURL } : null);
       setSavedPostIds((savedResult.data || []).map((item) => item.post_id));
 
-      const reactionMap = Object.fromEntries((likesResult.data || []).map((item) => [item.post_id, 'love']));
+      const reactionMap = Object.fromEntries((likesResult.data || []).map((item) => [item.post_id, item.reaction]));
       setUserReactions(reactionMap);
     };
     loadUserData();
@@ -594,29 +594,39 @@ export default function HomeScreen({ navigation, route }) {
     const countDiff = isRemoving ? -1 : prevReaction ? 0 : 1;
     const newLikesCount = Math.max(0, (post.likesCount || 0) + countDiff);
 
-    setUserReactions((prev) => ({
-      ...prev,
-      [post.id]: isRemoving ? null : reactionKey,
-    }));
-
-    setPosts((items) =>
-      items.map((item) =>
-        item.id !== post.id
-          ? item
-          : { ...item, likedBy: newLikedBy, likesCount: newLikesCount }
-      )
-    );
+    const previousLikesCount = Number(post.likesCount || 0);
+    setUserReactions((prev) => ({ ...prev, [post.id]: isRemoving ? null : reactionKey }));
+    setPosts((items) => items.map((item) => item.id !== post.id
+      ? item
+      : { ...item, likedBy: newLikedBy, likesCount: newLikesCount }));
 
     try {
       if (isRemoving) {
-        await supabase.from('post_reactions').delete().eq('post_id', post.id).eq('user_id', currentUserId).eq('type', 'LIKE');
+        const { error } = await supabase.from('post_likes')
+          .delete().eq('post_id', post.id).eq('user_id', currentUserId);
+        if (error) throw error;
       } else {
-        const { error } = await supabase.from('post_reactions').insert({ post_id: post.id, user_id: currentUserId, type: 'LIKE' });
-        if (error && error.code !== '23505') throw error;
+        const { error } = await supabase.from('post_likes').upsert(
+          { post_id: post.id, user_id: currentUserId, reaction: reactionKey },
+          { onConflict: 'post_id,user_id' }
+        );
+        if (error) throw error;
       }
-      // Les compteurs sont recalculés côté base par le trigger post_reactions_sync_counters.
+      // Re-read the durable row after the write: the UI must reflect the database,
+      // not only the optimistic state.
+      const { data: persistedReaction, error: verifyError } = await supabase.from('post_likes')
+        .select('post_id, reaction').eq('post_id', post.id).eq('user_id', currentUserId).maybeSingle();
+      if (verifyError) throw verifyError;
+      if (isRemoving ? Boolean(persistedReaction) : persistedReaction?.reaction !== reactionKey) {
+        throw new Error('La réaction n’a pas été confirmée par la base de données.');
+      }
     } catch (err) {
       console.warn('Erreur reaction:', err);
+      setUserReactions((prev) => ({ ...prev, [post.id]: prevReaction || null }));
+      setPosts((items) => items.map((item) => item.id !== post.id
+        ? item
+        : { ...item, likedBy: currentLikedBy, likesCount: previousLikesCount }));
+      localizedAlert('Erreur', 'Le J’aime n’a pas pu être enregistré. Réessaie.');
     }
   };
 

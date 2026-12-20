@@ -298,6 +298,57 @@ describe('MessagingService', () => {
     }));
   });
 
+
+
+  describe('relationship authorization', () => {
+    const response = (payload: unknown, ok = true) => ({
+      ok,
+      json: async () => payload,
+    }) as Response;
+
+    afterEach(() => jest.restoreAllMocks());
+
+    it('verifies identity, block status, and reciprocal friendship before direct messaging', async () => {
+      process.env.SUPABASE_URL = 'https://meetly-test.supabase.co';
+      process.env.SUPABASE_ANON_KEY = 'test-anon-key';
+      jest.spyOn(global, 'fetch')
+        .mockResolvedValueOnce(response({ id: 'viewer' }))
+        .mockResolvedValueOnce(response(false))
+        .mockResolvedValueOnce(response({
+          is_friend: true,
+          outgoing_pending: false,
+          incoming_pending: false,
+        }));
+
+      const internal = service as unknown as {
+        getRelationshipState: (userId: string, otherUserId: string, token?: string) => Promise<{
+          is_friend: boolean; outgoing_pending: boolean; incoming_pending: boolean;
+        }>;
+      };
+      await expect(internal.getRelationshipState('viewer', 'recipient', 'valid-token')).resolves.toEqual({
+        is_friend: true,
+        outgoing_pending: false,
+        incoming_pending: false,
+      });
+      expect(global.fetch).toHaveBeenCalledTimes(3);
+    });
+
+    it('rejects a blocked recipient before reading relationship state', async () => {
+      process.env.SUPABASE_URL = 'https://meetly-test.supabase.co';
+      process.env.SUPABASE_ANON_KEY = 'test-anon-key';
+      jest.spyOn(global, 'fetch')
+        .mockResolvedValueOnce(response({ id: 'viewer' }))
+        .mockResolvedValueOnce(response(true));
+
+      const internal = service as unknown as {
+        getRelationshipState: (userId: string, otherUserId: string, token?: string) => Promise<unknown>;
+      };
+      await expect(internal.getRelationshipState('viewer', 'recipient', 'valid-token'))
+        .rejects.toBeInstanceOf(ForbiddenException);
+      expect(global.fetch).toHaveBeenCalledTimes(2);
+    });
+  });
+
   it('bounds message pagination', async () => {
     database.conversationMember.findFirst.mockResolvedValue({
       role: 'MEMBER',
