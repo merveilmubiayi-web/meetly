@@ -7,6 +7,7 @@ import { getAvatarUri } from '../constants/assets';
 import { useI18n } from '../i18n/I18nContext';
 import { useI18nAlert } from '../i18n/useI18nAlert';
 import { messagingApi } from '../services/messagingApi';
+import { supabase } from '../lib/supabase';
 
 const PAGE_SIZE = 30;
 const MAX_TITLE = 60;
