@@ -221,7 +221,7 @@ export default function GroupChatScreen({ navigation, route }) {
     const showDay = !older || !sameDay(older.created_at, item.created_at);
     const showSender = !mine && (!older || older.sender_id !== item.sender_id || showDay);
     const member = members[item.sender_id];
-    const senderName = member?.name || member?.username || tText('Membre');
+    const senderName = member ? (member.name || member.username || tText('Membre')) : tText('Ancien membre');
     const isText = !item.media_type || item.media_type === 'text';
     const failed = item.status === 'failed';
     return (
