@@ -45,6 +45,7 @@ class PresenceManager {
     await this._stopChannels();
 
     this._currentUserId = userId;
+    this._lastSeenPersistedAt = 0;
     this._initialized = true;
 
     const watchedShards = new Set([...this._watchers.keys()].map(getPresenceShard));
@@ -55,10 +56,12 @@ class PresenceManager {
       if (state === 'active') {
         this._trackCurrentUser();
       } else {
+        const userId = this._currentUserId;
         this._persistLastSeen(true).finally(() => {
-          const ownChannel = this._channels.get(getPresenceShard(this._currentUserId));
+          if (!userId || this._currentUserId !== userId) return;
+          const ownChannel = this._channels.get(getPresenceShard(userId));
           ownChannel?.untrack().catch(() => {});
-          this._setPresence(this._currentUserId, { online: false, lastSeen: new Date().toISOString() });
+          this._setPresence(userId, { online: false, lastSeen: new Date().toISOString() });
         });
       }
     });
@@ -155,13 +158,13 @@ class PresenceManager {
   }
 
   async _stopChannels() {
+    this._appStateSubscription?.remove?.();
+    this._appStateSubscription = null;
     if (this._heartbeatInterval) {
       clearInterval(this._heartbeatInterval);
       this._heartbeatInterval = null;
     }
     await Promise.all([...this._channels.keys()].map((shard) => this._removeChannel(shard)));
-    this._appStateSubscription?.remove?.();
-    this._appStateSubscription = null;
     this._presenceMap.clear();
     this._notifyShardWatchers(-1);
     this._currentUserId = null;
