@@ -24,10 +24,8 @@ describe('CallsService concurrent call creation protection', () => {
     db.$transaction.mockImplementation(async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx));
     service = Reflect.construct(CallsService, [db, {}, { get: jest.fn() }, { emitToUser: jest.fn() }]) as CallsService;
     const servicePrivate = service as unknown as {
-      assertSupabaseNotBlocked: (userId: string, otherUserId: string, token?: string) => Promise<void>;
       assertSupabaseFriends: (userId: string, otherUserId: string, token?: string) => Promise<void>;
     };
-    jest.spyOn(servicePrivate, 'assertSupabaseNotBlocked').mockResolvedValue(undefined);
     jest.spyOn(servicePrivate, 'assertSupabaseFriends').mockResolvedValue(undefined);
   });
 
@@ -45,6 +43,10 @@ describe('CallsService concurrent call creation protection', () => {
     expect(tx.callParticipant.findFirst.mock.invocationCallOrder[0]).toBeGreaterThan(
       tx.$queryRaw.mock.invocationCallOrder[1],
     );
+    expect(db.userBlock.findFirst).toHaveBeenCalledWith({ where: { OR: [
+      { blockerId: 'user-z', blockedId: 'user-a' },
+      { blockerId: 'user-a', blockedId: 'user-z' },
+    ] }, select: { blockerId: true } });
     expect(tx.call.create).toHaveBeenCalledTimes(1);
   });
 
