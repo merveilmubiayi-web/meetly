@@ -33,7 +33,7 @@ import { messagingApi, connectMessagingSocket } from '../services/messagingApi';
 import { getAvatarUri } from '../constants/assets';
 import { supabase } from '../lib/supabase';
 import { createAudioRecorder } from '../utils/audioRecorder';
-import { usePresence } from '../utils/presenceManager';
+import { usePresence, formatLastSeen } from '../utils/presenceManager';
 import { uploadPrivateMedia, getPrivateMediaDownloadUrl, resolveMediaReference } from '../services/privateMedia';
 import { uniqueChannelName } from '../utils/realtime';
 
@@ -112,7 +112,9 @@ export default function ChatScreen({ navigation, route }) {
   const [pollQuestion, setPollQuestion] = useState('');
   const [pollOptions, setPollOptions] = useState(['', '']);
   const [selectedMessageAction, setSelectedMessageAction] = useState(null);
-  const { isOnline: recipientIsOnline } = usePresence(recipientId);
+  const recipientPresence = usePresence(recipientId);
+  const recipientIsOnline = recipientPresence.online;
+  const recipientLastSeen = recipientPresence.lastSeen || recipientProfile?.last_seen || recipientProfile?.lastSeen || null;
   const currentRelationship = relationship.userId === currentUser?.id && relationship.recipientId === recipientId
     ? relationship
     : { is_friend: false, outgoing_pending: false, incoming_pending: false };
@@ -780,7 +782,9 @@ export default function ChatScreen({ navigation, route }) {
                 ? 'En train d’écrire...'
                 : recipientIsOnline
                 ? 'En ligne'
-                : 'Vu récemment'}
+                : recipientLastSeen
+                ? `Était en ligne ${formatLastSeen(recipientLastSeen)}`
+                : 'Hors ligne'}
             </Text>
           </View>
         </TouchableOpacity>

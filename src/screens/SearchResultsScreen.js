@@ -186,8 +186,10 @@ export default function SearchResultsScreen({ navigation, route }) {
     setActionLoadingId(targetUserId);
     try {
       const conversation = await messagingApi.createDirectConversation(targetUserId);
-      if (!conversation?.id) throw new Error('Identifiant de conversation manquant');
-      navigation.navigate('ChatRoom', { chatId: conversation.id, recipientId: targetUserId });
+      if (!conversation?.id || (conversation.type && conversation.type !== 'DIRECT')) {
+        throw new Error('La conversation privée n’a pas pu être préparée.');
+      }
+      navigation.push('ChatRoom', { chatId: conversation.id, recipientId: targetUserId });
     } catch (error) {
       console.error('Erreur démarrage discussion:', error);
       localizedAlert('Erreur', error.message || 'Impossible de démarrer la discussion.');
