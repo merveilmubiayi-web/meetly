@@ -43,13 +43,15 @@ describe('CallsService accepted call access', () => {
       gateway as never,
     );
     const servicePrivate = service as unknown as {
-      assertSupabaseNotBlocked: (userId: string, otherUserId: string, token?: string) => Promise<void>;
       assertSupabaseFriends: (userId: string, otherUserId: string, token?: string) => Promise<void>;
     };
-    jest.spyOn(servicePrivate, 'assertSupabaseNotBlocked').mockResolvedValue(undefined);
     jest.spyOn(servicePrivate, 'assertSupabaseFriends').mockResolvedValue(undefined);
 
     await service.respond(calleeId, callId, 'ACCEPTED');
+    expect(db.userBlock.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { OR: [
+      { blockerId: calleeId, blockedId: callerId },
+      { blockerId: callerId, blockedId: calleeId },
+    ] } }));
 
     expect(tx.callParticipant.updateMany).toHaveBeenCalledWith({
       where: { callId, userId: callerId, response: 'PENDING' },
