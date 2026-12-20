@@ -31,7 +31,7 @@ const EMPTY_TEXT = {
   suggestions: 'Aucun membre à suggérer pour le moment.',
 };
 
-const withFriendFlag = (item) => ({ ...item, is_friend: Boolean(item.i_follow && item.follows_me) });
+// The database is the source of truth: both follow rows must be ACCEPTED.\nconst withFriendFlag = (item) => ({ ...item, is_friend: item.is_friend === true });
 
 export default function FriendsScreen({ navigation }) {
   const localizedAlert = useI18nAlert();
