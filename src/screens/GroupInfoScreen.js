@@ -7,8 +7,7 @@ import { getAvatarUri } from '../constants/assets';
 import { useI18n } from '../i18n/I18nContext';
 import { useI18nAlert } from '../i18n/useI18nAlert';
 import { supabase } from '../lib/supabase';
-import { resolveMediaReference } from '../services/privateMedia';
-import { uniqueChannelName } from '../utils/realtime';
+import { messagingApi } from '../services/messagingApi';
 
 const MAX_TITLE = 60;
 
@@ -36,7 +35,7 @@ export default function GroupInfoScreen({ navigation, route }) {
 
   const exitedRef = useRef(false);
   const myIdRef = useRef(null);
-  const reloadTimerRef = useRef(null);
+
 
   const me = members.find((member) => member.user_id === myId);
   const iAmOwner = Boolean(me?.is_owner);
@@ -50,33 +49,32 @@ export default function GroupInfoScreen({ navigation, route }) {
 
   const load = useCallback(async () => {
     try {
-      const [membersResult, conversationResult] = await Promise.all([
-        supabase.rpc('get_group_members', { p_conversation_id: conversationId }),
-        supabase.from('conversations').select('title').eq('id', conversationId).maybeSingle(),
-      ]);
-      if (membersResult.error) throw membersResult.error;
-      const rows = await Promise.all((membersResult.data || []).map(async (row) => ({
-        ...row,
-        avatar_url: await resolveMediaReference(row.avatar_url || null).catch(() => null),
-      })));
-
+      const conversation = await messagingApi.getConversation(conversationId);
+      const rows = (conversation?.members || []).map((entry) => ({
+        user_id: entry.user?.id,
+        name: entry.user?.displayName || entry.user?.username,
+        username: entry.user?.username,
+        avatar_url: entry.user?.avatarUrl,
+        role: String(entry.role || 'MEMBER').toLowerCase(),
+        is_owner: entry.user?.id === conversation.createdById,
+        joined_at: entry.joinedAt,
+      })).filter((entry) => entry.user_id);
       if (myIdRef.current && !rows.some((row) => row.user_id === myIdRef.current)) {
         exitToList("Vous ne faites plus partie de ce groupe.");
         return;
       }
       setMembers(rows);
-      if (conversationResult.data?.title) setTitle(conversationResult.data.title);
+      if (conversation?.title) setTitle(conversation.title);
     } catch (error) {
-      console.error('Erreur chargement du groupe :', error);
+      console.error('Erreur chargement du groupe Neon :', error);
+      localizedAlert('Groupe', error.message || 'Impossible de charger les informations du groupe.');
     } finally {
       setLoading(false);
     }
-  }, [conversationId, exitToList]);
+  }, [conversationId, exitToList, localizedAlert]);
 
   useEffect(() => {
     let active = true;
-    let channel = null;
-
     (async () => {
       const { data } = await supabase.auth.getUser();
       const uid = data?.user?.id;
@@ -84,38 +82,18 @@ export default function GroupInfoScreen({ navigation, route }) {
       myIdRef.current = uid;
       setMyId(uid);
       await load();
-
-      const scheduleReload = () => {
-        clearTimeout(reloadTimerRef.current);
-        reloadTimerRef.current = setTimeout(load, 500);
-      };
-
-      channel = supabase
-        .channel(uniqueChannelName(`group-info-${conversationId}`))
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'conversation_members', filter: `conversation_id=eq.${conversationId}` }, scheduleReload)
-        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'conversations', filter: `id=eq.${conversationId}` }, scheduleReload)
-        .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'conversations', filter: `id=eq.${conversationId}` }, () => exitToList('Ce groupe a été supprimé.'))
-        .subscribe();
     })();
-
     const unsubscribeFocus = navigation.addListener('focus', () => { if (myIdRef.current) load(); });
+    return () => { active = false; unsubscribeFocus(); };
+  }, [load, navigation]);
 
-    return () => {
-      active = false;
-      clearTimeout(reloadTimerRef.current);
-      unsubscribeFocus();
-      if (channel) supabase.removeChannel(channel);
-    };
-  }, [conversationId, load, exitToList, navigation]);
-
-  const callRpc = async (fn, args) => {
+  const runGroupAction = async (action) => {
     setBusy(true);
     try {
-      const { error } = await supabase.rpc(fn, args);
-      if (error) throw error;
+      await action();
       return true;
     } catch (error) {
-      console.error(`Erreur ${fn} :`, error);
+      console.error('Erreur action groupe Neon :', error);
       localizedAlert('Erreur', error.message || 'Action impossible.');
       return false;
     } finally {
@@ -126,7 +104,7 @@ export default function GroupInfoScreen({ navigation, route }) {
   const saveTitle = async () => {
     const next = draftTitle.trim();
     if (!next || next === title) { setEditing(false); return; }
-    if (await callRpc('rename_group', { p_conversation_id: conversationId, p_title: next })) {
+    if (await runGroupAction(() => messagingApi.renameGroup(conversationId, next))) {
       setTitle(next);
       setEditing(false);
     }
@@ -140,7 +118,7 @@ export default function GroupInfoScreen({ navigation, route }) {
         text: 'Retirer',
         style: 'destructive',
         onPress: async () => {
-          if (await callRpc('remove_group_member', { p_conversation_id: conversationId, p_user_id: member.user_id })) load();
+          if (await runGroupAction(() => messagingApi.removeMember(conversationId, member.user_id))) load();
         },
       },
     ]);
@@ -148,7 +126,7 @@ export default function GroupInfoScreen({ navigation, route }) {
 
   const toggleAdmin = async (member) => {
     const makeAdmin = member.role !== 'admin';
-    if (await callRpc('set_group_admin', { p_conversation_id: conversationId, p_user_id: member.user_id, p_is_admin: makeAdmin })) load();
+    if (await runGroupAction(() => messagingApi.setGroupAdmin(conversationId, member.user_id, makeAdmin))) load();
   };
 
   const openMemberMenu = (member) => {
@@ -190,7 +168,7 @@ export default function GroupInfoScreen({ navigation, route }) {
         style: 'destructive',
         onPress: async () => {
           exitedRef.current = true;
-          if (await callRpc('leave_group', { p_conversation_id: conversationId })) {
+          if (await runGroupAction(() => messagingApi.leaveGroup(conversationId))) {
             navigation.popTo('ChatListScreen');
           } else {
             exitedRef.current = false;
@@ -208,7 +186,7 @@ export default function GroupInfoScreen({ navigation, route }) {
         style: 'destructive',
         onPress: async () => {
           exitedRef.current = true;
-          if (await callRpc('delete_group', { p_conversation_id: conversationId })) {
+          if (await runGroupAction(() => messagingApi.deleteGroup(conversationId))) {
             navigation.popTo('ChatListScreen');
           } else {
             exitedRef.current = false;
