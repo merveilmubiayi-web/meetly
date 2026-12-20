@@ -185,7 +185,7 @@ export default function ChatListScreen({ navigation }) {
     } catch (error) {
       if (requestId === requestIdRef.current) {
         console.error('Erreur liste de conversations :', error);
-        if (reset) setLoadError(error?.message || 'Impossible de charger les discussions. Vérifiez votre connexion puis réessayez.');
+        if (reset) setLoadError('Impossible de charger les discussions. Vérifiez votre connexion puis réessayez.');
       }
     } finally {
       if (requestId === requestIdRef.current) {
