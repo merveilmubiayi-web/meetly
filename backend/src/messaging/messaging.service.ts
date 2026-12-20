@@ -614,11 +614,19 @@ export class MessagingService {
     if (!current.includes(newUserId) && current.length >= 50) {
       throw new BadRequestException('A group cannot exceed 50 members');
     }
+    const existingMembership = await this.database.conversationMember.findFirst({
+      where: { conversationId, userId: newUserId },
+      select: { leftAt: true, archivedAt: true },
+    });
+    if (existingMembership && existingMembership.leftAt === null && existingMembership.archivedAt === null) {
+      return { added: true };
+    }
     await this.assertNoBlock([...current, newUserId]);
     await this.database.conversationMember.upsert({
       where: { conversationId_userId: { conversationId, userId: newUserId } },
-      create: { conversationId, userId: newUserId },
-      update: { leftAt: null, archivedAt: null, joinedAt: new Date() },
+      create: { conversationId, userId: newUserId, role: 'MEMBER' },
+      // Rejoining members must not regain an old ADMIN role automatically.
+      update: { role: 'MEMBER', leftAt: null, archivedAt: null, joinedAt: new Date() },
     });
     return { added: true };
   }
