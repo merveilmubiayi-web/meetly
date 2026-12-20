@@ -83,6 +83,7 @@ export default function ChatListScreen({ navigation }) {
   const insets = useSafeAreaInsets();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
@@ -177,11 +178,15 @@ export default function ChatListScreen({ navigation }) {
       }
 
       if (requestId !== requestIdRef.current) return;
+      setLoadError(null);
       setItems((prev) => (reset
         ? page
         : [...prev, ...page.filter((entry) => !prev.some((existing) => existing.conversation_id === entry.conversation_id))]));
     } catch (error) {
-      if (requestId === requestIdRef.current) console.error('Erreur liste de conversations :', error);
+      if (requestId === requestIdRef.current) {
+        console.error('Erreur liste de conversations :', error);
+        if (reset) setLoadError('Impossible de charger les discussions. Vérifiez votre connexion puis réessayez.');
+      }
     } finally {
       if (requestId === requestIdRef.current) {
         setLoading(false);
@@ -443,13 +448,20 @@ export default function ChatListScreen({ navigation }) {
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
               <Text style={styles.emptyText}>
-                {searching ? 'Aucun résultat pour cette recherche. 🔍' : EMPTY_TEXT[activeFilter]}
+                {loadError ? 'Le chargement des discussions a échoué.' : (searching ? 'Aucun résultat pour cette recherche. 🔍' : EMPTY_TEXT[activeFilter])}
               </Text>
-              {showCreateCta ? (
+              {loadError ? (
+                <>
+                  <Text style={styles.emptyText}>{loadError}</Text>
+                  <TouchableOpacity style={styles.emptyButton} onPress={() => load({ reset: true })}>
+                    <Text style={styles.emptyButtonText}>Réessayer</Text>
+                  </TouchableOpacity>
+                </>
+              ) : (showCreateCta ? (
                 <TouchableOpacity style={styles.emptyButton} onPress={goCreateGroup}>
                   <Text style={styles.emptyButtonText}>Créer un groupe</Text>
                 </TouchableOpacity>
-              ) : null}
+              ) : null)}
             </View>
           }
         />
