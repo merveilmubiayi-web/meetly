@@ -361,7 +361,10 @@ export default function ProfileScreen() {
       // Mise à jour silencieuse : l’image apparaît immédiatement dans le profil.
     } catch (error) {
       console.error('Erreur téléversement profil:', error);
-      // Les erreurs techniques sont journalisées sans bannière navigateur.
+      localizedAlert(
+        'Modification du profil impossible',
+        error?.message || 'Le transfert de la couverture a échoué. Vérifie ta connexion puis réessaie.'
+      );
     } finally {
       setUploading(false);
     }
