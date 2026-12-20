@@ -31,7 +31,8 @@ const EMPTY_TEXT = {
   suggestions: 'Aucun membre à suggérer pour le moment.',
 };
 
-// The database is the source of truth: both follow rows must be ACCEPTED.\nconst withFriendFlag = (item) => ({ ...item, is_friend: item.is_friend === true });
+// The database is the source of truth: both follow rows must be ACCEPTED.
+const withFriendFlag = (item) => ({ ...item, is_friend: item.is_friend === true });
 
 export default function FriendsScreen({ navigation }) {
   const localizedAlert = useI18nAlert();
