@@ -43,13 +43,10 @@ export class MessagingService {
         Authorization: 'Bearer ' + supabaseAccessToken,
         'Content-Type': 'application/json',
       };
-      const blockedResponse = await fetch(new URL('/rest/v1/rpc/is_blocked_between', supabaseUrl), {
-        method: 'POST',
-        headers: rpcHeaders,
-        body: JSON.stringify({ p_other_user: otherUserId }),
-      });
-      if (!blockedResponse.ok) throw new Error('Block status could not be verified');
-      if (await blockedResponse.json()) throw new ForbiddenException('Messaging is unavailable between blocked users');
+      // Blocking is checked against Neon by assertNoBlock/assertMember before this
+      // relationship lookup. Do not call a second Supabase RPC here: older projects
+      // may not expose is_blocked_between to authenticated clients, which previously
+      // caused every otherwise-valid friendship check to fail closed.
       const response = await fetch(new URL('/rest/v1/rpc/get_relationship_state', supabaseUrl), {
         method: 'POST',
         headers: rpcHeaders,
