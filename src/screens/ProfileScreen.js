@@ -12,6 +12,7 @@ import { supabase } from '../lib/supabase';
 import { appCache, CACHE_KEYS } from '../utils/cache';
 import { uploadPrivateMedia, getPrivateMediaDownloadUrl, resolveMediaReference } from '../services/privateMedia';
 import { uniqueChannelName } from '../utils/realtime';
+import { messagingApi } from '../services/messagingApi';
 import {
   BackIcon,
   CameraIcon,
@@ -219,27 +220,71 @@ export default function ProfileScreen() {
         if (followStatus === 'ACCEPTED') setFollowersCount((count) => Math.max(0, count - 1));
         setFollowStatus(null);
       } else {
-        const status = userData?.is_public ? 'ACCEPTED' : 'PENDING';
-        const { error } = await supabase
+        // Every new relationship starts as a request, including public profiles.
+        const status = 'PENDING';
+        const { data: existingFollow, error: existingError } = await supabase
           .from('follows')
-          .insert({ follower_id: sessionUser.id, following_id: userId, status });
-        if (error) throw error;
-        await supabase.from('notifications').insert({
-          recipient_id: userId,
-          sender_id: sessionUser.id,
-          type: status === 'PENDING' ? 'follow_request' : 'follow',
-          message: status === 'PENDING' ? 'vous a envoyé une demande de suivi.' : 'a commencé à vous suivre.',
-        });
+          .select('status')
+          .eq('follower_id', sessionUser.id)
+          .eq('following_id', userId)
+          .maybeSingle();
+        if (existingError) throw existingError;
+        let persistedStatus = existingFollow?.status || null;
+        let createdRequest = false;
+        if (!existingFollow) {
+          const { data: followRow, error } = await supabase
+            .from('follows')
+            .upsert(
+              { follower_id: sessionUser.id, following_id: userId, status },
+              { onConflict: 'follower_id,following_id', ignoreDuplicates: true }
+            )
+            .select('status')
+            .maybeSingle();
+          if (error) throw error;
+          persistedStatus = followRow?.status || null;
+          createdRequest = Boolean(followRow);
+          if (!persistedStatus) {
+            const { data: latestFollow, error: latestError } = await supabase
+              .from('follows')
+              .select('status')
+              .eq('follower_id', sessionUser.id)
+              .eq('following_id', userId)
+              .maybeSingle();
+            if (latestError) throw latestError;
+            persistedStatus = latestFollow?.status || status;
+          }
+        }
         setIsFollowing(true);
-        setFollowStatus(status);
-        if (status === 'ACCEPTED') setFollowersCount((count) => count + 1);
-        // Le statut de suivi est reflété directement dans le bouton.
+        setFollowStatus(persistedStatus);
+        // Notify only when this action actually created a new request.
+        if (createdRequest) {
+          const { error: notificationError } = await supabase.from('notifications').insert({
+            recipient_id: userId,
+            sender_id: sessionUser.id,
+            type: 'follow_request',
+            message: 'vous a envoyé une demande de suivi.',
+          });
+          if (notificationError) console.warn('Follow saved, notification failed:', notificationError.message);
+        }
       }
     } catch (err) {
       console.error('Erreur follow:', err);
       localizedAlert('Erreur', "L'opération a échoué.");
     } finally {
       setFollowLoading(false);
+    }
+  };
+
+  const handleStartChat = async () => {
+    if (!sessionUser?.id || !userId || !isFollowing) return;
+    try {
+      const conversation = await messagingApi.createDirectConversation(userId);
+      if (!conversation?.id || (conversation.type && conversation.type !== 'DIRECT')) {
+        throw new Error('La conversation privée n’a pas pu être préparée.');
+      }
+      navigation.push('ChatRoom', { chatId: conversation.id, recipientId: userId });
+    } catch (error) {
+      localizedAlert('Messagerie', error.message || 'Impossible de démarrer la discussion.');
     }
   };
 
@@ -576,12 +621,14 @@ export default function ProfileScreen() {
                       </View>
                     )}
                   </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.primaryButton, { backgroundColor: '#141418', width: 50 }]}
-                    onPress={() => navigation.navigate('ChatListScreen')}
-                  >
-                    <MessagesIcon size={20} color="#ffffff" />
-                  </TouchableOpacity>
+                  {isFollowing ? (
+                    <TouchableOpacity
+                      style={[styles.primaryButton, { backgroundColor: '#141418', width: 50 }]}
+                      onPress={handleStartChat}
+                    >
+                      <MessagesIcon size={20} color="#ffffff" />
+                    </TouchableOpacity>
+                  ) : null}
                 </>
               )}
             </View>

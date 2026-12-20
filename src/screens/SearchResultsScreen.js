@@ -20,7 +20,7 @@ export default function SearchResultsScreen({ navigation, route }) {
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [currentUser, setCurrentUser] = useState(null);
-  const [followingIds, setFollowingIds] = useState([]);
+  const [followingStatuses, setFollowingStatuses] = useState({});
   const [actionLoadingId, setActionLoadingId] = useState(null);
 
   useEffect(() => {
@@ -29,8 +29,8 @@ export default function SearchResultsScreen({ navigation, route }) {
       const user = data.user || null;
       setCurrentUser(user);
       if (!user) return;
-      const { data: follows } = await supabase.from('follows').select('following_id').eq('follower_id', user.id);
-      setFollowingIds((follows || []).map((follow) => follow.following_id));
+      const { data: follows } = await supabase.from('follows').select('following_id, status').eq('follower_id', user.id);
+      setFollowingStatuses(Object.fromEntries((follows || []).map((follow) => [follow.following_id, follow.status])));
     };
     loadCurrentUser();
   }, []);
@@ -125,14 +125,54 @@ export default function SearchResultsScreen({ navigation, route }) {
 
   const toggleFollow = async (targetUserId) => {
     if (!currentUser?.id || !targetUserId || targetUserId === currentUser.id) return;
-    const isFollowing = followingIds.includes(targetUserId);
+    const existingStatus = followingStatuses[targetUserId];
     setActionLoadingId(targetUserId);
     try {
-      const result = isFollowing
-        ? await supabase.from('follows').delete().eq('follower_id', currentUser.id).eq('following_id', targetUserId)
-        : await supabase.from('follows').insert({ follower_id: currentUser.id, following_id: targetUserId });
-      if (result.error) throw result.error;
-      setFollowingIds((ids) => isFollowing ? ids.filter((id) => id !== targetUserId) : [...ids, targetUserId]);
+      if (existingStatus) {
+        const { error } = await supabase.from('follows')
+          .delete().eq('follower_id', currentUser.id).eq('following_id', targetUserId);
+        if (error) throw error;
+        setFollowingStatuses((statuses) => {
+          const nextStatuses = { ...statuses };
+          delete nextStatuses[targetUserId];
+          return nextStatuses;
+        });
+      } else {
+        const { data: existingFollow, error: existingError } = await supabase
+          .from('follows')
+          .select('status')
+          .eq('follower_id', currentUser.id)
+          .eq('following_id', targetUserId)
+          .maybeSingle();
+        if (existingError) throw existingError;
+        let status = existingFollow?.status || null;
+        let createdRequest = false;
+        if (!existingFollow) {
+          const { data, error } = await supabase.from('follows').upsert(
+            { follower_id: currentUser.id, following_id: targetUserId, status: 'PENDING' },
+            { onConflict: 'follower_id,following_id', ignoreDuplicates: true }
+          ).select('status').maybeSingle();
+          if (error) throw error;
+          status = data?.status || null;
+          createdRequest = Boolean(data);
+          if (!status) {
+            const { data: latest, error: latestError } = await supabase.from('follows')
+              .select('status').eq('follower_id', currentUser.id).eq('following_id', targetUserId).maybeSingle();
+            if (latestError) throw latestError;
+            status = latest?.status || 'PENDING';
+          }
+        }
+        setFollowingStatuses((statuses) => ({ ...statuses, [targetUserId]: status }));
+        if (createdRequest) {
+          const { error: notificationError } = await supabase.from('notifications').insert({
+            recipient_id: targetUserId,
+            sender_id: currentUser.id,
+            type: 'follow_request',
+            message: 'vous a envoyé une demande de suivi.',
+          });
+          if (notificationError) console.warn('Follow request saved, notification failed:', notificationError.message);
+        }
+      }
     } catch (error) {
       console.error('Erreur abonnement:', error);
       localizedAlert('Erreur', 'Impossible de mettre à jour l’abonnement.');
@@ -146,8 +186,10 @@ export default function SearchResultsScreen({ navigation, route }) {
     setActionLoadingId(targetUserId);
     try {
       const conversation = await messagingApi.createDirectConversation(targetUserId);
-      if (!conversation?.id) throw new Error('Identifiant de conversation manquant');
-      navigation.navigate('ChatRoom', { chatId: conversation.id, recipientId: targetUserId });
+      if (!conversation?.id || (conversation.type && conversation.type !== 'DIRECT')) {
+        throw new Error('La conversation privée n’a pas pu être préparée.');
+      }
+      navigation.push('ChatRoom', { chatId: conversation.id, recipientId: targetUserId });
     } catch (error) {
       console.error('Erreur démarrage discussion:', error);
       localizedAlert('Erreur', error.message || 'Impossible de démarrer la discussion.');
@@ -158,7 +200,8 @@ export default function SearchResultsScreen({ navigation, route }) {
 
   const renderItem = ({ item }) => {
     if (item.type === 'person') {
-      const isFollowing = followingIds.includes(item.personId);
+      const followStatus = followingStatuses[item.personId];
+      const isFollowing = Boolean(followStatus);
       const isCurrentUser = item.personId === currentUser?.id;
       const isActionLoading = actionLoadingId === item.personId;
       return (
@@ -173,11 +216,13 @@ export default function SearchResultsScreen({ navigation, route }) {
           {!isCurrentUser ? (
             <View style={styles.actionsGroup}>
               <TouchableOpacity style={[styles.actionButton, isFollowing && styles.actionButtonSecondary]} onPress={() => toggleFollow(item.personId)} disabled={isActionLoading}>
-                <Text style={styles.actionText}>{isActionLoading ? '...' : isFollowing ? 'Abonné' : 'Suivre'}</Text>
+                <Text style={styles.actionText}>{isActionLoading ? '...' : followStatus === 'ACCEPTED' ? 'Abonné' : isFollowing ? 'Demande envoyée' : 'Suivre'}</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={styles.chatButton} onPress={() => startChat(item.personId)} disabled={isActionLoading}>
-                <Text style={styles.actionText}>Discuter</Text>
-              </TouchableOpacity>
+              {isFollowing ? (
+                <TouchableOpacity style={styles.chatButton} onPress={() => startChat(item.personId)} disabled={isActionLoading}>
+                  <Text style={styles.actionText}>Discuter</Text>
+                </TouchableOpacity>
+              ) : null}
             </View>
           ) : null}
         </View>

@@ -4,6 +4,7 @@
  * Évite les N canaux presence redondants qui créent des fuites mémoire
  */
 
+import { AppState } from 'react-native';
 import { supabase } from '../lib/supabase';
 import { useCallback, useSyncExternalStore } from 'react';
 
@@ -26,6 +27,8 @@ class PresenceManager {
     this._currentUserId = null;
     this._heartbeatInterval = null;
     this._initialized = false;
+    this._lastSeenPersistedAt = 0;
+    this._appStateSubscription = null;
   }
 
   /**
@@ -42,14 +45,29 @@ class PresenceManager {
     await this._stopChannels();
 
     this._currentUserId = userId;
+    this._lastSeenPersistedAt = 0;
     this._initialized = true;
 
     const watchedShards = new Set([...this._watchers.keys()].map(getPresenceShard));
     watchedShards.add(getPresenceShard(userId));
     watchedShards.forEach((shard) => this._ensureChannel(shard));
 
+    this._appStateSubscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        this._trackCurrentUser();
+      } else {
+        const userId = this._currentUserId;
+        this._persistLastSeen(true).finally(() => {
+          if (!userId || this._currentUserId !== userId) return;
+          const ownChannel = this._channels.get(getPresenceShard(userId));
+          ownChannel?.untrack().catch(() => {});
+          this._setPresence(userId, { online: false, lastSeen: new Date().toISOString() });
+        });
+      }
+    });
     this._heartbeatInterval = setInterval(() => {
       this._trackCurrentUser();
+      this._persistLastSeen(false);
     }, 30_000);
   }
 
@@ -97,8 +115,19 @@ class PresenceManager {
     this._notifyUser(userId);
   }
 
+  async _persistLastSeen(force = false) {
+    const userId = this._currentUserId;
+    if (!userId) return;
+    const now = Date.now();
+    if (!force && now - this._lastSeenPersistedAt < 5 * 60_000) return;
+    const lastSeen = new Date(now).toISOString();
+    const { error } = await supabase.from('profiles').update({ last_seen: lastSeen }).eq('id', userId);
+    if (!error) this._lastSeenPersistedAt = now;
+    else console.warn('Last-seen timestamp could not be saved:', error.message);
+  }
+
   _trackCurrentUser() {
-    if (!this._currentUserId) return;
+    if (!this._currentUserId || AppState.currentState !== 'active') return;
     const channel = this._channels.get(getPresenceShard(this._currentUserId));
     if (!channel) return;
     const lastSeen = new Date().toISOString();
@@ -129,6 +158,8 @@ class PresenceManager {
   }
 
   async _stopChannels() {
+    this._appStateSubscription?.remove?.();
+    this._appStateSubscription = null;
     if (this._heartbeatInterval) {
       clearInterval(this._heartbeatInterval);
       this._heartbeatInterval = null;
@@ -196,6 +227,7 @@ class PresenceManager {
       return;
     }
 
+    await this._persistLastSeen(true);
     const ownChannel = this._channels.get(getPresenceShard(this._currentUserId));
     if (ownChannel) await ownChannel.untrack().catch(() => {});
     await this._stopChannels();
@@ -220,12 +252,14 @@ export function formatLastSeen(lastSeen) {
   if (!lastSeen) return '';
   const d = new Date(lastSeen);
   if (isNaN(d.getTime())) return '';
-  const diffMs = Date.now() - d.getTime();
+  const diffMs = Math.max(0, Date.now() - d.getTime());
   const diffMins = Math.floor(diffMs / 60000);
-  if (diffMins < 1) return 'à l\'instant';
+  if (diffMins < 1) return "à l'instant";
   if (diffMins < 60) return `il y a ${diffMins} min`;
   const diffH = Math.floor(diffMins / 60);
   if (diffH < 24) return `il y a ${diffH} h`;
-  return d.toLocaleDateString([], { day: '2-digit', month: 'short' });
+  const diffDays = Math.floor(diffH / 24);
+  if (diffDays < 31) return `il y a ${diffDays} ${diffDays === 1 ? 'jour' : 'jours'}`;
+  return d.toLocaleDateString([], { day: '2-digit', month: 'short', year: d.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined });
 }
 

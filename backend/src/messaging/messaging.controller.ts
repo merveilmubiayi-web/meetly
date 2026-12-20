@@ -26,7 +26,9 @@ export class MessagingController {
 
   @Post('direct')
   createDirect(@Req() req: AuthenticatedRequest, @Body() body: CreateDirectConversationDto) {
-    return this.messaging.createDirect(req.authUser!.userId, body.targetUserId);
+    const rawToken = req.headers['x-supabase-access-token'];
+    const supabaseAccessToken = typeof rawToken === 'string' ? rawToken : undefined;
+    return this.messaging.createDirect(req.authUser!.userId, body.targetUserId, supabaseAccessToken);
   }
 
   @Post('groups')
@@ -63,7 +65,9 @@ export class MessagingController {
     @Param('conversationId') id: string,
     @Body() body: SendMessageDto,
   ) {
-    return this.messaging.sendMessage(req.authUser!.userId, id, body);
+    const rawToken = req.headers['x-supabase-access-token'];
+    const supabaseAccessToken = typeof rawToken === 'string' ? rawToken : undefined;
+    return this.messaging.sendMessage(req.authUser!.userId, id, body, supabaseAccessToken);
   }
 
   @Patch('conversations/:conversationId/messages/:messageId')
