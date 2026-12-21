@@ -196,3 +196,73 @@ $$;
 
 REVOKE ALL ON FUNCTION public.get_my_social_counts() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.get_my_social_counts() TO authenticated;
+
+
+-- Make request acceptance self-contained: do not depend on a second private
+-- helper whose presence/EXECUTE grants may differ between environments.
+CREATE OR REPLACE FUNCTION private.accept_follow_request_impl(p_requester_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, auth, pg_temp
+SET row_security = off
+AS $$
+DECLARE
+  v_me uuid := auth.uid();
+  v_status text;
+  v_blocked boolean;
+BEGIN
+  IF v_me IS NULL OR p_requester_id IS NULL OR p_requester_id = v_me THEN
+    RAISE EXCEPTION 'Invalid follow request' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.blocked_users b
+    WHERE (b.blocker_id = v_me AND b.blocked_id = p_requester_id)
+       OR (b.blocker_id = p_requester_id AND b.blocked_id = v_me)
+  ) INTO v_blocked;
+
+  IF v_blocked THEN
+    RAISE EXCEPTION 'Blocked users cannot become friends' USING ERRCODE = '42501';
+  END IF;
+
+  SELECT f.status::text INTO v_status
+  FROM public.follows f
+  WHERE f.follower_id = p_requester_id
+    AND f.following_id = v_me
+  FOR UPDATE;
+
+  IF v_status IS DISTINCT FROM 'PENDING' THEN
+    RAISE EXCEPTION 'Pending follow request not found' USING ERRCODE = 'P0002';
+  END IF;
+
+  UPDATE public.follows
+  SET status = 'ACCEPTED'
+  WHERE follower_id = p_requester_id
+    AND following_id = v_me;
+
+  INSERT INTO public.follows (follower_id, following_id, status)
+  VALUES (v_me, p_requester_id, 'ACCEPTED')
+  ON CONFLICT (follower_id, following_id)
+  DO UPDATE SET status = 'ACCEPTED';
+
+  RETURN jsonb_build_object('accepted', true, 'is_friend', true);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION private.accept_follow_request_impl(uuid) FROM anon, PUBLIC;
+GRANT USAGE ON SCHEMA private TO authenticated;
+GRANT EXECUTE ON FUNCTION private.accept_follow_request_impl(uuid) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.accept_follow_request(p_requester_id uuid)
+RETURNS jsonb
+LANGUAGE sql
+SECURITY INVOKER
+SET search_path = pg_catalog, public, auth
+AS $$
+  SELECT private.accept_follow_request_impl(p_requester_id);
+$$;
+
+REVOKE ALL ON FUNCTION public.accept_follow_request(uuid) FROM anon, PUBLIC;
+GRANT EXECUTE ON FUNCTION public.accept_follow_request(uuid) TO authenticated;
