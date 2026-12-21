@@ -24,11 +24,8 @@ BEGIN
     RAISE EXCEPTION 'Invalid relationship target' USING ERRCODE = '22023';
   END IF;
 
-  SELECT EXISTS (
-    SELECT 1 FROM public.blocked_users b
-    WHERE (b.blocker_id = v_me AND b.blocked_id = p_other_user)
-       OR (b.blocker_id = p_other_user AND b.blocked_id = v_me)
-  ) INTO v_blocked;
+  -- Use the canonical block predicate shared by existing RLS policies.
+  v_blocked := private.is_blocked_between(p_other_user);
 
   IF v_blocked THEN
     RETURN jsonb_build_object(
