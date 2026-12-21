@@ -152,11 +152,7 @@ AS $$
             SELECT 1 FROM public.follows f
             WHERE f.follower_id = pr.uid AND f.following_id = p.id
           )
-          AND NOT EXISTS (
-            SELECT 1 FROM public.blocked_users b
-            WHERE (b.blocker_id = pr.uid AND b.blocked_id = p.id)
-               OR (b.blocker_id = p.id AND b.blocked_id = pr.uid)
-          )
+          AND NOT private.is_blocked_between(p.id)
         ELSE false
       END
       AND (pr.pattern IS NULL OR p.username ILIKE pr.pattern OR p.name ILIKE pr.pattern)
@@ -216,12 +212,9 @@ BEGIN
     RAISE EXCEPTION 'Invalid follow request' USING ERRCODE = '22023';
   END IF;
 
-  SELECT EXISTS (
-    SELECT 1
-    FROM public.blocked_users b
-    WHERE (b.blocker_id = v_me AND b.blocked_id = p_requester_id)
-       OR (b.blocker_id = p_requester_id AND b.blocked_id = v_me)
-  ) INTO v_blocked;
+  -- Reuse the repository's canonical block predicate; do not assume a
+  -- separate public blocked_users table exists in every environment.
+  v_blocked := private.is_blocked_between(p_requester_id);
 
   IF v_blocked THEN
     RAISE EXCEPTION 'Blocked users cannot become friends' USING ERRCODE = '42501';
