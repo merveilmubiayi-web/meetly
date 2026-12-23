@@ -137,11 +137,11 @@ export default function PostCard({ post, onComment, onOpenProfile }) {
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: '#141418', marginHorizontal: 12, marginBottom: 12, borderRadius: 14, padding: 14 },
+  card: { backgroundColor: '#171d33', marginHorizontal: 12, marginBottom: 12, borderRadius: 14, padding: 14 },
   authorRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  avatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#252530' },
+  avatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#222a45' },
   author: { color: '#fff', fontWeight: '700' },
-  date: { color: '#8a8a9a', fontSize: 11, marginTop: 2 },
+  date: { color: '#9aa0b4', fontSize: 11, marginTop: 2 },
   caption: { color: '#f0f0f2', marginVertical: 12, lineHeight: 20 },
   media: { width: '100%', height: 220, borderRadius: 10 },
   actions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 12 },

@@ -254,7 +254,7 @@ export default function SearchResultsScreen({ navigation, route }) {
   if (loading) {
     return (
       <SafeAreaView style={styles.container}>
-        <StatusBar barStyle="light-content" backgroundColor="#0a0a0c" />
+        <StatusBar barStyle="light-content" backgroundColor="#0d1224" />
         <View style={styles.loadingShell}>
           <SkeletonLoader style={[styles.skeletonCard, { width: '70%', height: 22 }]} />
           {[...Array(4)].map((_, index) => (
@@ -267,7 +267,7 @@ export default function SearchResultsScreen({ navigation, route }) {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#0a0a0c" />
+      <StatusBar barStyle="light-content" backgroundColor="#0d1224" />
       <View style={styles.header}>
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
           <Text style={styles.backText}>← Retour</Text>
@@ -281,7 +281,7 @@ export default function SearchResultsScreen({ navigation, route }) {
         <TextInput
           style={styles.searchInput}
           placeholder="Rechercher..."
-          placeholderTextColor="#8a8a9a"
+          placeholderTextColor="#9aa0b4"
           value={searchText}
           onChangeText={setSearchText}
           returnKeyType="search"
@@ -318,38 +318,38 @@ export default function SearchResultsScreen({ navigation, route }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0a0a0c' },
+  container: { flex: 1, backgroundColor: '#0d1224' },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 12 },
   backButton: { paddingVertical: 6 },
   backText: { color: '#fff', fontWeight: '700', fontSize: 14 },
   headerTitle: { color: '#fff', fontSize: 16, fontWeight: '800' },
-  searchBar: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#141418', marginHorizontal: 16, borderRadius: 12, paddingHorizontal: 12, height: 44, borderWidth: 1, borderColor: 'rgba(255,255,255,0.05)' },
+  searchBar: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#171d33', marginHorizontal: 16, borderRadius: 12, paddingHorizontal: 12, height: 44, borderWidth: 1, borderColor: 'rgba(255,255,255,0.05)' },
   searchIcon: { fontSize: 16, marginRight: 8 },
   searchInput: { flex: 1, color: '#fff', fontSize: 14 },
   filterBar: { flexDirection: 'row', marginHorizontal: 16, marginTop: 10, gap: 8 },
-  filterChip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: '#141418', borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)' },
-  filterChipActive: { backgroundColor: '#a613c4', borderColor: '#a613c4' },
+  filterChip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: '#171d33', borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)' },
+  filterChipActive: { backgroundColor: '#7c5ce8', borderColor: '#7c5ce8' },
   filterChipText: { color: '#c8c8d0', fontSize: 12, fontWeight: '700' },
   filterChipTextActive: { color: '#fff' },
   listContent: { paddingHorizontal: 16, paddingTop: 10 },
-  resultRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#141418', borderRadius: 14, padding: 12, marginBottom: 10, borderWidth: 1, borderColor: 'rgba(255,255,255,0.04)' },
+  resultRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#171d33', borderRadius: 14, padding: 12, marginBottom: 10, borderWidth: 1, borderColor: 'rgba(255,255,255,0.04)' },
   personIdentity: { flex: 1, flexDirection: 'row', alignItems: 'center' },
   actionsGroup: { alignItems: 'flex-end', gap: 6 },
-  avatar: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#0a0a0c' },
+  avatar: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#0d1224' },
   hashtagBadge: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#2b1234', justifyContent: 'center', alignItems: 'center' },
   hashtagText: { color: '#fff', fontSize: 18, fontWeight: '800' },
   resultInfo: { flex: 1, marginLeft: 12 },
   resultTitle: { color: '#f0f0f2', fontWeight: '700', fontSize: 14 },
-  resultSubtitle: { color: '#8a8a9a', fontSize: 12, marginTop: 2 },
-  actionButton: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, backgroundColor: '#a613c4' },
+  resultSubtitle: { color: '#9aa0b4', fontSize: 12, marginTop: 2 },
+  actionButton: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, backgroundColor: '#7c5ce8' },
   actionButtonSecondary: { backgroundColor: '#3a2940' },
   chatButton: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, backgroundColor: '#2563eb' },
   actionText: { color: '#fff', fontWeight: '700', fontSize: 12 },
-  postCard: { backgroundColor: '#141418', borderRadius: 14, padding: 14, marginBottom: 10 },
+  postCard: { backgroundColor: '#171d33', borderRadius: 14, padding: 14, marginBottom: 10 },
   postCaption: { color: '#f0f0f2', fontSize: 14 },
-  postMeta: { color: '#8a8a9a', fontSize: 12, marginTop: 6 },
+  postMeta: { color: '#9aa0b4', fontSize: 12, marginTop: 6 },
   emptyState: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: 40 },
-  emptyText: { color: '#8a8a9a', fontSize: 14, textAlign: 'center' },
-  loadingShell: { flex: 1, backgroundColor: '#0a0a0c', padding: 16 },
-  skeletonCard: { width: '100%', height: 84, borderRadius: 18, backgroundColor: '#141418', marginBottom: 16 },
+  emptyText: { color: '#9aa0b4', fontSize: 14, textAlign: 'center' },
+  loadingShell: { flex: 1, backgroundColor: '#0d1224', padding: 16 },
+  skeletonCard: { width: '100%', height: 84, borderRadius: 18, backgroundColor: '#171d33', marginBottom: 16 },
 });

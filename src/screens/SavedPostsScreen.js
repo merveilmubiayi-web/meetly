@@ -90,17 +90,17 @@ export default function SavedPostsScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0a0a0c' },
+  container: { flex: 1, backgroundColor: '#0d1224' },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: 1, borderColor: 'rgba(255,255,255,0.05)' },
   backIcon: { color: '#fff', fontSize: 20 },
   headerTitle: { color: '#fff', fontWeight: '700', fontSize: 16 },
   centered: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  skeletonSavedPost: { width: '90%', height: 140, borderRadius: 18, backgroundColor: '#141418', marginBottom: 14 },
+  skeletonSavedPost: { width: '90%', height: 140, borderRadius: 18, backgroundColor: '#171d33', marginBottom: 14 },
   skeletonSavedPostSpacing: { marginTop: 10 },
   list: { padding: 16 },
-  card: { backgroundColor: '#141418', borderRadius: 14, padding: 14, marginBottom: 12 },
-  author: { color: '#a613c4', fontWeight: 'bold', fontSize: 12, marginBottom: 4 },
+  card: { backgroundColor: '#171d33', borderRadius: 14, padding: 14, marginBottom: 12 },
+  author: { color: '#7c5ce8', fontWeight: 'bold', fontSize: 12, marginBottom: 4 },
   title: { color: '#fff', fontWeight: '500', marginBottom: 4 },
-  text: { color: '#8a8a9a' },
+  text: { color: '#9aa0b4' },
   media: { width: '100%', height: 180, borderRadius: 12, marginTop: 8, marginBottom: 8 },
 });

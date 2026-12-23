@@ -43,4 +43,4 @@ export default function StoriesBar({ navigation }) {
   </ScrollView>;
 }
 
-const styles = StyleSheet.create({ content: { paddingHorizontal: 16, gap: 14 }, item: { width: 64, alignItems: 'center' }, avatar: { width: 56, height: 56, borderRadius: 28, borderWidth: 2, borderColor: '#a613c4' }, add: { width: 56, height: 56, borderRadius: 28, backgroundColor: '#20202a', borderWidth: 2, borderColor: '#a613c4', alignItems: 'center', justifyContent: 'center' }, plus: { color: '#fff', fontSize: 26 }, label: { color: '#cfcfd8', fontSize: 11, marginTop: 5 }, });
+const styles = StyleSheet.create({ content: { paddingHorizontal: 16, gap: 14 }, item: { width: 64, alignItems: 'center' }, avatar: { width: 56, height: 56, borderRadius: 28, borderWidth: 2, borderColor: '#7c5ce8' }, add: { width: 56, height: 56, borderRadius: 28, backgroundColor: '#222a45', borderWidth: 2, borderColor: '#7c5ce8', alignItems: 'center', justifyContent: 'center' }, plus: { color: '#fff', fontSize: 26 }, label: { color: '#cfcfd8', fontSize: 11, marginTop: 5 }, });

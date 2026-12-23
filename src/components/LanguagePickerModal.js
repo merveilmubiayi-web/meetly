@@ -93,6 +93,6 @@ const styles = StyleSheet.create({
   rowActive: { opacity: 1 },
   flag: { width: 30, height: 20, borderRadius: 3, overflow: 'hidden', marginRight: 14 },
   langName: { fontSize: 15, fontWeight: '600', flex: 1 },
-  check: { color: '#a613c4', fontSize: 18, fontWeight: '800' },
+  check: { color: '#7c5ce8', fontSize: 18, fontWeight: '800' },
   empty: { textAlign: 'center', marginTop: 40, fontSize: 13 },
 });

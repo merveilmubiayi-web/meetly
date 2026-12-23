@@ -445,7 +445,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   list: Platform.select({ web: { overscrollBehavior: 'contain' }, default: {} }),
-  skeletonVideoLarge: { borderRadius: 24, backgroundColor: '#141418', marginBottom: 18 },
+  skeletonVideoLarge: { borderRadius: 24, backgroundColor: '#171d33', marginBottom: 18 },
   videoCard: {
     position: 'relative',
   },

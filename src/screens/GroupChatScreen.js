@@ -16,7 +16,7 @@ const PAGE_SIZE = 40;
 const MAX_LENGTH = 2000;
 
 const senderColor = (id = '') => {
-  const colors = ['#f472b6', '#60a5fa', '#34d399', '#fbbf24', '#a78bfa', '#fb7185', '#22d3ee', '#f97316'];
+  const colors = ['#f472b6', '#60a5fa', '#34d399', '#fbbf24', '#b7a2f5', '#fb7185', '#22d3ee', '#f97316'];
   let hash = 0;
   for (let i = 0; i < id.length; i += 1) hash = (hash * 31 + id.charCodeAt(i)) % 997;
   return colors[hash % colors.length];
@@ -260,7 +260,7 @@ export default function GroupChatScreen({ navigation, route }) {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#0a0a0c" />
+      <StatusBar barStyle="light-content" backgroundColor="#0d1224" />
       <View style={styles.header}>
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}><BackIcon size={20} color="#ffffff" /></TouchableOpacity>
         <TouchableOpacity style={styles.headerCenter} onPress={openInfo}>
@@ -272,7 +272,7 @@ export default function GroupChatScreen({ navigation, route }) {
         </TouchableOpacity>
         <TouchableOpacity onPress={openInfo} style={styles.infoButton} accessibilityLabel="Infos du groupe"><Text style={styles.infoIcon} translate={false}>ⓘ</Text></TouchableOpacity>
       </View>
-      {loading ? <View style={styles.centered}><ActivityIndicator color="#a613c4" /></View> : (
+      {loading ? <View style={styles.centered}><ActivityIndicator color="#7c5ce8" /></View> : (
         <FlatList
           data={messages}
           inverted
@@ -283,13 +283,13 @@ export default function GroupChatScreen({ navigation, route }) {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.listContent}
-          ListFooterComponent={loadingOlder ? <ActivityIndicator color="#a613c4" style={styles.olderLoader} /> : null}
+          ListFooterComponent={loadingOlder ? <ActivityIndicator color="#7c5ce8" style={styles.olderLoader} /> : null}
           ListEmptyComponent={<View style={styles.emptyWrap}><Text style={styles.emptyText}>Aucun message pour le moment. Dites bonjour 👋</Text></View>}
         />
       )}
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={Platform.OS === 'ios' ? 10 : 0}>
         <View style={styles.inputBar}>
-          <TextInput style={styles.input} value={input} onChangeText={setInput} placeholder="Écrire un message" placeholderTextColor="#7b7b89" multiline maxLength={MAX_LENGTH} />
+          <TextInput style={styles.input} value={input} onChangeText={setInput} placeholder="Écrire un message" placeholderTextColor="#6f7691" multiline maxLength={MAX_LENGTH} />
           <TouchableOpacity style={[styles.sendButton, !input.trim() && styles.sendDisabled]} onPress={send} disabled={!input.trim()} accessibilityLabel="Envoyer">
             <Text style={styles.sendIcon} translate={false}>➤</Text>
           </TouchableOpacity>
@@ -300,39 +300,39 @@ export default function GroupChatScreen({ navigation, route }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0a0a0c' },
+  container: { flex: 1, backgroundColor: '#0d1224' },
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 10, borderBottomWidth: 1, borderColor: 'rgba(255,255,255,0.05)' },
   backButton: { padding: 8 },
   headerCenter: { flex: 1, marginHorizontal: 6 },
   headerTitle: { color: '#fff', fontSize: 16, fontWeight: '800' },
   subtitleRow: { flexDirection: 'row' },
-  headerSubtitle: { color: '#8a8a9a', fontSize: 12, marginTop: 1 },
+  headerSubtitle: { color: '#9aa0b4', fontSize: 12, marginTop: 1 },
   infoButton: { padding: 8 },
-  infoIcon: { color: '#c77be0', fontSize: 22 },
+  infoIcon: { color: '#b7a2f5', fontSize: 22 },
   centered: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   listContent: { paddingHorizontal: 10, paddingVertical: 10 },
   olderLoader: { paddingVertical: 12 },
   emptyWrap: { alignItems: 'center', marginTop: 80, transform: [{ scaleY: -1 }] },
-  emptyText: { color: '#6a6a7a', fontSize: 14 },
+  emptyText: { color: '#6f7691', fontSize: 14 },
   dayWrap: { alignItems: 'center', marginVertical: 10 },
-  dayText: { color: '#9a9aa8', fontSize: 11, backgroundColor: '#141418', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, overflow: 'hidden' },
+  dayText: { color: '#9aa0b4', fontSize: 11, backgroundColor: '#171d33', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, overflow: 'hidden' },
   messageRow: { flexDirection: 'row', alignItems: 'flex-end', marginVertical: 2 },
   rowMine: { justifyContent: 'flex-end' },
   rowOther: { justifyContent: 'flex-start' },
-  messageAvatar: { width: 28, height: 28, borderRadius: 14, marginRight: 6, backgroundColor: '#141418' },
+  messageAvatar: { width: 28, height: 28, borderRadius: 14, marginRight: 6, backgroundColor: '#171d33' },
   avatarSpacer: { width: 34 },
   bubble: { maxWidth: '78%', borderRadius: 16, paddingHorizontal: 12, paddingVertical: 8 },
-  bubbleMine: { backgroundColor: '#a613c4', borderBottomRightRadius: 4 },
-  bubbleOther: { backgroundColor: '#1d1d23', borderBottomLeftRadius: 4 },
+  bubbleMine: { backgroundColor: '#7c5ce8', borderBottomRightRadius: 4 },
+  bubbleOther: { backgroundColor: '#1b2138', borderBottomLeftRadius: 4 },
   bubbleSending: { opacity: 0.6 },
   senderName: { fontSize: 12, fontWeight: '800', marginBottom: 2 },
   bodyText: { color: '#f5f5f7', fontSize: 15, lineHeight: 20 },
-  mediaImage: { width: 220, height: 220, borderRadius: 12, backgroundColor: '#0a0a0c' },
+  mediaImage: { width: 220, height: 220, borderRadius: 12, backgroundColor: '#0d1224' },
   mediaVideo: { width: 240, height: 180, borderRadius: 12, backgroundColor: '#000' },
   timeText: { color: 'rgba(255,255,255,0.55)', fontSize: 10, alignSelf: 'flex-end', marginTop: 3 },
-  inputBar: { flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: 10, paddingVertical: 8, borderTopWidth: 1, borderColor: 'rgba(255,255,255,0.05)', backgroundColor: '#0a0a0c' },
-  input: { flex: 1, backgroundColor: '#141418', color: '#f5f5f7', borderRadius: 20, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 10, fontSize: 15, maxHeight: 120, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
-  sendButton: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#a613c4', alignItems: 'center', justifyContent: 'center', marginLeft: 8 },
+  inputBar: { flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: 10, paddingVertical: 8, borderTopWidth: 1, borderColor: 'rgba(255,255,255,0.05)', backgroundColor: '#0d1224' },
+  input: { flex: 1, backgroundColor: '#171d33', color: '#f5f5f7', borderRadius: 20, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 10, fontSize: 15, maxHeight: 120, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  sendButton: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#7c5ce8', alignItems: 'center', justifyContent: 'center', marginLeft: 8 },
   sendDisabled: { opacity: 0.4 },
   sendIcon: { color: '#fff', fontSize: 17 },
 });

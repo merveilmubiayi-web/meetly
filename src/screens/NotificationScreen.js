@@ -20,14 +20,14 @@ import { uniqueChannelName } from '../utils/realtime';
 const TYPE_META = {
   like:    { emoji: '♥',  label: 'a aimé ta publication',    color: '#ef4444', screen: 'HomeScreen' },
   comment: { emoji: '💬', label: 'a commenté ta publication', color: '#3b82f6', screen: 'HomeScreen' },
-  follow:  { emoji: '👤', label: 'a commencé à te suivre',    color: '#a855f7', screen: 'ProfileScreen' },
+  follow:  { emoji: '👤', label: 'a commencé à te suivre',    color: '#7c5ce8', screen: 'ProfileScreen' },
   follow_accepted: { emoji: '✓', label: 'a accepté ta demande', color: '#10b981', screen: 'ProfileScreen' },
-  follow_request: { emoji: '✉', label: 't’a envoyé une demande', color: '#a855f7', screen: 'ProfileScreen' },
+  follow_request: { emoji: '✉', label: 't’a envoyé une demande', color: '#7c5ce8', screen: 'ProfileScreen' },
   message: { emoji: '✉️', label: 't\'a envoyé un message',    color: '#10b981', screen: 'ChatListScreen' },
   call:    { emoji: '📞', label: 'appel manqué',              color: '#f59e0b', screen: null },
 };
 
-const getTypeMeta = (type) => TYPE_META[type] || { emoji: '🔔', label: 'nouvelle activité', color: '#a613c4', screen: null };
+const getTypeMeta = (type) => TYPE_META[type] || { emoji: '🔔', label: 'nouvelle activité', color: '#7c5ce8', screen: null };
 
 const formatTime = (dateStr, tText, tFormat, language) => {
   if (!dateStr) return tText('À l\'instant');
@@ -344,7 +344,7 @@ export default function NotificationScreen() {
 
   return (
     <SafeAreaView style={[styles.container, themeStyles.screen]}>
-      <StatusBar barStyle={themeStyles.statusBar} backgroundColor="#0a0a0c" />
+      <StatusBar barStyle={themeStyles.statusBar} backgroundColor="#0d1224" />
 
       {/* Header */}
       <View style={styles.header}>
@@ -421,7 +421,7 @@ export default function NotificationScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0a0a0c' },
+  container: { flex: 1, backgroundColor: '#0d1224' },
 
   // Header
   header: {
@@ -431,14 +431,14 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     borderBottomWidth: 1,
     borderColor: 'rgba(255,255,255,0.05)',
-    backgroundColor: '#0a0a0c',
+    backgroundColor: '#0d1224',
   },
   backBtn: { padding: 4, width: 36 },
   backIcon: { color: '#fff', fontSize: 20 },
   headerCenter: { flex: 1, flexDirection: 'row', alignItems: 'center', paddingLeft: 4 },
   headerTitle: { color: '#fff', fontWeight: '800', fontSize: 18 },
   headerBadge: {
-    backgroundColor: '#a613c4',
+    backgroundColor: '#7c5ce8',
     borderRadius: 10,
     paddingHorizontal: 6,
     paddingVertical: 2,
@@ -448,7 +448,7 @@ const styles = StyleSheet.create({
   },
   headerBadgeText: { color: '#fff', fontSize: 11, fontWeight: '700' },
   markAllBtn: { paddingHorizontal: 4 },
-  markAllText: { color: '#a613c4', fontSize: 13, fontWeight: '600' },
+  markAllText: { color: '#7c5ce8', fontSize: 13, fontWeight: '600' },
 
   // Filtres
   filterRow: {
@@ -463,12 +463,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 6,
     borderRadius: 20,
-    backgroundColor: '#141418',
+    backgroundColor: '#171d33',
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.06)',
   },
-  filterPillActive: { backgroundColor: '#a613c4', borderColor: '#a613c4' },
-  filterPillText: { color: '#8a8a9a', fontSize: 13, fontWeight: '600' },
+  filterPillActive: { backgroundColor: '#7c5ce8', borderColor: '#7c5ce8' },
+  filterPillText: { color: '#9aa0b4', fontSize: 13, fontWeight: '600' },
   filterPillTextActive: { color: '#fff' },
 
   // List
@@ -489,15 +489,15 @@ const styles = StyleSheet.create({
   card: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#141418',
+    backgroundColor: '#171d33',
     borderRadius: 16,
     padding: 14,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.03)',
   },
   cardUnread: {
-    backgroundColor: '#1a1728',
-    borderColor: 'rgba(166,19,196,0.25)',
+    backgroundColor: '#1b2138',
+    borderColor: 'rgba(124, 92, 232,0.25)',
   },
 
   // Avatar + emoji
@@ -506,9 +506,9 @@ const styles = StyleSheet.create({
     width: 46,
     height: 46,
     borderRadius: 23,
-    backgroundColor: '#2a2a35',
+    backgroundColor: '#222a45',
     borderWidth: 2,
-    borderColor: '#0a0a0c',
+    borderColor: '#0d1224',
   },
   emojiDot: {
     position: 'absolute',
@@ -520,7 +520,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1.5,
-    borderColor: '#0a0a0c',
+    borderColor: '#0d1224',
   },
   emojiDotText: { fontSize: 10 },
 
@@ -534,15 +534,15 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   senderName: { flex: 1, fontSize: 13, lineHeight: 18 },
-  timeText: { color: '#6a6a7a', fontSize: 11, flexShrink: 0 },
-  messageText: { color: '#9a9aaa', fontSize: 12, lineHeight: 17, marginTop: 2 },
+  timeText: { color: '#6f7691', fontSize: 11, flexShrink: 0 },
+  messageText: { color: '#9aa0b4', fontSize: 12, lineHeight: 17, marginTop: 2 },
 
   // Unread dot
   unreadDot: {
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: '#a613c4',
+    backgroundColor: '#7c5ce8',
     marginLeft: 10,
     flexShrink: 0,
   },
@@ -551,7 +551,7 @@ const styles = StyleSheet.create({
   emptyCard: { alignItems: 'center', justifyContent: 'center', marginTop: 80, paddingHorizontal: 30 },
   emptyIcon: { fontSize: 48, marginBottom: 16 },
   emptyTitle: { color: '#fff', fontSize: 18, fontWeight: '700', marginBottom: 8 },
-  emptySubtitle: { color: '#8a8a9a', fontSize: 13, textAlign: 'center', lineHeight: 18 },
+  emptySubtitle: { color: '#9aa0b4', fontSize: 13, textAlign: 'center', lineHeight: 18 },
 
   // Skeleton
   skeletonList: { padding: 16 },
@@ -559,7 +559,7 @@ const styles = StyleSheet.create({
     width: '100%',
     height: 74,
     borderRadius: 16,
-    backgroundColor: '#141418',
+    backgroundColor: '#171d33',
     marginBottom: 12,
   },
 });

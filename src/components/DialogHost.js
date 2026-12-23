@@ -43,11 +43,11 @@ export default function DialogHost() {
 
 const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'center', alignItems: 'center', padding: 24 },
-  card: { width: '100%', maxWidth: 360, backgroundColor: '#141418', borderRadius: 16, padding: 20, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  card: { width: '100%', maxWidth: 360, backgroundColor: '#171d33', borderRadius: 16, padding: 20, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
   title: { color: '#fff', fontSize: 17, fontWeight: '800', marginBottom: 8 },
   message: { color: '#c9c9d4', fontSize: 14, lineHeight: 20, marginBottom: 18 },
   actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, flexWrap: 'wrap' },
-  button: { backgroundColor: '#a613c4', paddingVertical: 10, paddingHorizontal: 18, borderRadius: 10 },
+  button: { backgroundColor: '#7c5ce8', paddingVertical: 10, paddingHorizontal: 18, borderRadius: 10 },
   destructive: { backgroundColor: '#dc2626' },
   cancel: { backgroundColor: 'transparent', borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)' },
   buttonText: { color: '#fff', fontWeight: '700' },

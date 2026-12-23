@@ -215,7 +215,7 @@ export default function LoginScreen({ navigation }) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0a0a0c', // Design sombre unifié
+    backgroundColor: '#0d1224', // Design sombre unifié
     justifyContent: 'center',
     padding: 24,
     display: 'flex',
@@ -241,13 +241,13 @@ const styles = StyleSheet.create({
   },
   subtitle: {
     fontSize: 14,
-    color: '#8a8a9a',
+    color: '#9aa0b4',
     textAlign: 'center',
     marginBottom: 40,
     paddingHorizontal: 10,
   },
   input: {
-    backgroundColor: '#141418',
+    backgroundColor: '#171d33',
     color: '#f0f0f2',
     padding: 16,
     borderRadius: 12,
@@ -256,12 +256,12 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255, 255, 255, 0.07)',
   },
   button: {
-    backgroundColor: '#a613c4', // Violet emblématique de Meetly
+    backgroundColor: '#7c5ce8', // Violet emblématique de Meetly
     padding: 16,
     borderRadius: 12,
     alignItems: 'center',
     marginTop: 10,
-    boxShadow: '0px 4px 5px rgba(166, 19, 196, 0.3)',
+    boxShadow: '0px 4px 5px rgba(124, 92, 232, 0.3)',
     elevation: 3,
   },
   buttonText: {
@@ -289,11 +289,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   linkText: {
-    color: '#8a8a9a',
+    color: '#9aa0b4',
     fontSize: 14,
   },
   linkHighlight: {
-    color: '#a613c4',
+    color: '#7c5ce8',
     fontWeight: 'bold',
   },
   googleButton: {
@@ -301,7 +301,7 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   googleButtonText: {
-    color: '#111111',
+    color: '#111730',
     fontWeight: 'bold',
     fontSize: 16,
   },
@@ -320,7 +320,7 @@ const styles = StyleSheet.create({
     marginTop: 24,
   },
   recentTitle: {
-    color: '#8a8a9a',
+    color: '#9aa0b4',
     fontSize: 12,
     textAlign: 'center',
     marginBottom: 10,
@@ -333,13 +333,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 10,
     borderRadius: 12,
-    backgroundColor: '#141418',
+    backgroundColor: '#171d33',
   },
   accountAvatar: {
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: '#252530',
+    backgroundColor: '#222a45',
   },
   accountName: {
     color: '#fff',
@@ -348,7 +348,7 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   accountEmail: {
-    color: '#8a8a9a',
+    color: '#9aa0b4',
     fontSize: 10,
     marginTop: 2,
   },
@@ -357,7 +357,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   otherAccountText: {
-    color: '#a613c4',
+    color: '#7c5ce8',
     fontWeight: '700',
     fontSize: 13,
   },
@@ -366,7 +366,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     marginTop: 8,
     borderRadius: 10,
-    backgroundColor: '#a613c4',
+    backgroundColor: '#7c5ce8',
   },
   createAccountText: {
     color: '#fff',

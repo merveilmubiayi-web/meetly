@@ -220,7 +220,7 @@ export default function VoiceNotePlayer({
 
       {/* Mic icon indicator */}
       <View style={styles.micBadge}>
-        <MicIcon size={14} color={isMe ? 'rgba(255,255,255,0.7)' : '#8a8a9a'} />
+        <MicIcon size={14} color={isMe ? 'rgba(255,255,255,0.7)' : '#9aa0b4'} />
       </View>
     </View>
   );
@@ -247,7 +247,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255, 255, 255, 0.25)',
   },
   playButtonThem: {
-    backgroundColor: '#a613c4',
+    backgroundColor: '#7c5ce8',
   },
   waveColumn: {
     flex: 1,
@@ -276,7 +276,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255, 255, 255, 0.35)',
   },
   barPlayedThem: {
-    backgroundColor: '#a613c4',
+    backgroundColor: '#7c5ce8',
   },
   barUnplayedThem: {
     backgroundColor: 'rgba(255, 255, 255, 0.2)',
@@ -295,7 +295,7 @@ const styles = StyleSheet.create({
     color: 'rgba(255, 255, 255, 0.75)',
   },
   timeThem: {
-    color: '#8a8a9a',
+    color: '#9aa0b4',
   },
   speedBadge: {
     backgroundColor: 'rgba(255, 255, 255, 0.15)',

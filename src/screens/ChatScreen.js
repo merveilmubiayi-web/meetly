@@ -800,7 +800,7 @@ export default function ChatScreen({ navigation, route }) {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#0a0a0c" />
+      <StatusBar barStyle="light-content" backgroundColor="#0d1224" />
 
       {/* ─── HEADER WHATSAPP / META ─── */}
       <View style={styles.header}>
@@ -907,14 +907,14 @@ export default function ChatScreen({ navigation, route }) {
                   onPress={() => setAttachModalVisible(true)}
                   accessibilityLabel="Pièces jointes"
                 >
-                  <PaperclipIcon size={22} color="#8a8a9a" />
+                  <PaperclipIcon size={22} color="#9aa0b4" />
                 </TouchableOpacity>
               ) : null}
 
               <TextInput
                 style={styles.input}
                 placeholder={canSendText ? "Message..." : "Accepte la demande pour répondre"}
-                placeholderTextColor="#8a8a9a"
+                placeholderTextColor="#9aa0b4"
                 value={inputText}
                 onChangeText={handleInputChange}
                 editable={canSendText}
@@ -963,7 +963,7 @@ export default function ChatScreen({ navigation, route }) {
 
             <View style={styles.attachGrid}>
               <TouchableOpacity style={styles.gridOption} onPress={() => handlePickMedia('camera')}>
-                <View style={[styles.gridIconCircle, { backgroundColor: '#a613c4' }]}>
+                <View style={[styles.gridIconCircle, { backgroundColor: '#7c5ce8' }]}>
                   <CameraIcon size={22} color="#ffffff" />
                 </View>
                 <Text style={styles.gridOptionLabel}>Caméra</Text>
@@ -977,7 +977,7 @@ export default function ChatScreen({ navigation, route }) {
               </TouchableOpacity>
 
               <TouchableOpacity style={styles.gridOption} onPress={handlePickDocument}>
-                <View style={[styles.gridIconCircle, { backgroundColor: '#7c3aed' }]}>
+                <View style={[styles.gridIconCircle, { backgroundColor: '#7c5ce8' }]}>
                   <DocumentIcon size={22} color="#ffffff" />
                 </View>
                 <Text style={styles.gridOptionLabel}>Document</Text>
@@ -1051,7 +1051,7 @@ export default function ChatScreen({ navigation, route }) {
             <TextInput
               style={styles.pollInput}
               placeholder="Pose une question..."
-              placeholderTextColor="#8a8a9a"
+              placeholderTextColor="#9aa0b4"
               value={pollQuestion}
               onChangeText={setPollQuestion}
             />
@@ -1060,7 +1060,7 @@ export default function ChatScreen({ navigation, route }) {
                 key={i}
                 style={styles.pollInput}
                 placeholder={tFormat('Option {n}', { n: i + 1 })}
-                placeholderTextColor="#8a8a9a"
+                placeholderTextColor="#9aa0b4"
                 value={opt}
                 onChangeText={(text) => {
                   const copy = [...pollOptions];
@@ -1133,7 +1133,7 @@ export default function ChatScreen({ navigation, route }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0a0a0c' },
+  container: { flex: 1, backgroundColor: '#0d1224' },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1141,14 +1141,14 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderBottomWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.06)',
-    backgroundColor: '#0a0a0c',
+    backgroundColor: '#0d1224',
   },
   backButton: { padding: 6 },
   headerUserPress: { flex: 1, flexDirection: 'row', alignItems: 'center', marginLeft: 4 },
-  headerAvatar: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#141418' },
+  headerAvatar: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#171d33' },
   headerInfo: { marginLeft: 10, flex: 1 },
   recipientName: { color: '#ffffff', fontWeight: '700', fontSize: 15 },
-  statusText: { color: '#8a8a9a', fontSize: 11, fontWeight: '500', marginTop: 1 },
+  statusText: { color: '#9aa0b4', fontSize: 11, fontWeight: '500', marginTop: 1 },
   statusOnline: { color: '#34d399', fontWeight: '600' },
   headerActions: { flexDirection: 'row', alignItems: 'center' },
   callHeaderBtn: {
@@ -1161,18 +1161,18 @@ const styles = StyleSheet.create({
     marginLeft: 6,
   },
   centerLoading: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 20 },
-  skeletonSmall: { width: '45%', height: 40, borderRadius: 16, backgroundColor: '#141418', alignSelf: 'flex-start', marginBottom: 12 },
-  skeletonLarge: { width: '65%', height: 50, borderRadius: 16, backgroundColor: '#141418', alignSelf: 'flex-end', marginBottom: 12 },
+  skeletonSmall: { width: '45%', height: 40, borderRadius: 16, backgroundColor: '#171d33', alignSelf: 'flex-start', marginBottom: 12 },
+  skeletonLarge: { width: '65%', height: 50, borderRadius: 16, backgroundColor: '#171d33', alignSelf: 'flex-end', marginBottom: 12 },
   messagesList: { paddingHorizontal: 12, paddingVertical: 14 },
   dateSeparatorWrapper: { alignItems: 'center', marginVertical: 12 },
   dateSeparatorBadge: { backgroundColor: 'rgba(255, 255, 255, 0.08)', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },
-  dateSeparatorText: { color: '#8a8a9a', fontSize: 11, fontWeight: '600' },
+  dateSeparatorText: { color: '#9aa0b4', fontSize: 11, fontWeight: '600' },
   messageRow: { flexDirection: 'row', marginBottom: 8, width: '100%' },
   myRow: { justifyContent: 'flex-end' },
   theirRow: { justifyContent: 'flex-start' },
   bubble: { maxWidth: '82%', paddingHorizontal: 12, paddingTop: 8, paddingBottom: 6, borderRadius: 16 },
-  myBubble: { backgroundColor: '#a613c4', borderBottomRightRadius: 4 },
-  theirBubble: { backgroundColor: '#18181f', borderBottomLeftRadius: 4, borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.05)' },
+  myBubble: { backgroundColor: '#7c5ce8', borderBottomRightRadius: 4 },
+  theirBubble: { backgroundColor: '#171d33', borderBottomLeftRadius: 4, borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.05)' },
   failedBubbleBorder: { borderWidth: 1, borderColor: '#ef4444' },
   messageText: { fontSize: 14.5, lineHeight: 20 },
   myMessageText: { color: '#ffffff' },
@@ -1182,7 +1182,7 @@ const styles = StyleSheet.create({
   theirMetaRow: { alignSelf: 'flex-start' },
   timeText: { fontSize: 10, marginRight: 3 },
   myTimeText: { color: 'rgba(255, 255, 255, 0.75)' },
-  theirTimeText: { color: '#8a8a9a' },
+  theirTimeText: { color: '#9aa0b4' },
   statusIcon: { marginLeft: 2 },
   failedStatusBtn: {
     flexDirection: 'row',
@@ -1224,12 +1224,12 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderTopWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.05)',
-    backgroundColor: '#0a0a0c',
+    backgroundColor: '#0d1224',
   },
   attachButton: { width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center' },
   input: {
     flex: 1,
-    backgroundColor: '#141418',
+    backgroundColor: '#171d33',
     color: '#ffffff',
     borderRadius: 22,
     paddingHorizontal: 16,
@@ -1240,11 +1240,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.06)',
   },
-  sendButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#a613c4', justifyContent: 'center', alignItems: 'center' },
-  micButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#a613c4', justifyContent: 'center', alignItems: 'center' },
+  sendButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#7c5ce8', justifyContent: 'center', alignItems: 'center' },
+  micButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#7c5ce8', justifyContent: 'center', alignItems: 'center' },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.65)', justifyContent: 'flex-end' },
   attachSheet: {
-    backgroundColor: '#141418',
+    backgroundColor: '#171d33',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     padding: 20,
@@ -1252,7 +1252,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.08)',
   },
-  attachSheetHandle: { width: 36, height: 4, borderRadius: 2, backgroundColor: '#3a3a48', alignSelf: 'center', marginBottom: 16 },
+  attachSheetHandle: { width: 36, height: 4, borderRadius: 2, backgroundColor: '#2f3858', alignSelf: 'center', marginBottom: 16 },
   attachSheetTitle: { color: '#ffffff', fontSize: 16, fontWeight: '700', marginBottom: 16 },
   attachGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 14 },
   gridOption: { width: '30%', alignItems: 'center', marginBottom: 10 },
@@ -1260,14 +1260,14 @@ const styles = StyleSheet.create({
   gridOptionLabel: { color: '#f0f0f2', fontSize: 12, fontWeight: '600', textAlign: 'center' },
   quickReplyRow: { paddingVertical: 12, borderBottomWidth: 1, borderColor: 'rgba(255,255,255,0.04)' },
   quickReplyText: { color: '#ffffff', fontSize: 14, fontWeight: '500' },
-  pollInput: { backgroundColor: '#0a0a0c', color: '#fff', borderRadius: 12, padding: 12, marginBottom: 10, borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)' },
+  pollInput: { backgroundColor: '#0d1224', color: '#fff', borderRadius: 12, padding: 12, marginBottom: 10, borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)' },
   addOptionBtn: { paddingVertical: 8, alignItems: 'center', marginBottom: 14 },
-  addOptionText: { color: '#a613c4', fontWeight: '700', fontSize: 13 },
-  primaryPollBtn: { backgroundColor: '#a613c4', borderRadius: 12, paddingVertical: 12, alignItems: 'center' },
+  addOptionText: { color: '#7c5ce8', fontWeight: '700', fontSize: 13 },
+  primaryPollBtn: { backgroundColor: '#7c5ce8', borderRadius: 12, paddingVertical: 12, alignItems: 'center' },
   primaryPollText: { color: '#fff', fontWeight: '700', fontSize: 14 },
-  cancelAttachBtn: { marginTop: 14, paddingVertical: 12, alignItems: 'center', backgroundColor: '#20202a', borderRadius: 14 },
+  cancelAttachBtn: { marginTop: 14, paddingVertical: 12, alignItems: 'center', backgroundColor: '#222a45', borderRadius: 14 },
   cancelAttachText: { color: '#ffffff', fontSize: 14, fontWeight: '700' },
-  actionMenuSheet: { backgroundColor: '#141418', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, paddingBottom: 32 },
+  actionMenuSheet: { backgroundColor: '#171d33', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, paddingBottom: 32 },
   messageActionRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14, borderBottomWidth: 1, borderColor: 'rgba(255, 255, 255, 0.04)' },
   messageActionEmoji: { fontSize: 18, marginRight: 12 },
   messageActionText: { color: '#f0f0f2', fontSize: 15, fontWeight: '600' },

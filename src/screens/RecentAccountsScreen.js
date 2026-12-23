@@ -34,7 +34,7 @@ export default function RecentAccountsScreen({ navigation }) {
       <Text style={[styles.title, themeStyles.text]}>Bienvenue sur Meetly</Text>
       <Text style={[styles.subtitle, themeStyles.secondaryText]}>Choisis un compte pour continuer</Text>
 
-      {loading ? <ActivityIndicator color="#a613c4" /> : accounts.length ? (
+      {loading ? <ActivityIndicator color="#7c5ce8" /> : accounts.length ? (
         <View style={styles.accountList}>
           {accounts.map((account) => (
             <TouchableOpacity
@@ -66,21 +66,21 @@ export default function RecentAccountsScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0a0a0c', justifyContent: 'center', padding: 24 },
+  container: { flex: 1, backgroundColor: '#0d1224', justifyContent: 'center', padding: 24 },
   logo: { width: 76, height: 76, alignSelf: 'center', marginBottom: 16 },
   title: { color: '#fff', fontSize: 26, fontWeight: '900', textAlign: 'center' },
-  subtitle: { color: '#8a8a9a', fontSize: 14, textAlign: 'center', marginTop: 8, marginBottom: 28 },
+  subtitle: { color: '#9aa0b4', fontSize: 14, textAlign: 'center', marginTop: 8, marginBottom: 28 },
   accountList: { gap: 10 },
-  accountRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#141418', borderRadius: 14, padding: 12 },
-  avatar: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#252530' },
+  accountRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#171d33', borderRadius: 14, padding: 12 },
+  avatar: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#222a45' },
   accountInfo: { flex: 1, marginLeft: 12 },
   accountName: { color: '#fff', fontWeight: '700', fontSize: 14 },
-  accountEmail: { color: '#8a8a9a', fontSize: 12, marginTop: 3 },
-  arrow: { color: '#a613c4', fontSize: 28 },
-  empty: { color: '#8a8a9a', textAlign: 'center', marginBottom: 20 },
+  accountEmail: { color: '#9aa0b4', fontSize: 12, marginTop: 3 },
+  arrow: { color: '#7c5ce8', fontSize: 28 },
+  empty: { color: '#9aa0b4', textAlign: 'center', marginBottom: 20 },
   actions: { marginTop: 28, gap: 10 },
-  primaryButton: { backgroundColor: '#a613c4', borderRadius: 12, padding: 15, alignItems: 'center' },
+  primaryButton: { backgroundColor: '#7c5ce8', borderRadius: 12, padding: 15, alignItems: 'center' },
   primaryText: { color: '#fff', fontWeight: '800' },
-  secondaryButton: { borderWidth: 1, borderColor: '#a613c4', borderRadius: 12, padding: 14, alignItems: 'center' },
-  secondaryText: { color: '#c56be0', fontWeight: '700', textAlign: 'center' },
+  secondaryButton: { borderWidth: 1, borderColor: '#7c5ce8', borderRadius: 12, padding: 14, alignItems: 'center' },
+  secondaryText: { color: '#b7a2f5', fontWeight: '700', textAlign: 'center' },
 });

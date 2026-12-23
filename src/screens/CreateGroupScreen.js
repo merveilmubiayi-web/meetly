@@ -149,7 +149,7 @@ export default function CreateGroupScreen({ navigation, route }) {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#0a0a0c" />
+      <StatusBar barStyle="light-content" backgroundColor="#0d1224" />
 
       <View style={styles.header}>
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
@@ -170,7 +170,7 @@ export default function CreateGroupScreen({ navigation, route }) {
             value={title}
             onChangeText={setTitle}
             placeholder="Nom du groupe"
-            placeholderTextColor="#7b7b89"
+            placeholderTextColor="#6f7691"
             maxLength={MAX_TITLE}
           />
           <Text style={styles.counter} translate={false}>{title.length}/{MAX_TITLE}</Text>
@@ -200,14 +200,14 @@ export default function CreateGroupScreen({ navigation, route }) {
           value={search}
           onChangeText={setSearch}
           placeholder="Rechercher parmi vos abonnés et abonnements"
-          placeholderTextColor="#7b7b89"
+          placeholderTextColor="#6f7691"
           autoCapitalize="none"
           autoCorrect={false}
         />
       </View>
 
       {loading && items.length === 0 ? (
-        <View style={styles.centered}><ActivityIndicator color="#a613c4" /></View>
+        <View style={styles.centered}><ActivityIndicator color="#7c5ce8" /></View>
       ) : (
         <FlatList
           data={items}
@@ -218,7 +218,7 @@ export default function CreateGroupScreen({ navigation, route }) {
           onEndReached={() => { if (!loading && !loadingMore && hasMore) load(false); }}
           onEndReachedThreshold={0.4}
           contentContainerStyle={{ paddingBottom: 100 + insets.bottom }}
-          ListFooterComponent={loadingMore ? <ActivityIndicator color="#a613c4" style={styles.footerLoader} /> : null}
+          ListFooterComponent={loadingMore ? <ActivityIndicator color="#7c5ce8" style={styles.footerLoader} /> : null}
           ListEmptyComponent={
             <View style={styles.emptyWrap}>
               <Text style={styles.emptyText}>
@@ -250,41 +250,41 @@ export default function CreateGroupScreen({ navigation, route }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0a0a0c' },
+  container: { flex: 1, backgroundColor: '#0d1224' },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: 1, borderColor: 'rgba(255,255,255,0.05)' },
   backButton: { padding: 4, width: 56 },
   headerTitle: { color: '#fff', fontSize: 17, fontWeight: '800' },
   headerAction: { width: 56, alignItems: 'flex-end', padding: 4 },
-  headerActionText: { color: '#c77be0', fontWeight: '800', fontSize: 14 },
-  headerActionDisabled: { color: '#4a4a5a' },
+  headerActionText: { color: '#b7a2f5', fontWeight: '800', fontSize: 14 },
+  headerActionDisabled: { color: '#444e70' },
   titleBlock: { paddingHorizontal: 16, paddingTop: 14 },
-  titleInput: { backgroundColor: '#141418', color: '#f5f5f7', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
-  counter: { color: '#6a6a7a', fontSize: 11, textAlign: 'right', marginTop: 4 },
-  ownerHint: { color: '#c77be0', fontSize: 12, lineHeight: 17, marginTop: 6 },
+  titleInput: { backgroundColor: '#171d33', color: '#f5f5f7', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  counter: { color: '#6f7691', fontSize: 11, textAlign: 'right', marginTop: 4 },
+  ownerHint: { color: '#b7a2f5', fontSize: 12, lineHeight: 17, marginTop: 6 },
   chipsWrap: { paddingTop: 10 },
   chipsRow: { paddingHorizontal: 16, gap: 8 },
-  chip: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#1d1d23', borderRadius: 999, paddingLeft: 4, paddingRight: 10, paddingVertical: 4, maxWidth: 170 },
-  chipAvatar: { width: 24, height: 24, borderRadius: 12, backgroundColor: '#0a0a0c' },
+  chip: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#1b2138', borderRadius: 999, paddingLeft: 4, paddingRight: 10, paddingVertical: 4, maxWidth: 170 },
+  chipAvatar: { width: 24, height: 24, borderRadius: 12, backgroundColor: '#0d1224' },
   chipName: { color: '#f0f0f2', fontSize: 12, fontWeight: '600', marginLeft: 6, flexShrink: 1 },
-  chipRemove: { color: '#9a9aa8', fontSize: 11, marginLeft: 8, fontWeight: '700' },
+  chipRemove: { color: '#9aa0b4', fontSize: 11, marginLeft: 8, fontWeight: '700' },
   searchWrap: { paddingHorizontal: 16, paddingVertical: 12 },
-  searchInput: { backgroundColor: '#141418', color: '#f5f5f7', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10, fontSize: 14, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  searchInput: { backgroundColor: '#171d33', color: '#f5f5f7', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10, fontSize: 14, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
   centered: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 10 },
-  avatar: { width: 46, height: 46, borderRadius: 23, backgroundColor: '#141418' },
+  avatar: { width: 46, height: 46, borderRadius: 23, backgroundColor: '#171d33' },
   rowInfo: { flex: 1, marginLeft: 12 },
   rowName: { color: '#f0f0f2', fontWeight: '700', fontSize: 15 },
-  rowSub: { color: '#8a8a9a', fontSize: 12, marginTop: 2 },
-  checkbox: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: '#4a4a5a', alignItems: 'center', justifyContent: 'center' },
-  checkboxOn: { backgroundColor: '#a613c4', borderColor: '#a613c4' },
+  rowSub: { color: '#9aa0b4', fontSize: 12, marginTop: 2 },
+  checkbox: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: '#444e70', alignItems: 'center', justifyContent: 'center' },
+  checkboxOn: { backgroundColor: '#7c5ce8', borderColor: '#7c5ce8' },
   checkMark: { color: '#fff', fontSize: 13, fontWeight: '900' },
   footerLoader: { paddingVertical: 12 },
   emptyWrap: { alignItems: 'center', paddingHorizontal: 28, marginTop: 50 },
-  emptyText: { color: '#6a6a7a', fontSize: 14, textAlign: 'center', lineHeight: 20 },
-  emptyButton: { marginTop: 16, backgroundColor: '#a613c4', paddingHorizontal: 18, paddingVertical: 10, borderRadius: 12 },
+  emptyText: { color: '#6f7691', fontSize: 14, textAlign: 'center', lineHeight: 20 },
+  emptyButton: { marginTop: 16, backgroundColor: '#7c5ce8', paddingHorizontal: 18, paddingVertical: 10, borderRadius: 12 },
   emptyButtonText: { color: '#fff', fontWeight: '700', fontSize: 13 },
-  footer: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 16, paddingTop: 10, backgroundColor: '#0a0a0c', borderTopWidth: 1, borderColor: 'rgba(255,255,255,0.05)' },
-  submitButton: { backgroundColor: '#a613c4', borderRadius: 14, paddingVertical: 14, alignItems: 'center' },
+  footer: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 16, paddingTop: 10, backgroundColor: '#0d1224', borderTopWidth: 1, borderColor: 'rgba(255,255,255,0.05)' },
+  submitButton: { backgroundColor: '#7c5ce8', borderRadius: 14, paddingVertical: 14, alignItems: 'center' },
   submitDisabled: { opacity: 0.4 },
   submitText: { color: '#fff', fontWeight: '800', fontSize: 15 },
 });

@@ -378,7 +378,7 @@ export default function LiveCallScreen({ navigation, route }) {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#0a0a0c" />
+      <StatusBar barStyle="light-content" backgroundColor="#0d1224" />
       <View style={styles.header}>
         <TouchableOpacity onPress={() => handleHangup()} style={styles.backButton}><BackIcon size={20} color="#ffffff" /></TouchableOpacity>
         <Text style={styles.headerTitle}>{mode === 'video' ? 'Appel vidéo' : 'Appel vocal'}</Text>
@@ -389,8 +389,8 @@ export default function LiveCallScreen({ navigation, route }) {
           <CallVideoStage room={activeRoom} />
         ) : (
           <View style={styles.avatarWrap}>
-            {isRinging && <RingingRing size={132} color="#a613c4" />}
-            {recipient.avatar ? <Image source={{ uri: recipient.avatar }} style={styles.avatar} /> : (mode === 'video' ? <VideoIcon size={44} color="#a613c4" /> : <PhoneIcon size={44} color="#a613c4" />)}
+            {isRinging && <RingingRing size={132} color="#7c5ce8" />}
+            {recipient.avatar ? <Image source={{ uri: recipient.avatar }} style={styles.avatar} /> : (mode === 'video' ? <VideoIcon size={44} color="#7c5ce8" /> : <PhoneIcon size={44} color="#7c5ce8" />)}
           </View>
         )}
         <View style={styles.nameRow}><Text style={styles.recipientName}>{recipient.name}</Text><View style={[styles.onlineDot, recipientOnline && styles.onlineDotActive]} /></View>
@@ -411,28 +411,28 @@ export default function LiveCallScreen({ navigation, route }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0a0a0c' },
+  container: { flex: 1, backgroundColor: '#0d1224' },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: 1, borderColor: 'rgba(255,255,255,0.06)' },
   backButton: { padding: 6 },
   headerTitle: { color: '#ffffff', fontWeight: '700', fontSize: 16 },
   centerCard: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
-  videoStage: { width: '100%', minHeight: 260, maxHeight: 420, backgroundColor: '#15151b', borderRadius: 18, overflow: 'hidden', justifyContent: 'center', alignItems: 'center', marginBottom: 18 },
+  videoStage: { width: '100%', minHeight: 260, maxHeight: 420, backgroundColor: '#171d33', borderRadius: 18, overflow: 'hidden', justifyContent: 'center', alignItems: 'center', marginBottom: 18 },
   videoTrack: { width: '100%', height: 320 },
   videoWaiting: { color: '#aaa', padding: 24 },
   avatarWrap: { width: 132, height: 132, justifyContent: 'center', alignItems: 'center', marginBottom: 20 },
-  avatar: { width: 96, height: 96, borderRadius: 48, borderWidth: 2, borderColor: '#a613c4' },
+  avatar: { width: 96, height: 96, borderRadius: 48, borderWidth: 2, borderColor: '#7c5ce8' },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   recipientName: { color: '#ffffff', fontSize: 22, fontWeight: '700', marginBottom: 4 },
   onlineDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: '#555866', marginBottom: 4 },
   onlineDotActive: { backgroundColor: '#34d399' },
-  roomName: { color: '#8a8a9a', fontSize: 13, marginBottom: 6 },
+  roomName: { color: '#9aa0b4', fontSize: 13, marginBottom: 6 },
   callStatus: { color: '#34d399', fontSize: 14, fontWeight: '600', marginBottom: 32 },
   inCallControls: { flexDirection: 'row', alignItems: 'center', gap: 16 },
-  controlBtn: { width: 64, height: 64, borderRadius: 32, backgroundColor: '#141418', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', justifyContent: 'center', alignItems: 'center' },
+  controlBtn: { width: 64, height: 64, borderRadius: 32, backgroundColor: '#171d33', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', justifyContent: 'center', alignItems: 'center' },
   controlBtnActive: { backgroundColor: 'rgba(255, 59, 48, 0.2)', borderColor: '#ff3b30' },
   hangupBtn: { backgroundColor: '#dc2626', borderColor: '#dc2626' },
   retryBtn: { backgroundColor: '#34d399', borderColor: '#34d399' },
   speakerIcon: { color: '#ffffff', fontSize: 14, fontWeight: '800' },
-  controlLabel: { color: '#8a8a9a', fontSize: 10, position: 'absolute', bottom: -20, textAlign: 'center' },
-  hint: { color: '#6a6a7a', marginTop: 50, fontSize: 12, textAlign: 'center' },
+  controlLabel: { color: '#9aa0b4', fontSize: 10, position: 'absolute', bottom: -20, textAlign: 'center' },
+  hint: { color: '#6f7691', marginTop: 50, fontSize: 12, textAlign: 'center' },
 });
