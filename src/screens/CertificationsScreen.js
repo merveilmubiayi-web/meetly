@@ -56,14 +56,14 @@ export default function CertificationsScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0a0a0c' },
+  container: { flex: 1, backgroundColor: '#0d1224' },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: 1, borderColor: 'rgba(255,255,255,0.05)' },
   backIcon: { color: '#fff', fontSize: 20 },
   headerTitle: { color: '#fff', fontWeight: '700', fontSize: 16 },
-  card: { margin: 16, backgroundColor: '#141418', borderRadius: 16, padding: 16 },
+  card: { margin: 16, backgroundColor: '#171d33', borderRadius: 16, padding: 16 },
   title: { color: '#fff', fontWeight: '700', marginBottom: 8 },
-  text: { color: '#8a8a9a', lineHeight: 20, marginBottom: 12 },
-  input: { minHeight: 110, backgroundColor: '#0a0a0c', color: '#fff', borderRadius: 12, padding: 12, textAlignVertical: 'top' },
-  button: { marginTop: 12, backgroundColor: '#a613c4', borderRadius: 12, paddingVertical: 12, alignItems: 'center' },
+  text: { color: '#9aa0b4', lineHeight: 20, marginBottom: 12 },
+  input: { minHeight: 110, backgroundColor: '#0d1224', color: '#fff', borderRadius: 12, padding: 12, textAlignVertical: 'top' },
+  button: { marginTop: 12, backgroundColor: '#7c5ce8', borderRadius: 12, paddingVertical: 12, alignItems: 'center' },
   buttonText: { color: '#fff', fontWeight: '700' },
 });

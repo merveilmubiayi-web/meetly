@@ -122,5 +122,5 @@ const styles = StyleSheet.create({
   section: { marginBottom: 20 },
   sectionTitle: { fontSize: 15, fontWeight: '700', marginBottom: 8 },
   paragraph: { fontSize: 13, lineHeight: 20, marginBottom: 8 },
-  link: { color: '#c32de2', fontSize: 14, paddingVertical: 5 },
+  link: { color: '#7c5ce8', fontSize: 14, paddingVertical: 5 },
 });

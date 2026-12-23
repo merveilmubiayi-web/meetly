@@ -118,7 +118,7 @@ export default function MeetlyDrawerContent({ navigation, onClose }) {
         </TouchableOpacity>
 
         <TouchableOpacity style={styles.menuItem} onPress={() => goTo('MeetlyVerification')}>
-          <GlassIconBadge icon={<VerifiedIcon size={18} color="#a613c4" />} size={34} />
+          <GlassIconBadge icon={<VerifiedIcon size={18} color="#7c5ce8" />} size={34} />
           <Text style={styles.menuLabel}>Demander le Badge Bleu</Text>
         </TouchableOpacity>
 
@@ -126,7 +126,7 @@ export default function MeetlyDrawerContent({ navigation, onClose }) {
         <TouchableOpacity style={styles.dropdownHeader} onPress={() => toggleSection('privacy')}>
           <GlassIconBadge icon={<ShieldIcon size={18} color="#ffffff" />} size={34} />
           <Text style={styles.menuLabel}>Confidentialité & Sécurité</Text>
-          {openSection === 'privacy' ? <ChevronDownIcon size={16} color="#8a8a9a" /> : <ChevronRightIcon size={16} color="#8a8a9a" />}
+          {openSection === 'privacy' ? <ChevronDownIcon size={16} color="#9aa0b4" /> : <ChevronRightIcon size={16} color="#9aa0b4" />}
         </TouchableOpacity>
         
         {openSection === 'privacy' && (
@@ -145,7 +145,7 @@ export default function MeetlyDrawerContent({ navigation, onClose }) {
         <TouchableOpacity style={styles.dropdownHeader} onPress={() => toggleSection('posts')}>
           <GlassIconBadge icon={<BookmarkIcon size={18} color="#ffffff" />} size={34} />
           <Text style={styles.menuLabel}>Gestion du Contenu</Text>
-          {openSection === 'posts' ? <ChevronDownIcon size={16} color="#8a8a9a" /> : <ChevronRightIcon size={16} color="#8a8a9a" />}
+          {openSection === 'posts' ? <ChevronDownIcon size={16} color="#9aa0b4" /> : <ChevronRightIcon size={16} color="#9aa0b4" />}
         </TouchableOpacity>
 
         {openSection === 'posts' && (
@@ -163,7 +163,7 @@ export default function MeetlyDrawerContent({ navigation, onClose }) {
         <TouchableOpacity style={styles.dropdownHeader} onPress={() => toggleSection('settings')}>
           <GlassIconBadge icon={<SettingsIcon size={18} color="#ffffff" />} size={34} />
           <Text style={styles.menuLabel}>Paramètres du Compte</Text>
-          {openSection === 'settings' ? <ChevronDownIcon size={16} color="#8a8a9a" /> : <ChevronRightIcon size={16} color="#8a8a9a" />}
+          {openSection === 'settings' ? <ChevronDownIcon size={16} color="#9aa0b4" /> : <ChevronRightIcon size={16} color="#9aa0b4" />}
         </TouchableOpacity>
 
         {openSection === 'settings' && (
@@ -185,7 +185,7 @@ export default function MeetlyDrawerContent({ navigation, onClose }) {
 
         {/* 🚀 SECTION 6 & 7 : OPTIMISATION & PERFORMANCE */}
         <TouchableOpacity style={styles.menuItem}>
-          <GlassIconBadge icon={<TrashIcon size={18} color="#8a8a9a" />} size={34} />
+          <GlassIconBadge icon={<TrashIcon size={18} color="#9aa0b4" />} size={34} />
           <Text style={styles.menuLabel}>Libérer de l&apos;espace (Cache)</Text>
         </TouchableOpacity>
 
@@ -194,14 +194,14 @@ export default function MeetlyDrawerContent({ navigation, onClose }) {
             <GlassIconBadge icon={<EyeIcon size={18} color="#ffffff" />} size={34} />
             <Text style={styles.menuLabel}>Économiseur de données</Text>
           </View>
-          <ChevronRightIcon size={16} color="#8a8a9a" />
+          <ChevronRightIcon size={16} color="#9aa0b4" />
         </TouchableOpacity>
 
         {/* 🔒 SECTION 8 : CENTRE DE CONFIDENTIALITÉ */}
         <TouchableOpacity style={styles.dropdownHeader} onPress={() => toggleSection('privacyCenter')}>
           <GlassIconBadge icon={<SparklesIcon size={18} color="#ffffff" />} size={34} />
           <Text style={styles.menuLabel}>Centre de confidentialité</Text>
-          {openSection === 'privacyCenter' ? <ChevronDownIcon size={16} color="#8a8a9a" /> : <ChevronRightIcon size={16} color="#8a8a9a" />}
+          {openSection === 'privacyCenter' ? <ChevronDownIcon size={16} color="#9aa0b4" /> : <ChevronRightIcon size={16} color="#9aa0b4" />}
         </TouchableOpacity>
 
         {openSection === 'privacyCenter' && (
@@ -215,7 +215,7 @@ export default function MeetlyDrawerContent({ navigation, onClose }) {
               onPress={() => goTo('MeetlyPrivacy')}
             >
               <Text style={styles.privacyActionText}>Politique de confidentialité</Text>
-              <ChevronRightIcon size={16} color="#8a8a9a" />
+              <ChevronRightIcon size={16} color="#9aa0b4" />
             </TouchableOpacity>
           </View>
         )}
@@ -224,7 +224,7 @@ export default function MeetlyDrawerContent({ navigation, onClose }) {
 
         {/* 🔄 SECTION 9 : CHANGER DE COMPTE & DÉCONNEXION */}
         <TouchableOpacity style={styles.menuItem} onPress={() => goTo('MeetlyHelp')}>
-          <GlassIconBadge icon={<ShieldIcon size={18} color="#8a8a9a" />} size={34} />
+          <GlassIconBadge icon={<ShieldIcon size={18} color="#9aa0b4" />} size={34} />
           <Text style={styles.menuLabel}>Centre d&apos;aide / Signaler</Text>
         </TouchableOpacity>
 
@@ -245,7 +245,7 @@ export default function MeetlyDrawerContent({ navigation, onClose }) {
           <Text style={styles.menuLabel}>Langue</Text>
           <Text style={styles.languageFlag} translate={false}>{currentLanguage.flag}</Text>
           <Text style={styles.languageName} translate={false}>{savingLanguage ? '…' : currentLanguage.name}</Text>
-          <ChevronRightIcon size={16} color="#8a8a9a" />
+          <ChevronRightIcon size={16} color="#9aa0b4" />
         </TouchableOpacity>
       </View>
 
@@ -262,7 +262,7 @@ export default function MeetlyDrawerContent({ navigation, onClose }) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0a0a0c', // Ton noir signature
+    backgroundColor: '#0d1224', // Ton noir signature
   },
   profileHeader: {
     padding: 20,
@@ -276,7 +276,7 @@ const styles = StyleSheet.create({
     height: 54,
     borderRadius: 27,
     borderWidth: 2,
-    borderColor: '#a613c4',
+    borderColor: '#7c5ce8',
   },
   profileInfo: {
     marginLeft: 14,
@@ -287,14 +287,14 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   badgeContainer: {
-    backgroundColor: 'rgba(166, 19, 196, 0.15)',
+    backgroundColor: 'rgba(124, 92, 232, 0.15)',
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 8,
     marginTop: 4,
   },
   badgeText: {
-    color: '#a613c4',
+    color: '#7c5ce8',
     fontSize: 11,
     fontWeight: '600',
   },
@@ -310,7 +310,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderTopWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.08)',
-    backgroundColor: '#0a0a0c',
+    backgroundColor: '#0d1224',
   },
   menuItem: {
     flexDirection: 'row',
@@ -352,17 +352,17 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   languageName: {
-    color: '#c77be0',
+    color: '#b7a2f5',
     fontSize: 13,
     fontWeight: '700',
     marginRight: 8,
   },
   arrowIcon: {
-    color: '#6a6a7a',
+    color: '#6f7691',
     fontSize: 12,
   },
   dropdownChild: {
-    backgroundColor: '#141418', // Ta couleur grise pour les sous-sections
+    backgroundColor: '#171d33', // Ta couleur grise pour les sous-sections
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 4,
@@ -380,16 +380,16 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   subMenuLabel: {
-    color: '#8a8a9a',
+    color: '#9aa0b4',
     fontSize: 13,
   },
   privacyCard: {
-    backgroundColor: '#141418',
+    backgroundColor: '#171d33',
     borderRadius: 12,
     padding: 14,
     marginBottom: 10,
     borderLeftWidth: 3,
-    borderColor: '#a613c4',
+    borderColor: '#7c5ce8',
   },
   privacyTitle: {
     color: '#fff',
@@ -398,7 +398,7 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   privacyText: {
-    color: '#8a8a9a',
+    color: '#9aa0b4',
     fontSize: 12,
     lineHeight: 18,
   },

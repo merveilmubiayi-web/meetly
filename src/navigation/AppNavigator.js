@@ -157,7 +157,7 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#0a0a0c',
+    backgroundColor: '#0d1224',
     paddingHorizontal: 24,
   },
   welcomeLogo: {
@@ -172,7 +172,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   welcomeSubtitle: {
-    color: '#8a8a9a',
+    color: '#9aa0b4',
     fontSize: 15,
     textAlign: 'center',
   },
@@ -180,11 +180,11 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#0a0a0c',
+    backgroundColor: '#0d1224',
   },
   appShell: {
     flex: 1,
-    backgroundColor: '#0a0a0c',
+    backgroundColor: '#0d1224',
   },
   navigatorContainer: {
     flex: 1,
@@ -194,7 +194,7 @@ const styles = StyleSheet.create({
     width: '86%',
     height: 22,
     borderRadius: 999,
-    backgroundColor: '#141418',
+    backgroundColor: '#171d33',
     marginBottom: 18,
   },
   previewRow: {
@@ -207,13 +207,13 @@ const styles = StyleSheet.create({
     width: '65%',
     height: 180,
     borderRadius: 20,
-    backgroundColor: '#141418',
+    backgroundColor: '#171d33',
   },
   previewCardSmall: {
     width: '30%',
     height: 180,
     borderRadius: 20,
-    backgroundColor: '#141418',
+    backgroundColor: '#171d33',
   },
   previewContent: {
     width: '100%',
@@ -222,7 +222,7 @@ const styles = StyleSheet.create({
   previewLine: {
     height: 16,
     borderRadius: 12,
-    backgroundColor: '#141418',
+    backgroundColor: '#171d33',
     width: '100%',
     marginBottom: 12,
   },

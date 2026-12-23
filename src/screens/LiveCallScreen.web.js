@@ -211,15 +211,15 @@ export default function LiveCallScreen({ navigation, route }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#08080b', padding: 20 },
+  container: { flex: 1, backgroundColor: '#0a0e1c', padding: 20 },
   title: { color: '#fff', fontSize: 22, fontWeight: '800', textAlign: 'center', marginTop: 18 },
   name: { color: '#fff', fontSize: 18, textAlign: 'center', marginTop: 10 },
   status: { color: '#aaa', textAlign: 'center', marginTop: 12, fontSize: 16 },
   stage: { flex: 1, justifyContent: 'center', gap: 10, marginVertical: 20 },
-  video: { width: '100%', height: 280, backgroundColor: '#18181b', borderRadius: 14, objectFit: 'contain' },
+  video: { width: '100%', height: 280, backgroundColor: '#171d33', borderRadius: 14, objectFit: 'contain' },
   hiddenAudio: { width: 1, height: 1, opacity: 0 },
   controls: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: 10, paddingBottom: 20 },
-  control: { backgroundColor: '#292932', borderRadius: 24, paddingHorizontal: 16, paddingVertical: 12 },
+  control: { backgroundColor: '#222a45', borderRadius: 24, paddingHorizontal: 16, paddingVertical: 12 },
   hangup: { backgroundColor: '#b91c1c', borderRadius: 24, paddingHorizontal: 16, paddingVertical: 12 },
   controlText: { color: '#fff', fontWeight: '700' },
   audio: { height: 1, overflow: 'hidden' },

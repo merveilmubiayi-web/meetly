@@ -244,7 +244,7 @@ export default function GroupInfoScreen({ navigation, route }) {
               maxLength={MAX_TITLE}
               autoFocus
               placeholder="Nom du groupe"
-              placeholderTextColor="#7b7b89"
+              placeholderTextColor="#6f7691"
             />
             <TouchableOpacity style={styles.editSave} onPress={saveTitle} disabled={busy}>
               <Text style={styles.editSaveText}>OK</Text>
@@ -297,7 +297,7 @@ export default function GroupInfoScreen({ navigation, route }) {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#0a0a0c" />
+      <StatusBar barStyle="light-content" backgroundColor="#0d1224" />
 
       <View style={styles.headerBar}>
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
@@ -308,7 +308,7 @@ export default function GroupInfoScreen({ navigation, route }) {
       </View>
 
       {loading ? (
-        <View style={styles.centered}><ActivityIndicator color="#a613c4" /></View>
+        <View style={styles.centered}><ActivityIndicator color="#7c5ce8" /></View>
       ) : (
         <FlatList
           data={members}
@@ -329,42 +329,42 @@ export default function GroupInfoScreen({ navigation, route }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0a0a0c' },
+  container: { flex: 1, backgroundColor: '#0d1224' },
   headerBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: 1, borderColor: 'rgba(255,255,255,0.05)' },
   backButton: { padding: 4, width: 40 },
   headerSpacer: { width: 40 },
   headerTitle: { color: '#fff', fontSize: 17, fontWeight: '800' },
   centered: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   titleCard: { alignItems: 'center', paddingVertical: 22, paddingHorizontal: 20 },
-  bigAvatar: { width: 84, height: 84, borderRadius: 42, backgroundColor: '#141418', alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#a613c4' },
-  bigAvatarText: { color: '#c77be0', fontSize: 34, fontWeight: '900' },
+  bigAvatar: { width: 84, height: 84, borderRadius: 42, backgroundColor: '#171d33', alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#7c5ce8' },
+  bigAvatarText: { color: '#b7a2f5', fontSize: 34, fontWeight: '900' },
   titleRow: { flexDirection: 'row', alignItems: 'center', marginTop: 14, gap: 10 },
   groupTitle: { color: '#fff', fontSize: 21, fontWeight: '800', textAlign: 'center', flexShrink: 1 },
-  pencil: { color: '#c77be0', fontSize: 20 },
+  pencil: { color: '#b7a2f5', fontSize: 20 },
   editRow: { flexDirection: 'row', alignItems: 'center', marginTop: 14, gap: 8, width: '100%' },
-  editInput: { flex: 1, backgroundColor: '#141418', color: '#f5f5f7', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
-  editSave: { backgroundColor: '#a613c4', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 10 },
+  editInput: { flex: 1, backgroundColor: '#171d33', color: '#f5f5f7', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
+  editSave: { backgroundColor: '#7c5ce8', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 10 },
   editSaveText: { color: '#fff', fontWeight: '800' },
   editCancel: { padding: 8 },
-  editCancelText: { color: '#9a9aa8', fontSize: 16, fontWeight: '700' },
+  editCancelText: { color: '#9aa0b4', fontSize: 16, fontWeight: '700' },
   countRow: { flexDirection: 'row', marginTop: 6 },
-  groupSub: { color: '#8a8a9a', fontSize: 13 },
-  addRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, backgroundColor: '#141418', marginHorizontal: 16, borderRadius: 14 },
-  addIconWrap: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#a613c4', alignItems: 'center', justifyContent: 'center' },
+  groupSub: { color: '#9aa0b4', fontSize: 13 },
+  addRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, backgroundColor: '#171d33', marginHorizontal: 16, borderRadius: 14 },
+  addIconWrap: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#7c5ce8', alignItems: 'center', justifyContent: 'center' },
   addIcon: { color: '#fff', fontSize: 22, fontWeight: '700' },
   addText: { color: '#f0f0f2', fontWeight: '700', fontSize: 15, marginLeft: 12 },
-  sectionTitle: { color: '#c77be0', fontSize: 12, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.8, paddingHorizontal: 16, marginTop: 22, marginBottom: 6 },
+  sectionTitle: { color: '#b7a2f5', fontSize: 12, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.8, paddingHorizontal: 16, marginTop: 22, marginBottom: 6 },
   memberRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 10 },
-  avatar: { width: 46, height: 46, borderRadius: 23, backgroundColor: '#141418' },
+  avatar: { width: 46, height: 46, borderRadius: 23, backgroundColor: '#171d33' },
   memberInfo: { flex: 1, marginLeft: 12 },
   nameRow: { flexDirection: 'row', alignItems: 'center' },
   memberName: { color: '#f0f0f2', fontWeight: '700', fontSize: 15, flexShrink: 1 },
-  youTag: { color: '#8a8a9a', fontSize: 12, marginLeft: 6 },
+  youTag: { color: '#9aa0b4', fontSize: 12, marginLeft: 6 },
   ownerBadge: { color: '#fbbf24', fontSize: 12, fontWeight: '700', marginTop: 2 },
-  adminBadge: { color: '#c77be0', fontSize: 12, fontWeight: '700', marginTop: 2 },
-  memberSub: { color: '#8a8a9a', fontSize: 12, marginTop: 2 },
-  moreIcon: { color: '#9a9aa8', fontSize: 20, fontWeight: '800', paddingHorizontal: 8 },
-  dangerZone: { marginTop: 24, marginHorizontal: 16, borderRadius: 14, backgroundColor: '#141418', overflow: 'hidden' },
+  adminBadge: { color: '#b7a2f5', fontSize: 12, fontWeight: '700', marginTop: 2 },
+  memberSub: { color: '#9aa0b4', fontSize: 12, marginTop: 2 },
+  moreIcon: { color: '#9aa0b4', fontSize: 20, fontWeight: '800', paddingHorizontal: 8 },
+  dangerZone: { marginTop: 24, marginHorizontal: 16, borderRadius: 14, backgroundColor: '#171d33', overflow: 'hidden' },
   dangerRow: { paddingVertical: 15, paddingHorizontal: 16, borderBottomWidth: 1, borderColor: 'rgba(255,255,255,0.04)' },
   dangerText: { color: '#f87171', fontWeight: '700', fontSize: 15 },
   busyOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center' },

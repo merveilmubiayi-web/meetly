@@ -87,7 +87,7 @@ export default function VideoPreview({ post, active, onOpen }) {
 }
 
 const styles = StyleSheet.create({
-  container: { width: '100%', aspectRatio: 4 / 5, maxHeight: 520, backgroundColor: '#0a0a0c', overflow: 'hidden', marginBottom: 12 },
+  container: { width: '100%', aspectRatio: 4 / 5, maxHeight: 520, backgroundColor: '#0d1224', overflow: 'hidden', marginBottom: 12 },
   playWrap: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
   playCircle: { width: 64, height: 64, borderRadius: 32, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.85)' },
   playGlyph: { color: '#fff', fontSize: 24, marginLeft: 4 },

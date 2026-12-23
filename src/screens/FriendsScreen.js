@@ -399,7 +399,7 @@ export default function FriendsScreen({ navigation }) {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#0a0a0c" />
+      <StatusBar barStyle="light-content" backgroundColor="#0d1224" />
 
       <View style={styles.headerRow}>
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
@@ -432,7 +432,7 @@ export default function FriendsScreen({ navigation }) {
         <TextInput
           style={styles.searchInput}
           placeholder="Rechercher un membre par nom ou @username..."
-          placeholderTextColor="#8a8a9a"
+          placeholderTextColor="#9aa0b4"
           value={searchQuery}
           onChangeText={setSearchQuery}
           autoCapitalize="none"
@@ -461,7 +461,7 @@ export default function FriendsScreen({ navigation }) {
           keyboardShouldPersistTaps="handled"
           onEndReached={handleLoadMore}
           onEndReachedThreshold={0.4}
-          ListFooterComponent={loadingMore ? <ActivityIndicator color="#a613c4" style={styles.listFooter} /> : null}
+          ListFooterComponent={loadingMore ? <ActivityIndicator color="#7c5ce8" style={styles.listFooter} /> : null}
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
               <Text style={styles.emptyText}>
@@ -481,7 +481,7 @@ export default function FriendsScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0a0a0c' },
+  container: { flex: 1, backgroundColor: '#0d1224' },
   headerRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -503,13 +503,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 8,
     borderRadius: 12,
-    backgroundColor: '#141418',
+    backgroundColor: '#171d33',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.04)',
   },
-  tabActive: { backgroundColor: '#a613c4', borderColor: '#a613c4' },
+  tabActive: { backgroundColor: '#7c5ce8', borderColor: '#7c5ce8' },
   tabCount: { color: '#f0f0f2', fontWeight: '800', fontSize: 15 },
-  tabLabel: { color: '#8a8a9a', fontSize: 10, marginTop: 2, fontWeight: '600' },
+  tabLabel: { color: '#9aa0b4', fontSize: 10, marginTop: 2, fontWeight: '600' },
   tabTextActive: { color: '#fff' },
   searchHeader: {
     paddingHorizontal: 16,
@@ -518,7 +518,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255, 255, 255, 0.05)',
   },
   searchInput: {
-    backgroundColor: '#141418',
+    backgroundColor: '#171d33',
     color: '#f0f0f2',
     borderRadius: 12,
     paddingHorizontal: 16,
@@ -531,11 +531,11 @@ const styles = StyleSheet.create({
   list: { flex: 1 },
   listContainer: { paddingHorizontal: 16, paddingVertical: 10 },
   listFooter: { paddingVertical: 12 },
-  skeletonFriendRow: { width: '94%', height: 90, borderRadius: 18, backgroundColor: '#141418', marginBottom: 14 },
+  skeletonFriendRow: { width: '94%', height: 90, borderRadius: 18, backgroundColor: '#171d33', marginBottom: 14 },
   skeletonRowMargin: { marginTop: 12 },
   userCard: {
     flexDirection: 'row',
-    backgroundColor: '#141418',
+    backgroundColor: '#171d33',
     borderRadius: 16,
     padding: 14,
     alignItems: 'center',
@@ -543,14 +543,14 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.02)',
   },
-  avatar: { width: 52, height: 52, borderRadius: 26, backgroundColor: '#0a0a0c' },
+  avatar: { width: 52, height: 52, borderRadius: 26, backgroundColor: '#0d1224' },
   userInfo: { flex: 1, marginLeft: 14, marginRight: 8 },
   nameRow: { flexDirection: 'row', alignItems: 'center' },
   displayName: { color: '#f0f0f2', fontWeight: '700', fontSize: 15, flexShrink: 1 },
-  verifiedBadge: { color: '#a613c4', fontSize: 12, marginLeft: 4 },
+  verifiedBadge: { color: '#7c5ce8', fontSize: 12, marginLeft: 4 },
   friendBadge: {
     color: '#fff',
-    backgroundColor: 'rgba(166, 19, 196, 0.35)',
+    backgroundColor: 'rgba(124, 92, 232, 0.35)',
     fontSize: 10,
     fontWeight: '700',
     marginLeft: 6,
@@ -559,24 +559,24 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     overflow: 'hidden',
   },
-  username: { color: '#8a8a9a', fontSize: 12, marginTop: 2 },
-  bio: { color: '#4a4a5a', fontSize: 12, marginTop: 4 },
-  relationText: { color: '#c77be0', fontWeight: '600' },
+  username: { color: '#9aa0b4', fontSize: 12, marginTop: 2 },
+  bio: { color: '#444e70', fontSize: 12, marginTop: 4 },
+  relationText: { color: '#b7a2f5', fontWeight: '600' },
   actionsGroup: { alignItems: 'flex-end', gap: 6 },
   followButton: {
-    backgroundColor: '#141418',
+    backgroundColor: '#171d33',
     borderWidth: 1,
-    borderColor: '#a613c4',
+    borderColor: '#7c5ce8',
     paddingHorizontal: 10,
     paddingVertical: 8,
     borderRadius: 10,
   },
-  followButtonActive: { backgroundColor: '#a613c4' },
+  followButtonActive: { backgroundColor: '#7c5ce8' },
   buttonBusy: { opacity: 0.5 },
   followButtonText: { color: '#fff', fontWeight: '700', fontSize: 12 },
   secondaryRow: { flexDirection: 'row', gap: 6, alignItems: 'center' },
   messageButton: {
-    backgroundColor: '#a613c4',
+    backgroundColor: '#7c5ce8',
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 10,
@@ -585,17 +585,17 @@ const styles = StyleSheet.create({
   },
   messageButtonText: { color: '#fff', fontWeight: '700', fontSize: 13 },
   menuButton: {
-    backgroundColor: '#1d1d23',
+    backgroundColor: '#1b2138',
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 10,
   },
   menuButtonText: { color: '#c0c0cc', fontWeight: '800', fontSize: 16 },
   emptyContainer: { alignItems: 'center', marginTop: 60, paddingHorizontal: 24 },
-  emptyText: { color: '#6a6a7a', fontSize: 14, textAlign: 'center' },
+  emptyText: { color: '#6f7691', fontSize: 14, textAlign: 'center' },
   emptyButton: {
     marginTop: 16,
-    backgroundColor: '#a613c4',
+    backgroundColor: '#7c5ce8',
     paddingHorizontal: 18,
     paddingVertical: 10,
     borderRadius: 12,

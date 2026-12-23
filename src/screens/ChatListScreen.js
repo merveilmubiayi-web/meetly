@@ -402,7 +402,7 @@ export default function ChatListScreen({ navigation }) {
           value={searchTerm}
           onChangeText={setSearchTerm}
           placeholder="Rechercher un mot, une personne, un groupe"
-          placeholderTextColor="#7b7b89"
+          placeholderTextColor="#6f7691"
           style={styles.searchInput}
           autoCapitalize="none"
           autoCorrect={false}
@@ -455,7 +455,7 @@ export default function ChatListScreen({ navigation }) {
           onEndReached={handleLoadMore}
           onEndReachedThreshold={0.4}
           contentContainerStyle={{ paddingBottom: 140 + insets.bottom }}
-          ListFooterComponent={loadingMore ? <ActivityIndicator color="#a613c4" style={styles.listFooter} /> : null}
+          ListFooterComponent={loadingMore ? <ActivityIndicator color="#7c5ce8" style={styles.listFooter} /> : null}
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
               <Text style={styles.emptyText}>
@@ -490,17 +490,17 @@ export default function ChatListScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0a0a0c' },
+  container: { flex: 1, backgroundColor: '#0d1224' },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 16, borderBottomWidth: 1, borderColor: 'rgba(255, 255, 255, 0.05)' },
   backButton: { padding: 4 },
   headerSpacer: { width: 28 },
   headerTitle: { fontSize: 18, fontWeight: 'bold', color: '#fff', letterSpacing: 0.5 },
   centerLoading: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  skeletonChatRow: { width: '92%', height: 88, borderRadius: 18, backgroundColor: '#141418', marginBottom: 16 },
+  skeletonChatRow: { width: '92%', height: 88, borderRadius: 18, backgroundColor: '#171d33', marginBottom: 16 },
   skeletonRowMargin: { marginTop: 12 },
   searchWrap: { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 8, justifyContent: 'center' },
   searchInput: {
-    backgroundColor: '#141418',
+    backgroundColor: '#171d33',
     borderColor: 'rgba(255,255,255,0.08)',
     borderWidth: 1,
     borderRadius: 14,
@@ -511,50 +511,50 @@ const styles = StyleSheet.create({
     paddingRight: 40,
   },
   clearButton: { position: 'absolute', right: 24, top: 20, padding: 4 },
-  clearButtonText: { color: '#9a9aa8', fontSize: 14, fontWeight: '700' },
+  clearButtonText: { color: '#9aa0b4', fontSize: 14, fontWeight: '700' },
   filterWrap: { paddingBottom: 6 },
   filterRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 14, paddingBottom: 4 },
   filterChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#141418',
+    backgroundColor: '#171d33',
     borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.08)',
   },
-  filterChipActive: { backgroundColor: '#a613c4', borderColor: '#a613c4' },
+  filterChipActive: { backgroundColor: '#7c5ce8', borderColor: '#7c5ce8' },
   filterLabel: { color: '#d4d4dc', fontSize: 12, fontWeight: '600' },
   filterLabelActive: { color: '#ffffff' },
-  chipBadge: { marginLeft: 6, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 5, backgroundColor: '#a613c4', alignItems: 'center', justifyContent: 'center' },
+  chipBadge: { marginLeft: 6, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 5, backgroundColor: '#7c5ce8', alignItems: 'center', justifyContent: 'center' },
   chipBadgeActive: { backgroundColor: '#ffffff' },
   chipBadgeText: { color: '#fff', fontSize: 10, fontWeight: '800' },
-  chipBadgeTextActive: { color: '#a613c4' },
+  chipBadgeTextActive: { color: '#7c5ce8' },
   chatRow: { flexDirection: 'row', paddingHorizontal: 16, paddingVertical: 14, alignItems: 'center', borderBottomWidth: 1, borderColor: 'rgba(255, 255, 255, 0.02)' },
-  avatar: { width: 54, height: 54, borderRadius: 27, backgroundColor: '#141418' },
+  avatar: { width: 54, height: 54, borderRadius: 27, backgroundColor: '#171d33' },
   groupAvatar: { alignItems: 'center', justifyContent: 'center' },
-  groupAvatarText: { color: '#a613c4', fontSize: 20, fontWeight: '800' },
+  groupAvatarText: { color: '#7c5ce8', fontSize: 20, fontWeight: '800' },
   chatInfo: { flex: 1, marginLeft: 14 },
   chatHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
   username: { color: '#f0f0f2', fontWeight: '700', fontSize: 15, flexShrink: 1, marginRight: 8 },
-  time: { color: '#6a6a7a', fontSize: 12 },
-  timeUnread: { color: '#c77be0', fontWeight: '700' },
-  lastMessage: { color: '#8a8a9a', fontSize: 13 },
-  myLastMessage: { color: '#c084fc' },
+  time: { color: '#6f7691', fontSize: 12 },
+  timeUnread: { color: '#b7a2f5', fontWeight: '700' },
+  lastMessage: { color: '#9aa0b4', fontSize: 13 },
+  myLastMessage: { color: '#b7a2f5' },
   missedCall: { color: '#f87171' },
   unreadMessage: { fontWeight: '700' },
-  unreadBadge: { minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, backgroundColor: '#a613c4', alignItems: 'center', justifyContent: 'center', marginLeft: 10 },
+  unreadBadge: { minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, backgroundColor: '#7c5ce8', alignItems: 'center', justifyContent: 'center', marginLeft: 10 },
   unreadBadgeText: { color: '#fff', fontSize: 11, fontWeight: '800' },
   listFooter: { paddingVertical: 12 },
   emptyContainer: { flex: 1, alignItems: 'center', marginTop: 80, paddingHorizontal: 24 },
-  emptyText: { color: '#6a6a7a', fontSize: 14, textAlign: 'center' },
-  emptyButton: { marginTop: 16, backgroundColor: '#a613c4', paddingHorizontal: 18, paddingVertical: 10, borderRadius: 12 },
+  emptyText: { color: '#6f7691', fontSize: 14, textAlign: 'center' },
+  emptyButton: { marginTop: 16, backgroundColor: '#7c5ce8', paddingHorizontal: 18, paddingVertical: 10, borderRadius: 12 },
   emptyButtonText: { color: '#fff', fontWeight: '700', fontSize: 13 },
   fab: {
     position: 'absolute',
     right: 16,
-    backgroundColor: '#a613c4',
+    backgroundColor: '#7c5ce8',
     paddingHorizontal: 18,
     paddingVertical: 12,
     borderRadius: 999,

@@ -40,7 +40,7 @@ function LiveStage({ isHost, onLeave, room, roomName, connecting, error }) {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#08080b" />
+      <StatusBar barStyle="light-content" backgroundColor="#0a0e1c" />
       <View style={styles.header}>
         <View>
           <Text style={styles.liveBadge}>● EN DIRECT</Text>
@@ -173,23 +173,23 @@ const styles = StyleSheet.create({
   stageWrap: { flex: 1, position: 'relative', overflow: 'hidden' },
   stageGrid: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignContent: 'center', justifyContent: 'center' },
   videoFill: { width: '100%', height: '100%' },
-  container: { flex: 1, backgroundColor: '#08080b' },
+  container: { flex: 1, backgroundColor: '#0a0e1c' },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 18, paddingVertical: 14 },
   liveBadge: { color: '#ff385c', fontWeight: '900', fontSize: 15 },
-  headerSub: { color: '#a1a1aa', fontSize: 12, marginTop: 3 },
-  leaveTop: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, backgroundColor: '#27272a' },
+  headerSub: { color: '#9aa0b4', fontSize: 12, marginTop: 3 },
+  leaveTop: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, backgroundColor: '#222a45' },
   leaveTopText: { color: '#fff', fontWeight: '700' },
   stageList: { flexGrow: 1, justifyContent: 'center', padding: 8 },
-  videoTile: { width: '100%', height: 320, backgroundColor: '#111827', borderRadius: 16, overflow: 'hidden', marginBottom: 8 },
-  videoPlaceholder: { minHeight: 280, borderRadius: 16, backgroundColor: '#15151b', alignItems: 'center', justifyContent: 'center', margin: 8, padding: 24 },
+  videoTile: { width: '100%', height: 320, backgroundColor: '#111730', borderRadius: 16, overflow: 'hidden', marginBottom: 8 },
+  videoPlaceholder: { minHeight: 280, borderRadius: 16, backgroundColor: '#171d33', alignItems: 'center', justifyContent: 'center', margin: 8, padding: 24 },
   placeholderText: { color: '#c4c4ce', textAlign: 'center' },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, gap: 14 },
   mutedText: { color: '#aaa', marginTop: 12 },
   errorText: { color: '#fecaca', textAlign: 'center', fontSize: 15 },
   controls: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: 12, padding: 18, paddingBottom: 28 },
-  control: { paddingHorizontal: 18, paddingVertical: 13, borderRadius: 24, backgroundColor: '#292932' },
+  control: { paddingHorizontal: 18, paddingVertical: 13, borderRadius: 24, backgroundColor: '#222a45' },
   controlOff: { backgroundColor: '#7f1d1d' },
   endControl: { backgroundColor: '#b91c1c' },
   controlText: { color: '#fff', fontWeight: '700' },
-  retry: { padding: 12, backgroundColor: '#a613c4', borderRadius: 12 },
+  retry: { padding: 12, backgroundColor: '#7c5ce8', borderRadius: 12 },
 });

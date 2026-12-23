@@ -37,12 +37,12 @@ export default function IncomingCallModal({ call, onAccept, onDecline }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0a0a0c', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 90, paddingHorizontal: 24 },
-  label: { color: '#8a8a9a', fontSize: 15, fontWeight: '600' },
-  avatarWrap: { width: 160, height: 160, borderRadius: 80, borderWidth: 3, borderColor: '#a613c4', alignItems: 'center', justifyContent: 'center' },
-  avatar: { width: 144, height: 144, borderRadius: 72, backgroundColor: '#252530' },
+  container: { flex: 1, backgroundColor: '#0d1224', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 90, paddingHorizontal: 24 },
+  label: { color: '#9aa0b4', fontSize: 15, fontWeight: '600' },
+  avatarWrap: { width: 160, height: 160, borderRadius: 80, borderWidth: 3, borderColor: '#7c5ce8', alignItems: 'center', justifyContent: 'center' },
+  avatar: { width: 144, height: 144, borderRadius: 72, backgroundColor: '#222a45' },
   name: { color: '#fff', fontSize: 30, fontWeight: '800', marginTop: -30 },
-  sub: { color: '#8a8a9a', fontSize: 14, marginTop: -60 },
+  sub: { color: '#9aa0b4', fontSize: 14, marginTop: -60 },
   actions: { flexDirection: 'row', gap: 70 },
   btn: { width: 76, height: 76, borderRadius: 38, alignItems: 'center', justifyContent: 'center' },
   decline: { backgroundColor: '#dc2626' },
