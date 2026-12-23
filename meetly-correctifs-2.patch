@@ -1,0 +1,1180 @@
+diff -ruN --strip-trailing-cr a/backend/src/calls/calls.controller.ts b/backend/src/calls/calls.controller.ts
+--- a/backend/src/calls/calls.controller.ts	2026-12-23 12:26:08.000130671 +0000
++++ b/backend/src/calls/calls.controller.ts	2026-12-23 12:26:08.014031870 +0000
+@@ -1,3 +1,4 @@
++import { LiveGuestDto } from './dto/live-guest.dto';
+ import { Body, Controller, Get, Param, Post, Req, UseGuards } from '@nestjs/common';
+ import { AccessTokenGuard, AuthenticatedRequest } from '../auth/access-token.guard';
+ import { IsBoolean, IsIn, IsNotEmpty, IsString, IsUUID, MaxLength } from 'class-validator';
+@@ -52,6 +53,13 @@
+     return this.calls.unregisterPushToken(req.authUser!.userId, body.token);
+   }
+ 
++  @Post('live-guest')
++  liveGuest(@Req() req: AuthenticatedRequest, @Body() body: LiveGuestDto) {
++    const rawSupabaseToken = req.headers['x-supabase-access-token'];
++    const supabaseAccessToken = typeof rawSupabaseToken === 'string' ? rawSupabaseToken : undefined;
++    return this.calls.setLiveGuest(req.authUser!.userId, body.roomName, body.userId, body.allow, supabaseAccessToken);
++  }
++
+   @Post('live-token')
+   liveToken(@Req() req: AuthenticatedRequest, @Body() body: LiveTokenDto) {
+     const rawSupabaseToken = req.headers['x-supabase-access-token'];
+diff -ruN --strip-trailing-cr a/backend/src/calls/calls.service.ts b/backend/src/calls/calls.service.ts
+--- a/backend/src/calls/calls.service.ts	2026-12-23 12:26:08.000559246 +0000
++++ b/backend/src/calls/calls.service.ts	2026-12-23 12:26:08.014147702 +0000
+@@ -376,6 +376,41 @@
+     return { serverUrl, token, expiresIn: 7200 };
+   }
+ 
++  /** L'hôte fait monter ou descendre un spectateur (5 invités au plus, soit 6 avec l'hôte). */
++  async setLiveGuest(hostId: string, roomName: string, guestId: string, allow: boolean, supabaseAccessToken?: string) {
++    // Vérifie la session et que l'appelant est bien le propriétaire du live.
++    const { serverUrl } = await this.liveStreamToken(hostId, roomName, true, supabaseAccessToken);
++    if (guestId === hostId) throw new BadRequestException('The host is already on stage');
++    const admin = await this.jwt.signAsync(
++      { iss: this.config.get<string>('LIVEKIT_API_KEY'), video: { roomAdmin: true, room: roomName } },
++      { secret: this.config.get<string>('LIVEKIT_API_SECRET'), algorithm: 'HS256', expiresIn: '1m' },
++    );
++    const roomService = async (method: string, body: object): Promise<unknown> => {
++      const url = new URL(`/twirp/livekit.RoomService/${method}`, serverUrl.replace(/^ws/, 'http'));
++      const response = await fetch(url, {
++        method: 'POST',
++        headers: { Authorization: `Bearer ${admin}`, 'Content-Type': 'application/json' },
++        body: JSON.stringify(body),
++      });
++      if (!response.ok) throw new BadRequestException('LiveKit refused the request');
++      return response.json();
++    };
++    if (allow) {
++      const { participants = [] } = await roomService('ListParticipants', { room: roomName }) as {
++        participants?: Array<{ identity: string; permission?: { canPublish?: boolean; can_publish?: boolean } }>;
++      };
++      const guests = participants.filter((p) => p.identity !== hostId && p.identity !== guestId
++        && (p.permission?.canPublish ?? p.permission?.can_publish));
++      if (guests.length >= 5) throw new BadRequestException('Stage is full (5 guests)');
++    }
++    await roomService('UpdateParticipant', {
++      room: roomName,
++      identity: guestId,
++      permission: { canSubscribe: true, canPublish: allow, canPublishData: true },
++    });
++    return { identity: guestId, onStage: allow };
++  }
++
+   async token(userId: string, callId: string, supabaseAccessToken?: string) {
+     const member = await this.participant(userId, callId);
+     if (member.call.status !== 'ACCEPTED' || member.response !== 'ACCEPTED') {
+diff -ruN --strip-trailing-cr a/backend/src/calls/dto/live-guest.dto.ts b/backend/src/calls/dto/live-guest.dto.ts
+--- a/backend/src/calls/dto/live-guest.dto.ts	1970-01-01 00:00:00.000000000 +0000
++++ b/backend/src/calls/dto/live-guest.dto.ts	2026-12-23 12:26:08.014181338 +0000
+@@ -0,0 +1,14 @@
++import { IsBoolean, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
++
++export class LiveGuestDto {
++  @IsString()
++  @MinLength(1)
++  @MaxLength(128)
++  roomName!: string;
++
++  @IsUUID()
++  userId!: string;
++
++  @IsBoolean()
++  allow!: boolean;
++}
+diff -ruN --strip-trailing-cr a/backend/src/main.ts b/backend/src/main.ts
+--- a/backend/src/main.ts	2026-12-23 12:26:08.000818953 +0000
++++ b/backend/src/main.ts	2026-12-23 12:26:08.014338171 +0000
+@@ -32,6 +32,7 @@
+   }, raw({ type: [
+     'image/jpeg', 'image/png', 'image/webp', 'image/gif',
+     'video/mp4', 'video/quicktime', 'video/webm', 'audio/mp4', 'audio/webm', 'application/pdf',
++    'text/plain', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.ms-powerpoint', 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+   ], limit: '105mb' }));
+ 
+   // LiveKit signs the exact request bytes. Parse its webhook MIME as a Buffer
+diff -ruN --strip-trailing-cr a/backend/src/media/media.service.ts b/backend/src/media/media.service.ts
+--- a/backend/src/media/media.service.ts	2026-12-23 12:26:08.000978999 +0000
++++ b/backend/src/media/media.service.ts	2026-12-23 12:26:08.014406348 +0000
+@@ -15,6 +15,13 @@
+   'audio/mp4': 'm4a',
+   'audio/webm': 'webm',
+   'application/pdf': 'pdf',
++  'text/plain': 'txt',
++  'application/msword': 'doc',
++  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
++  'application/vnd.ms-excel': 'xls',
++  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
++  'application/vnd.ms-powerpoint': 'ppt',
++  'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx',
+ };
+ 
+ @Injectable()
+diff -ruN --strip-trailing-cr a/src/components/CallAndPushHost.js b/src/components/CallAndPushHost.js
+--- a/src/components/CallAndPushHost.js	2026-12-23 12:26:08.002832742 +0000
++++ b/src/components/CallAndPushHost.js	2026-12-23 12:26:08.015898403 +0000
+@@ -1,6 +1,6 @@
+ import { useCallback, useEffect, useRef, useState } from 'react';
+ import { io } from 'socket.io-client';
+-import { AppState } from 'react-native';
++import { AppState, Platform } from 'react-native';
+ import * as Notifications from 'expo-notifications';
+ import IncomingCallModal from './IncomingCallModal';
+ import { getCall, getCallToken, listIncomingCalls, respondToCall } from '../services/callsApi';
+@@ -201,5 +201,17 @@
+     return () => sub.remove();
+   }, [userId, navigationRef, show]);
+ 
++  // Lien partagé « ?live=salle » : ouvrir le live après connexion.
++  useEffect(() => {
++    if (Platform.OS !== 'web' || !userId) return undefined;
++    const room = new URLSearchParams(window.location.search).get('live');
++    if (!room || !/^[\w-]{1,128}$/.test(room)) return undefined;
++    const timer = setTimeout(() => {
++      navigationRef.current?.navigate('LiveViewerScreen', { room });
++      window.history.replaceState({}, '', window.location.pathname);
++    }, 800);
++    return () => clearTimeout(timer);
++  }, [userId, navigationRef]);
++
+   return <IncomingCallModal call={incoming} onAccept={() => accept(incoming)} onDecline={() => decline(incoming)} />;
+ }
+diff -ruN --strip-trailing-cr a/src/components/CommentsModal.js b/src/components/CommentsModal.js
+--- a/src/components/CommentsModal.js	2026-12-23 12:26:08.002907222 +0000
++++ b/src/components/CommentsModal.js	2026-12-23 12:26:08.015928074 +0000
+@@ -1,3 +1,4 @@
++import VoiceNotePlayer from './VoiceNotePlayer';
+ import { useEffect, useState } from 'react';
+ import { Image, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+ import { useI18n } from '../i18n/I18nContext';
+@@ -13,13 +14,14 @@
+   const { tFormat } = useI18n();
+   const [comments, setComments] = useState([]);
+   const [body, setBody] = useState('');
++  const [playingId, setPlayingId] = useState(null);
+   const [replyTo, setReplyTo] = useState(null);
+ 
+   useEffect(() => {
+     if (!visible || !post?.id) return undefined;
+     let active = true;
+     const load = async () => {
+-      const { data, error } = await supabase.from('comments').select('id, body, created_at, author_id, reply_to_id').eq('post_id', post.id).order('created_at', { ascending: true });
++      const { data, error } = await supabase.from('comments').select('id, body, created_at, author_id, reply_to_id, media_type, media_url').eq('post_id', post.id).order('created_at', { ascending: true });
+       if (!active || error) return;
+       const authorIds = [...new Set((data || []).map((c) => c.author_id))];
+       const { data: profiles } = authorIds.length
+@@ -76,7 +78,14 @@
+               <Image source={{ uri: getAvatarUri(comment.authorAvatar, comment.authorName) }} style={styles.commentAvatar} />
+               <Text translate={false} style={styles.author}>{comment.authorName}</Text>
+             </View>
+-            <Text translate={false} style={styles.body}>{comment.body}</Text>
++            {comment.media_type === 'audio' && comment.media_url ? (
++              <VoiceNotePlayer
++                uri={comment.media_url}
++                storageKey={comment.media_url.startsWith('tigris://') ? comment.media_url.slice('tigris://'.length) : undefined}
++                messageId={comment.id} currentPlayingId={playingId}
++                onPlayStart={setPlayingId} onPlayStop={() => setPlayingId(null)}
++              />
++            ) : <Text translate={false} style={styles.body}>{comment.body}</Text>}
+             <View style={styles.commentFooter}>
+               <Text style={styles.date}>{new Date(comment.created_at).toLocaleString()}</Text>
+               <TouchableOpacity onPress={() => setReplyTo({ id: comment.id, authorName: comment.authorName })}>
+diff -ruN --strip-trailing-cr a/src/components/LiveInteractions.js b/src/components/LiveInteractions.js
+--- a/src/components/LiveInteractions.js	2026-12-23 12:26:08.004247702 +0000
++++ b/src/components/LiveInteractions.js	2026-12-23 12:26:08.017048339 +0000
+@@ -1,46 +1,69 @@
+ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+-import { Animated, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
++import { Animated, Platform, Pressable, Share, StyleSheet, TextInput, View } from 'react-native';
+ import { RoomEvent } from 'livekit-client';
++import { requestRecordingPermissionsAsync } from 'expo-audio';
+ import { I18nText as Text } from './I18nText';
+ import { supabase } from '../lib/supabase';
++import { backendPost } from '../services/backendApi';
+ import { sendReport } from '../services/report';
+ import { MAX_TEXT, createLimiter, decodeLiveEvent, encodeLiveEvent } from '../utils/liveEvents';
+ 
+ const TOPIC = 'meetly.live';
++const VISIBLE_COMMENTS = 4;
++const WEB_URL = 'https://meetly-lilac.vercel.app';
+ 
+ function Heart({ offset, onDone }) {
+   const progress = useRef(new Animated.Value(0)).current;
+   useEffect(() => {
+-    Animated.timing(progress, { toValue: 1, duration: 1800, useNativeDriver: true }).start(onDone);
++    Animated.timing(progress, { toValue: 1, duration: 1600, useNativeDriver: true }).start(onDone);
+   }, [onDone, progress]);
+-  const translateY = progress.interpolate({ inputRange: [0, 1], outputRange: [0, -180] });
+-  const opacity = progress.interpolate({ inputRange: [0, 0.7, 1], outputRange: [1, 1, 0] });
++  const translateY = progress.interpolate({ inputRange: [0, 1], outputRange: [0, -220] });
++  const opacity = progress.interpolate({ inputRange: [0, 0.6, 1], outputRange: [1, 0.9, 0] });
+   return <Animated.Text style={[styles.heart, { right: offset, opacity, transform: [{ translateY }] }]}>❤️</Animated.Text>;
+ }
+ 
++// Couche transparente posée sur la vidéo : toucher = like, commentaires en bas, invités.
+ export default function LiveInteractions({ room, roomName, isHost, onEnded }) {
+   const [messages, setMessages] = useState([]);
+   const [hearts, setHearts] = useState([]);
++  const [likes, setLikes] = useState(0);
+   const [viewers, setViewers] = useState(0);
++  const [requests, setRequests] = useState([]);
++  const [guests, setGuests] = useState([]);
++  const [onStage, setOnStage] = useState(false);
++  const [asked, setAsked] = useState(false);
+   const [text, setText] = useState('');
+   const [notice, setNotice] = useState(null);
+   const names = useRef(new Map());
+   const muted = useRef(new Set());
++  const hostId = useRef(null);
+   const pendingHearts = useRef(0);
++  const likesRef = useRef(0);
+   const nextId = useRef(0);
+   const allowChat = useMemo(() => createLimiter(3, 3000), []);
+   const allowHearts = useMemo(() => createLimiter(3, 1000), []);
+-  const allowSend = useMemo(() => createLimiter(1, 1000), []);
++  const allowSignal = useMemo(() => createLimiter(2, 10000), []);
++  const allowSend = useMemo(() => createLimiter(1, 800), []);
++
++  useEffect(() => { likesRef.current = likes; }, [likes]);
++
++  useEffect(() => {
++    if (!roomName) return;
++    supabase.from('call_sessions').select('initiated_by').eq('room_name', roomName).eq('call_type', 'live')
++      .order('started_at', { ascending: false }).limit(1).maybeSingle()
++      .then(({ data }) => { hostId.current = data?.initiated_by || null; });
++  }, [roomName]);
+ 
+   const addHearts = useCallback((count) => {
++    setLikes((value) => value + count);
+     setHearts((list) => {
+-      const added = Array.from({ length: Math.min(count, 5) }, () => ({ id: ++nextId.current, offset: 8 + Math.random() * 40 }));
+-      return [...list, ...added].slice(-15);
++      const added = Array.from({ length: Math.min(count, 4) }, () => ({ id: ++nextId.current, offset: 6 + Math.random() * 60 }));
++      return [...list, ...added].slice(-18);
+     });
+   }, []);
+ 
+   const addMessage = useCallback((identity, name, body) => {
+-    setMessages((list) => [...list, { id: ++nextId.current, identity, name, body }].slice(-40));
++    setMessages((list) => [...list, { id: ++nextId.current, identity, name, body }].slice(-VISIBLE_COMMENTS));
+   }, []);
+ 
+   // Le nom vient du profil lié à l'identité signée, jamais du message reçu.
+@@ -52,55 +75,101 @@
+     return names.current.get(identity);
+   }, []);
+ 
++  const publish = useCallback((event, reliable, to) => room.localParticipant.publishData(
++    encodeLiveEvent(event), { reliable, topic: TOPIC, ...(to ? { destinationIdentities: [to] } : {}) },
++  ), [room]);
++
++  const setGuest = useCallback(async (identity, allow) => {
++    try {
++      await backendPost('/calls/live-guest', { roomName, userId: identity, allow });
++      setNotice(null);
++      setRequests((list) => list.filter((r) => r.identity !== identity));
++      const name = await nameOf(identity);
++      setGuests((list) => [...list.filter((g) => g.identity !== identity), ...(allow ? [{ identity, name }] : [])]);
++    } catch (e) {
++      setNotice(/full/i.test(e?.message || '') ? 'La scène est complète (5 invités).' : 'Action impossible. Réessayez.');
++    }
++  }, [roomName, nameOf]);
++
++  const enableStage = useCallback(async (enabled) => {
++    setOnStage(enabled);
++    setAsked(false);
++    try {
++      if (enabled && Platform.OS !== 'web') await requestRecordingPermissionsAsync();
++      await room.localParticipant.setMicrophoneEnabled(enabled);
++      await room.localParticipant.setCameraEnabled(enabled);
++    } catch {
++      setNotice('Autorisez la caméra et le micro pour monter.');
++    }
++  }, [room]);
++
+   useEffect(() => {
+     if (!room) return undefined;
+     let endTimer = null;
+     const count = () => setViewers(room.remoteParticipants.size);
+     const onData = async (payload, participant, kind, topic) => {
+-      if (topic !== TOPIC || !participant || muted.current.has(participant.identity)) return;
++      if (topic !== TOPIC || !participant) return;
++      const id = participant.identity;
+       const event = decodeLiveEvent(payload);
+-      if (event?.type === 'hearts' && allowHearts(participant.identity)) addHearts(event.count);
+-      if (event?.type === 'chat' && allowChat(participant.identity)) {
+-        addMessage(participant.identity, await nameOf(participant.identity), event.text);
+-      }
++      if (!event) return;
++      if (event.type === 'hearts' && allowHearts(id)) addHearts(event.count);
++      else if (event.type === 'total' && id === hostId.current) setLikes((value) => Math.max(value, event.likes));
++      else if (event.type === 'chat' && !muted.current.has(id) && allowChat(id)) addMessage(id, await nameOf(id), event.text);
++      else if (event.type === 'join-request' && isHost && allowSignal(id)) {
++        const name = await nameOf(id);
++        setRequests((list) => [...list.filter((r) => r.identity !== id), { identity: id, name }].slice(-5));
++      } else if (event.type === 'stage-leave' && isHost && allowSignal(`${id}:leave`)) setGuest(id, false);
++      else if (event.type === 'join-refused' && id === hostId.current) { setAsked(false); setNotice('Demande refusée.'); }
++    };
++    const onPermissions = (previous, participant) => {
++      if (isHost || participant?.identity !== room.localParticipant.identity) return;
++      const can = Boolean(participant.permissions?.canPublish);
++      if (can !== Boolean(previous?.canPublish)) enableStage(can);
+     };
+     const onLeft = (participant) => {
+       count();
+-      if (isHost || !participant?.permissions?.canPublish) return;
+-      // Délai de grâce : l'hôte peut se reconnecter après une coupure réseau.
++      setGuests((list) => list.filter((g) => g.identity !== participant.identity));
++      setRequests((list) => list.filter((r) => r.identity !== participant.identity));
++      if (isHost || participant.identity !== hostId.current) return;
+       clearTimeout(endTimer);
+       endTimer = setTimeout(() => {
+-        const hostStillThere = [...room.remoteParticipants.values()].some((p) => p.permissions?.canPublish);
+-        if (!hostStillThere) onEnded?.();
++        if (!room.remoteParticipants.has(hostId.current)) onEnded?.();
+       }, 8000);
+     };
+     count();
++    // Les personnes déjà présentes ne déclenchent pas d'événement : on relit aussi la liste.
++    const poll = setInterval(count, 2000);
+     room.on(RoomEvent.DataReceived, onData);
+     room.on(RoomEvent.ParticipantConnected, count);
+     room.on(RoomEvent.ParticipantDisconnected, onLeft);
+-    room.on(RoomEvent.Connected, count);
++    room.on(RoomEvent.ParticipantPermissionsChanged, onPermissions);
+     return () => {
++      clearInterval(poll);
+       clearTimeout(endTimer);
+       room.off(RoomEvent.DataReceived, onData);
+       room.off(RoomEvent.ParticipantConnected, count);
+       room.off(RoomEvent.ParticipantDisconnected, onLeft);
+-      room.off(RoomEvent.Connected, count);
++      room.off(RoomEvent.ParticipantPermissionsChanged, onPermissions);
+     };
+-  }, [room, isHost, onEnded, addHearts, addMessage, nameOf, allowChat, allowHearts]);
+-
+-  const publish = useCallback((event, reliable) => room.localParticipant
+-    .publishData(encodeLiveEvent(event), { reliable, topic: TOPIC }), [room]);
++  }, [room, isHost, onEnded, addHearts, addMessage, nameOf, setGuest, enableStage, allowChat, allowHearts, allowSignal]);
+ 
+-  // Les cœurs sont regroupés : un envoi toutes les 700 ms au plus.
++  // Cœurs regroupés (un envoi toutes les 700 ms) ; l'hôte rediffuse le total aux nouveaux venus.
+   useEffect(() => {
++    let ticks = 0;
+     const timer = setInterval(() => {
+       const total = pendingHearts.current;
+-      if (!total) return;
+-      pendingHearts.current = 0;
+-      publish({ type: 'hearts', count: Math.min(total, 10) }, false).catch(() => {});
++      if (total) {
++        pendingHearts.current = 0;
++        publish({ type: 'hearts', count: Math.min(total, 50) }, false).catch(() => {});
++      }
++      ticks += 1;
++      if (isHost && ticks % 7 === 0 && likesRef.current) publish({ type: 'total', likes: likesRef.current }, false).catch(() => {});
+     }, 700);
+     return () => clearInterval(timer);
+-  }, [publish]);
++  }, [publish, isHost]);
++
++  const like = useCallback(() => { pendingHearts.current += 1; addHearts(1); }, [addHearts]);
++  const removeHeart = useCallback((id) => setHearts((list) => list.filter((h) => h.id !== id)), []);
+ 
+   const send = useCallback(async () => {
+     const body = text.trim();
+@@ -115,6 +184,30 @@
+     }
+   }, [text, allowSend, publish, addMessage]);
+ 
++  const share = useCallback(async () => {
++    const url = `${WEB_URL}/?live=${encodeURIComponent(roomName)}`;
++    try {
++      if (Platform.OS !== 'web') await Share.share({ message: `Regarde ce live sur Meetly : ${url}` });
++      else if (navigator.share) await navigator.share({ title: 'Live Meetly', url });
++      else { await navigator.clipboard.writeText(url); setNotice('Lien copié.'); }
++    } catch { /* partage annulé */ }
++  }, [roomName]);
++
++  const askToJoin = useCallback(async () => {
++    try {
++      await publish({ type: 'join-request' }, true, hostId.current);
++      setAsked(true);
++      setNotice(null);
++    } catch {
++      setNotice('Demande non envoyée.');
++    }
++  }, [publish]);
++
++  const leaveStage = useCallback(async () => {
++    await enableStage(false);
++    await publish({ type: 'stage-leave' }, true, hostId.current).catch(() => {});
++  }, [enableStage, publish]);
++
+   const report = useCallback(async () => {
+     try {
+       await sendReport(`[Signalement live] salle=${roomName}`);
+@@ -131,42 +224,77 @@
+     setMessages((list) => list.filter((m) => m.identity !== identity));
+   }, []);
+ 
++  const action = (label, onPress, key) => (
++    <Pressable key={key} style={styles.pill} onPress={onPress}><Text style={styles.pillText}>{label}</Text></Pressable>
++  );
++
+   return (
+-    <View style={styles.wrap}>
++    <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
++      <Pressable style={StyleSheet.absoluteFill} onPress={like} accessibilityLabel="Aimer le live" />
++      <View style={styles.top} pointerEvents="box-none">
++        <View style={styles.topLeft} pointerEvents="box-none">
++          {requests.map((r) => (
++            <View key={r.identity} style={styles.request}>
++              <Text style={styles.pillText} translate={false}>🙋 {r.name}</Text>
++              {action('Accepter', () => setGuest(r.identity, true))}
++              {action('Refuser', () => { setRequests((list) => list.filter((x) => x.identity !== r.identity)); publish({ type: 'join-refused' }, true, r.identity).catch(() => {}); })}
++            </View>
++          ))}
++          {guests.map((g) => (
++            <View key={g.identity} style={styles.request}>
++              <Text style={styles.pillText} translate={false}>🎤 {g.name}</Text>
++              {action('Retirer', () => setGuest(g.identity, false))}
++            </View>
++          ))}
++        </View>
++        <View style={styles.stats} pointerEvents="box-none">
++          <Text style={styles.stat} translate={false}>👁 {viewers}   ❤️ {likes}</Text>
++          {action('Partager', share)}
++        </View>
++      </View>
+       <View style={styles.hearts} pointerEvents="none">
+-        {hearts.map((h) => <Heart key={h.id} offset={h.offset} onDone={() => setHearts((list) => list.filter((x) => x.id !== h.id))} />)}
++        {hearts.map((h) => <Heart key={h.id} offset={h.offset} onDone={() => removeHeart(h.id)} />)}
+       </View>
+-      <Text style={styles.viewers} translate={false}>👁 {viewers}</Text>
+-      <ScrollView style={styles.list} ref={(ref) => ref?.scrollToEnd({ animated: false })}>
+-        {messages.map((m) => (
+-          <Pressable key={m.id} onLongPress={() => mute(m.identity)}>
+-            <Text style={styles.message} translate={false}><Text style={styles.author} translate={false}>{m.name} </Text>{m.body}</Text>
+-          </Pressable>
+-        ))}
+-      </ScrollView>
+-      {notice ? <Text style={styles.notice}>{notice}</Text> : null}
+-      <View style={styles.row}>
+-        <TextInput style={styles.input} value={text} onChangeText={setText} onSubmitEditing={send}
+-          maxLength={MAX_TEXT} placeholder="Commenter…" placeholderTextColor="#8a8a94" returnKeyType="send" />
+-        <Pressable style={styles.button} onPress={send} accessibilityLabel="Envoyer"><Text style={styles.icon}>➤</Text></Pressable>
+-        <Pressable style={styles.button} onPress={() => { pendingHearts.current += 1; addHearts(1); }} accessibilityLabel="Aimer"><Text style={styles.icon}>❤️</Text></Pressable>
+-        {!isHost ? <Pressable style={styles.button} onPress={report} accessibilityLabel="Signaler"><Text style={styles.icon}>⚑</Text></Pressable> : null}
++      <View style={styles.bottom} pointerEvents="box-none">
++        <View style={styles.comments} pointerEvents="box-none">
++          {messages.map((m) => (
++            <Pressable key={m.id} style={styles.bubble} onPress={like} onLongPress={() => mute(m.identity)}>
++              <Text style={styles.message} translate={false} numberOfLines={2}><Text style={styles.author} translate={false}>{m.name} </Text>{m.body}</Text>
++            </Pressable>
++          ))}
++        </View>
++        {notice ? <Text style={styles.notice}>{notice}</Text> : null}
++        <View style={styles.row}>
++          <TextInput style={styles.input} value={text} onChangeText={setText} onSubmitEditing={send}
++            maxLength={MAX_TEXT} placeholder="Commenter…" placeholderTextColor="#ddd" returnKeyType="send" />
++          <Pressable style={styles.button} onPress={send} accessibilityLabel="Envoyer"><Text style={styles.icon}>➤</Text></Pressable>
++          {!isHost ? action(onStage ? 'Descendre' : asked ? 'En attente…' : '🙋 Monter', onStage ? leaveStage : asked ? undefined : askToJoin) : null}
++          {!isHost ? <Pressable style={styles.button} onPress={report} accessibilityLabel="Signaler"><Text style={styles.icon}>⚑</Text></Pressable> : null}
++        </View>
+       </View>
+     </View>
+   );
+ }
+ 
++const glass = 'rgba(0,0,0,0.4)';
+ const styles = StyleSheet.create({
+-  wrap: { paddingHorizontal: 12 },
+-  hearts: { position: 'absolute', right: 0, bottom: 50, width: 80, height: 1 },
+-  heart: { position: 'absolute', bottom: 0, fontSize: 24 },
+-  viewers: { color: '#fff', fontWeight: '700', marginBottom: 4 },
+-  list: { maxHeight: 140 },
+-  message: { color: '#f4f4f5', paddingVertical: 3 },
+-  author: { color: '#c084fc', fontWeight: '700' },
+-  notice: { color: '#fbbf24', fontSize: 12 },
+-  row: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 },
+-  input: { flex: 1, color: '#fff', backgroundColor: '#1f1f27', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 9 },
+-  button: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#292932', alignItems: 'center', justifyContent: 'center' },
+-  icon: { color: '#fff', fontSize: 17 },
++  top: { flexDirection: 'row', justifyContent: 'space-between', padding: 8 },
++  topLeft: { flex: 1, gap: 6, alignItems: 'flex-start' },
++  stats: { alignItems: 'flex-end', gap: 6 },
++  stat: { color: '#fff', fontWeight: '800', backgroundColor: glass, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 5 },
++  request: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: glass, borderRadius: 16, padding: 6 },
++  pill: { backgroundColor: 'rgba(147,51,234,0.85)', borderRadius: 16, paddingHorizontal: 10, paddingVertical: 7 },
++  pillText: { color: '#fff', fontWeight: '700', fontSize: 13 },
++  hearts: { position: 'absolute', right: 0, bottom: 70, width: 100, height: 1 },
++  heart: { position: 'absolute', bottom: 0, fontSize: 28 },
++  bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: 8 },
++  comments: { alignItems: 'flex-start', gap: 4, maxWidth: '80%' },
++  bubble: { backgroundColor: glass, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 5 },
++  message: { color: '#fff' },
++  author: { color: '#e9b8ff', fontWeight: '700' },
++  notice: { color: '#fbbf24', fontSize: 12, marginTop: 4 },
++  row: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
++  input: { flex: 1, minWidth: 0, color: '#fff', backgroundColor: glass, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 9 },
++  button: { width: 38, height: 38, borderRadius: 19, backgroundColor: glass, alignItems: 'center', justifyContent: 'center' },
++  icon: { color: '#fff', fontSize: 16 },
+ });
+diff -ruN --strip-trailing-cr a/src/constants/documentTypes.js b/src/constants/documentTypes.js
+--- a/src/constants/documentTypes.js	1970-01-01 00:00:00.000000000 +0000
++++ b/src/constants/documentTypes.js	2026-12-23 12:26:08.017240070 +0000
+@@ -0,0 +1,12 @@
++export const DOCUMENT_EXTENSIONS = {
++  pdf: 'application/pdf',
++  txt: 'text/plain',
++  doc: 'application/msword',
++  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
++  xls: 'application/vnd.ms-excel',
++  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
++  ppt: 'application/vnd.ms-powerpoint',
++  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
++};
++
++export const DOCUMENT_TYPES = Object.values(DOCUMENT_EXTENSIONS);
+diff -ruN --strip-trailing-cr a/src/screens/ChatScreen.js b/src/screens/ChatScreen.js
+--- a/src/screens/ChatScreen.js	2026-12-23 12:26:08.005099891 +0000
++++ b/src/screens/ChatScreen.js	2026-12-23 12:26:08.018158767 +0000
+@@ -1,6 +1,8 @@
++import * as DocumentPicker from 'expo-document-picker';
++import { DOCUMENT_EXTENSIONS, DOCUMENT_TYPES } from '../constants/documentTypes';
+ import React, { useEffect, useRef, useState } from 'react';
+ import * as Crypto from 'expo-crypto';
+-import { FlatList, Image, KeyboardAvoidingView, Modal, Platform, SafeAreaView, StatusBar, StyleSheet, View } from 'react-native';
++import { FlatList, Image, KeyboardAvoidingView, Modal, Platform, SafeAreaView, StatusBar, StyleSheet, View, Linking } from 'react-native';
+ import { useI18n } from '../i18n/I18nContext';
+ import { useI18nAlert } from '../i18n/useI18nAlert';
+ import { I18nText as Text, I18nTextInput as TextInput, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
+@@ -228,6 +230,7 @@
+           const mediaType = mimeType.startsWith('image/') ? 'image'
+             : mimeType.startsWith('video/') ? 'video'
+             : mimeType.startsWith('audio/') ? 'audio'
++            : attachment ? 'file'
+             : 'text';
+           let mediaUrl = attachment?.storageKey ? `tigris://${attachment.storageKey}` : null;
+           if (attachment?.storageKey) {
+@@ -249,6 +252,7 @@
+             mediaType: pollData ? 'poll' : mediaType,
+             mediaUrl,
+             storageKey: attachment?.storageKey || null,
++            fileName: attachment?.fileName || null,
+             timestamp: msg.createdAt,
+             text: msg.body,
+             readAt,
+@@ -343,7 +347,7 @@
+       created_at: message.createdAt,
+       mediaUrl,
+       storageKey: uploaded.key,
+-      mediaType: uploaded.mimeType.startsWith('image/') ? 'image' : uploaded.mimeType.startsWith('video/') ? 'video' : 'audio',
++      mediaType: uploaded.mimeType.startsWith('image/') ? 'image' : uploaded.mimeType.startsWith('video/') ? 'video' : uploaded.mimeType.startsWith('audio/') ? 'audio' : 'file',
+     };
+   };
+ 
+@@ -526,7 +530,48 @@
+   // 📄 Partage de document
+   const handlePickDocument = async () => {
+     setAttachModalVisible(false);
+-    localizedAlert('Documents', 'La sélection et le partage de documents seront activés avec le sélecteur de fichiers sécurisé.');
++    if (!currentUser || !chatId) return;
++    const tempId = `temp_file_${Date.now()}`;
++    try {
++      const result = await DocumentPicker.getDocumentAsync({ type: DOCUMENT_TYPES, copyToCacheDirectory: true });
++      if (result.canceled || !result.assets?.length) return;
++      const asset = result.assets[0];
++      const fileName = asset.name || 'document';
++      setMessages((prev) => [...prev, {
++        id: tempId, senderId: currentUser.id, mediaType: 'file', fileName,
++        mediaUrl: asset.uri, timestamp: getIsoNow(), text: fileName, readAt: null, status: 'sending',
++      }]);
++      const extension = fileName.split('.').pop().toLowerCase();
++      const data = await persistAttachmentMessage({
++        uri: asset.uri,
++        mimeType: DOCUMENT_EXTENSIONS[extension] || asset.mimeType,
++        fileName,
++        text: fileName,
++      });
++      setMessages((prev) => reconcileOptimisticMessage(prev, tempId, data.id, {
++        mediaUrl: data.mediaUrl,
++        storageKey: data.storageKey,
++        timestamp: data.created_at,
++      }));
++    } catch (error) {
++      console.error('Erreur document :', error);
++      setMessages((prev) => prev.filter((m) => m.id !== tempId));
++      localizedAlert('Documents', error?.message || 'Le document n’a pas pu être envoyé.');
++    }
++  };
++
++  const openDocument = async (item) => {
++    if (!item.storageKey) return;
++    // Sur le web, ouvrir l'onglet avant l'attente évite le bloqueur de fenêtres.
++    const tab = Platform.OS === 'web' ? window.open('', '_blank') : null;
++    try {
++      const url = await getPrivateMediaDownloadUrl(item.storageKey);
++      if (tab) tab.location = url;
++      else await Linking.openURL(url);
++    } catch (error) {
++      tab?.close();
++      localizedAlert('Documents', error?.message || 'Impossible d’ouvrir le document.');
++    }
+   };
+ 
+   // 📍 Partage de localisation GPS
+@@ -711,6 +756,10 @@
+               <View style={styles.videoWrapper}>
+                 <Video source={{ uri: item.mediaUrl }} style={styles.videoPlayer} controls resizeMode="contain" paused />
+               </View>
++            ) : mediaType === 'file' ? (
++              <TouchableOpacity onPress={() => openDocument(item)}>
++                <Text translate={false} style={{ color: '#ffffff', fontWeight: '700', textDecorationLine: 'underline' }}>📄 {item.fileName || item.text || 'Document'}</Text>
++              </TouchableOpacity>
+             ) : mediaType === 'poll' && item.pollData ? (
+               <View style={styles.pollContainer}>
+                 <Text translate={false} style={styles.pollQuestion}>{item.pollData.question}</Text>
+diff -ruN --strip-trailing-cr a/src/screens/HomeScreen.js b/src/screens/HomeScreen.js
+--- a/src/screens/HomeScreen.js	2026-12-23 12:26:08.005368408 +0000
++++ b/src/screens/HomeScreen.js	2026-12-23 12:26:08.018316765 +0000
+@@ -1,3 +1,4 @@
++import VoiceNotePlayer from '../components/VoiceNotePlayer';
+ import { sendReport } from '../services/report';
+ import { AudioModule, createAudioPlayer, setAudioModeAsync, useAudioRecorder, RecordingPresets } from 'expo-audio';
+ import * as Clipboard from 'expo-clipboard';
+@@ -207,8 +208,15 @@
+         console.warn('Commentaires Supabase failed:', error.message);
+         return;
+       }
++      const authorIds = [...new Set((data || []).map((comment) => comment.author_id))];
++      const { data: people } = authorIds.length
++        ? await supabase.from('profiles').select('id, name, username').in('id', authorIds)
++        : { data: [] };
++      if (!active) return;
++      const names = Object.fromEntries((people || []).map((p) => [p.id, p.name || p.username]));
+       setModalComments((data || []).map((comment) => ({
+         ...comment,
++        authorName: names[comment.author_id] || 'Membre',
+         authorId: comment.author_id,
+         text: comment.body,
+         mediaType: comment.media_type,
+@@ -1135,10 +1143,15 @@
+                     renderItem={({ item }) => (
+                       <View style={[styles.commentModalItem, item.replyToId && styles.commentReplyItem]}>
+                           <Text translate={false} style={styles.commentModalAuthor}>{item.authorName || 'Anonyme'}</Text>
+-                        {item.mediaType === 'audio' ? (
+-                          <TouchableOpacity onPress={() => togglePlayComment(item)}>
+-                            <Text style={styles.commentModalText}>{playingCommentId === item.id ? '⏸️ Pause note vocale' : '🔊 Écouter note vocale'}</Text>
+-                          </TouchableOpacity>
++                        {item.mediaType === 'audio' && item.mediaUrl ? (
++                          <VoiceNotePlayer
++                            uri={item.mediaUrl}
++                            storageKey={item.mediaUrl.startsWith('tigris://') ? item.mediaUrl.slice('tigris://'.length) : undefined}
++                            messageId={item.id}
++                            currentPlayingId={playingCommentId}
++                            onPlayStart={setPlayingCommentId}
++                            onPlayStop={() => setPlayingCommentId(null)}
++                          />
+                         ) : (
+                           <Text translate={false} style={styles.commentModalText}>{item.text}</Text>
+                         )}
+diff -ruN --strip-trailing-cr a/src/screens/LiveCallScreen.js b/src/screens/LiveCallScreen.js
+--- a/src/screens/LiveCallScreen.js	2026-12-23 12:26:08.005451759 +0000
++++ b/src/screens/LiveCallScreen.js	2026-12-23 12:26:08.018349213 +0000
+@@ -1,3 +1,4 @@
++import { CALL_TOPIC, encodeHangup, isHangup } from '../utils/callSignals';
+ import React, { useCallback, useEffect, useRef, useState } from 'react';
+ import { Animated, Easing, Image, Platform, SafeAreaView, StatusBar, StyleSheet, View } from 'react-native';
+ import { useI18n } from '../i18n/I18nContext';
+@@ -76,7 +77,7 @@
+   const [reconnecting, setReconnecting] = useState(false);
+   const [callDuration, setCallDuration] = useState(0);
+   const [recipient, setRecipient] = useState({ name: recipientName || 'Correspondant', avatar: recipientAvatar || null });
+-  const { isOnline: recipientOnline } = usePresence(recipientId);
++  const { online: recipientOnline } = usePresence(recipientId);
+   const roomRef = useRef(null);
+   const joinAttemptRef = useRef(false);
+   const callIdRef = useRef(initialCallId || legacySessionId);
+@@ -215,6 +216,8 @@
+     if (callTimerRef.current) clearInterval(callTimerRef.current);
+     const room = roomRef.current;
+     if (room) {
++      // Prévenir l'autre tout de suite, sans attendre l'actualisation du statut.
++      await room.localParticipant.publishData(encodeHangup(), { reliable: true, topic: CALL_TOPIC }).catch(() => {});
+       if (disconnectedHandlerRef.current) room.off(RoomEvent.Disconnected, disconnectedHandlerRef.current);
+       if (reconnectingHandlerRef.current) room.off(RoomEvent.Reconnecting, reconnectingHandlerRef.current);
+       if (reconnectedHandlerRef.current) room.off(RoomEvent.Reconnected, reconnectedHandlerRef.current);
+@@ -303,10 +306,17 @@
+         if (!active || activeRoom.remoteParticipants.size > 0) return;
+         await closeCallSession();
+         finish();
+-      }, 15000);
++      }, 4000);
+     };
++    const onData = (payload, participant, kind, topic) => {
++      if (topic !== CALL_TOPIC || !isHangup(payload)) return;
++      callIdRef.current = null;
++      finish();
++    };
++    activeRoom.on(RoomEvent.DataReceived, onData);
+     activeRoom.on(RoomEvent.ParticipantDisconnected, onLeft);
+     return () => {
++      activeRoom.off(RoomEvent.DataReceived, onData);
+       active = false;
+       clearInterval(interval);
+       clearTimeout(aloneTimer);
+@@ -385,7 +395,7 @@
+         )}
+         <View style={styles.nameRow}><Text style={styles.recipientName}>{recipient.name}</Text><View style={[styles.onlineDot, recipientOnline && styles.onlineDotActive]} /></View>
+         <Text style={styles.roomName}>{roomName}</Text>
+-        <Text style={styles.callStatus}>{reconnecting ? 'Reconnexion...' : joined ? tFormat('En communication ({time})', { time: formatTimer(callDuration) }) : isRinging ? (recipientOnline ? 'Ça sonne...' : 'En attente...') : connecting ? 'Connexion en cours...' : 'Appel terminé'}</Text>
++        <Text style={styles.callStatus}>{reconnecting ? 'Reconnexion...' : joined ? tFormat('En communication ({time})', { time: formatTimer(callDuration) }) : isRinging ? (recipientOnline ? 'Ça sonne…' : 'Appel en cours…') : connecting ? 'Connexion en cours...' : 'Appel terminé'}</Text>
+         {!joined ? waitingControls : (
+           <View style={styles.inCallControls}>
+             <TouchableOpacity style={[styles.controlBtn, isMuted && styles.controlBtnActive]} onPress={toggleMute}><MicIcon size={24} color={isMuted ? '#ff3b30' : '#ffffff'} /><Text style={styles.controlLabel}>{isMuted ? 'Muet' : 'Micro'}</Text></TouchableOpacity>
+diff -ruN --strip-trailing-cr a/src/screens/LiveCallScreen.web.js b/src/screens/LiveCallScreen.web.js
+--- a/src/screens/LiveCallScreen.web.js	2026-12-23 12:26:08.005507875 +0000
++++ b/src/screens/LiveCallScreen.web.js	2026-12-23 12:26:08.018367105 +0000
+@@ -4,8 +4,10 @@
+ import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from '../components/I18nText';
+ import { cancelCall, endCall, getCall, getCallToken } from '../services/callsApi';
+ import { livekitConfig } from '../config/livekit';
++import { usePresence } from '../utils/presenceManager';
++import { CALL_TOPIC, encodeHangup, isHangup, formatDuration } from '../utils/callSignals';
+ 
+-function BrowserTrack({ track }) {
++function BrowserTrack({ track, muted = false }) {
+   const [element, setElement] = useState(null);
+   useEffect(() => {
+     if (!element || !track) return undefined;
+@@ -14,26 +16,33 @@
+   }, [element, track]);
+   const isVideo = track?.kind === Track.Kind.Video;
+   return createElement(isVideo ? 'video' : 'audio', {
+-    ref: setElement,
+-    autoPlay: true,
+-    playsInline: true,
+-    muted: track?.isMuted || false,
+-    controls: false,
++    ref: setElement, autoPlay: true, playsInline: true, muted, controls: false,
+     style: isVideo ? styles.video : styles.hiddenAudio,
+   });
+ }
+ 
+ export default function LiveCallScreen({ navigation, route }) {
+-  const { mode = 'audio', token: providedToken, serverUrl, callId, autoJoin = false } = route?.params || {};
++  const { mode = 'audio', token: providedToken, serverUrl, callId, autoJoin = false, recipientId = null, recipientName = null } = route?.params || {};
++  const { online } = usePresence(recipientId);
+   const roomRef = useRef(null);
+   const answeredRef = useRef(Boolean(autoJoin));
+   const finishedRef = useRef(false);
+-  const [status, setStatus] = useState(autoJoin ? 'Connexion…' : 'Appel en attente de réponse…');
++  const leftRef = useRef(false);
++  const [phase, setPhase] = useState(autoJoin ? 'connecting' : 'waiting');
++  const [endText, setEndText] = useState('Appel terminé');
++  const [seconds, setSeconds] = useState(0);
+   const [tracks, setTracks] = useState([]);
+   const [muted, setMuted] = useState(false);
+   const [camera, setCamera] = useState(mode === 'video');
+   const [error, setError] = useState(null);
+ 
++  const leave = useCallback(() => {
++    if (leftRef.current) return;
++    leftRef.current = true;
++    if (navigation.canGoBack()) navigation.goBack();
++    else navigation.navigate('HomeScreen');
++  }, [navigation]);
++
+   const closeSession = useCallback(async () => {
+     if (!callId || finishedRef.current) return;
+     finishedRef.current = true;
+@@ -49,47 +58,75 @@
+     let active = true;
+     let room = null;
+     let starting = false;
++    let over = false;
+     let interval = null;
++    let aloneTimer = null;
++    let leaveTimer = null;
+ 
+-    const stop = (message) => {
++    // Fin d'appel décidée par l'autre : on affiche le message puis on quitte l'écran.
++    const finish = (message) => {
++      if (over) return;
++      over = true;
+       clearInterval(interval);
++      clearTimeout(aloneTimer);
+       room?.disconnect().catch(() => {});
+-      if (active) { setTracks([]); setStatus(message); }
++      if (!active) return;
++      setTracks([]);
++      setEndText(message);
++      setPhase('ended');
++      leaveTimer = setTimeout(leave, 1500);
+     };
+ 
+     const start = async (token, url) => {
+       if (starting) return;
+       starting = true;
++      setPhase('connecting');
+       try {
+         if (!token) throw new Error('Jeton LiveKit indisponible.');
+         room = new Room({ adaptiveStream: true, dynacast: true });
+         roomRef.current = room;
+-        const refreshTracks = () => {
++        const refresh = () => {
++          if (!active) return;
+           const next = [];
+           for (const participant of room.remoteParticipants.values()) {
+             for (const publication of participant.trackPublications.values()) {
+-              if (publication.track) next.push(publication.track);
++              if (publication.track) next.push({ track: publication.track, local: false });
+             }
+           }
+           // Jamais l'audio local : sinon on s'entend soi-même.
+           for (const publication of room.localParticipant.trackPublications.values()) {
+-            if (publication.track?.kind === Track.Kind.Video) next.push(publication.track);
++            if (publication.track?.kind === Track.Kind.Video) next.push({ track: publication.track, local: true });
+           }
+-          if (active) setTracks(next);
++          setTracks(next);
++          if (room.remoteParticipants.size > 0 && !over) { clearTimeout(aloneTimer); setPhase('connected'); }
+         };
+-        room.on(RoomEvent.TrackSubscribed, refreshTracks);
+-        room.on(RoomEvent.TrackUnsubscribed, refreshTracks);
+-        room.on(RoomEvent.ParticipantDisconnected, refreshTracks);
++        room.on(RoomEvent.TrackSubscribed, refresh);
++        room.on(RoomEvent.TrackUnsubscribed, refresh);
++        room.on(RoomEvent.LocalTrackPublished, refresh);
++        room.on(RoomEvent.ParticipantConnected, refresh);
++        room.on(RoomEvent.DataReceived, (payload, participant, kind, topic) => {
++          if (topic === CALL_TOPIC && isHangup(payload)) { finishedRef.current = true; finish('Appel terminé'); }
++        });
++        room.on(RoomEvent.ParticipantDisconnected, () => {
++          refresh();
++          clearTimeout(aloneTimer);
++          aloneTimer = setTimeout(async () => {
++            if (room.remoteParticipants.size > 0) return;
++            await closeSession();
++            finish('Appel terminé');
++          }, 3000);
++        });
+         await room.connect(url || livekitConfig.url, token, { autoSubscribe: true });
+-        if (!active) { await room.disconnect(); return; }
++        if (!active || over) { await room.disconnect(); return; }
+         await room.startAudio().catch(() => {});
+         await room.localParticipant.setMicrophoneEnabled(true);
+         if (mode === 'video') await room.localParticipant.setCameraEnabled(true);
+-        refreshTracks();
+-        if (active) setStatus('En communication');
++        refresh();
+       } catch (e) {
++        if (over) return;
+         await closeSession();
+-        if (active) { setError(e?.message || 'Impossible de rejoindre l’appel.'); setStatus('Échec de connexion'); }
++        if (active) setError(e?.message || 'Impossible de rejoindre l’appel.');
++        finish('Échec de connexion');
+       }
+     };
+ 
+@@ -99,14 +136,14 @@
+       interval = setInterval(async () => {
+         try {
+           const call = await getCall(callId);
+-          if (!active) return;
++          if (!active || over) return;
+           if (call.status === 'ACCEPTED' && !starting) {
+             answeredRef.current = true;
+             const result = await getCallToken(callId);
+             if (active) start(result.token, result.serverUrl);
+           } else if (['REJECTED', 'CANCELLED', 'ENDED', 'MISSED'].includes(call.status)) {
+             finishedRef.current = true;
+-            stop(call.status === 'REJECTED' ? 'Appel refusé.' : 'Appel terminé.');
++            finish(call.status === 'REJECTED' ? 'Appel refusé' : call.status === 'MISSED' ? 'Pas de réponse' : 'Appel terminé');
+           }
+         } catch (e) {
+           console.warn('Call status refresh failed:', e?.message || e);
+@@ -117,17 +154,27 @@
+     return () => {
+       active = false;
+       clearInterval(interval);
++      clearTimeout(aloneTimer);
++      clearTimeout(leaveTimer);
+       room?.disconnect().catch(() => {});
+       roomRef.current = null;
+       closeSession();
+     };
+-  }, [autoJoin, callId, mode, providedToken, serverUrl, closeSession]);
++  }, [autoJoin, callId, mode, providedToken, serverUrl, closeSession, leave]);
++
++  useEffect(() => {
++    if (phase !== 'connected') return undefined;
++    const timer = setInterval(() => setSeconds((value) => value + 1), 1000);
++    return () => clearInterval(timer);
++  }, [phase]);
+ 
+   const hangup = useCallback(async () => {
+-    await roomRef.current?.disconnect().catch(() => {});
++    const room = roomRef.current;
++    await room?.localParticipant.publishData(encodeHangup(), { reliable: true, topic: CALL_TOPIC }).catch(() => {});
+     await closeSession();
+-    navigation.goBack();
+-  }, [closeSession, navigation]);
++    await room?.disconnect().catch(() => {});
++    leave();
++  }, [closeSession, leave]);
+ 
+   const toggleMute = async () => {
+     const next = !muted;
+@@ -140,17 +187,25 @@
+     setCamera(next);
+   };
+ 
++  const status = error || (phase === 'waiting' ? (online ? 'Ça sonne…' : 'Appel en cours…')
++    : phase === 'connecting' ? 'Connexion…'
++      : phase === 'connected' ? `En communication ${formatDuration(seconds)}`
++        : `${endText}${seconds ? ` · ${formatDuration(seconds)}` : ''}`);
++
+   return (
+     <SafeAreaView style={styles.container}>
+       <Text style={styles.title}>{mode === 'video' ? 'Appel vidéo Meetly' : 'Appel audio Meetly'}</Text>
+-      <Text style={styles.status}>{error || status}</Text>
+-      <View style={styles.stage}>{tracks.filter((track) => track.kind === Track.Kind.Video).map((track, index) => <BrowserTrack key={track.sid || index} track={track} />)}</View>
+-      <View style={styles.controls}>
+-        <TouchableOpacity style={styles.control} onPress={toggleMute}><Text style={styles.controlText}>{muted ? 'Activer micro' : 'Couper micro'}</Text></TouchableOpacity>
+-        {mode === 'video' ? <TouchableOpacity style={styles.control} onPress={toggleCamera}><Text style={styles.controlText}>{camera ? 'Couper caméra' : 'Activer caméra'}</Text></TouchableOpacity> : null}
+-        <TouchableOpacity style={styles.hangup} onPress={hangup}><Text style={styles.controlText}>Raccrocher</Text></TouchableOpacity>
+-      </View>
+-      <View style={styles.audio}>{tracks.filter((track) => track.kind === Track.Kind.Audio).map((track, index) => <BrowserTrack key={track.sid || index} track={track} />)}</View>
++      {recipientName ? <Text style={styles.name} translate={false}>{recipientName}</Text> : null}
++      <Text style={styles.status}>{status}</Text>
++      <View style={styles.stage}>{tracks.filter(({ track }) => track.kind === Track.Kind.Video).map(({ track, local }, index) => <BrowserTrack key={track.sid || index} track={track} muted={local} />)}</View>
++      {phase !== 'ended' ? (
++        <View style={styles.controls}>
++          <TouchableOpacity style={styles.control} onPress={toggleMute}><Text style={styles.controlText}>{muted ? 'Activer micro' : 'Couper micro'}</Text></TouchableOpacity>
++          {mode === 'video' ? <TouchableOpacity style={styles.control} onPress={toggleCamera}><Text style={styles.controlText}>{camera ? 'Couper caméra' : 'Activer caméra'}</Text></TouchableOpacity> : null}
++          <TouchableOpacity style={styles.hangup} onPress={hangup}><Text style={styles.controlText}>Raccrocher</Text></TouchableOpacity>
++        </View>
++      ) : null}
++      <View style={styles.audio}>{tracks.filter(({ track }) => track.kind === Track.Kind.Audio).map(({ track }, index) => <BrowserTrack key={track.sid || index} track={track} />)}</View>
+     </SafeAreaView>
+   );
+ }
+@@ -158,7 +213,8 @@
+ const styles = StyleSheet.create({
+   container: { flex: 1, backgroundColor: '#08080b', padding: 20 },
+   title: { color: '#fff', fontSize: 22, fontWeight: '800', textAlign: 'center', marginTop: 18 },
+-  status: { color: '#aaa', textAlign: 'center', marginTop: 12 },
++  name: { color: '#fff', fontSize: 18, textAlign: 'center', marginTop: 10 },
++  status: { color: '#aaa', textAlign: 'center', marginTop: 12, fontSize: 16 },
+   stage: { flex: 1, justifyContent: 'center', gap: 10, marginVertical: 20 },
+   video: { width: '100%', height: 280, backgroundColor: '#18181b', borderRadius: 14, objectFit: 'contain' },
+   hiddenAudio: { width: 1, height: 1, opacity: 0 },
+diff -ruN --strip-trailing-cr a/src/screens/LiveRoomScreen.js b/src/screens/LiveRoomScreen.js
+--- a/src/screens/LiveRoomScreen.js	2026-12-23 12:26:08.005556761 +0000
++++ b/src/screens/LiveRoomScreen.js	2026-12-23 12:26:08.018384326 +0000
+@@ -1,5 +1,5 @@
+ import React, { useCallback, useEffect, useMemo, useState } from 'react';
+-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, SafeAreaView, StatusBar, StyleSheet, View } from 'react-native';
++import { ActivityIndicator, KeyboardAvoidingView, Platform, SafeAreaView, StatusBar, StyleSheet, View } from 'react-native';
+ import { AudioSession, LiveKitRoom, VideoTrack, isTrackReference, useTracks } from '@livekit/react-native';
+ import { Room, Track } from 'livekit-client';
+ import { requestRecordingPermissionsAsync } from 'expo-audio';
+@@ -36,12 +36,7 @@
+     }
+   }, [cameraEnabled, room]);
+ 
+-  const renderTrack = useCallback(({ item }) => {
+-    if (!isTrackReference(item)) {
+-      return <View style={styles.videoPlaceholder}><Text style={styles.placeholderText}>Caméra désactivée</Text></View>;
+-    }
+-    return <VideoTrack trackRef={item} style={styles.videoTile} />;
+-  }, []);
++  const videos = tracks.filter((item) => isTrackReference(item) && !item.publication?.isMuted).slice(0, 6);
+ 
+   return (
+     <SafeAreaView style={styles.container}>
+@@ -55,19 +50,19 @@
+       </View>
+       {error ? <View style={styles.center}><Text style={styles.errorText}>{error}</Text></View> : null}
+       {connecting ? <View style={styles.center}><ActivityIndicator color="#fff" size="large" /><Text style={styles.mutedText}>Connexion au live…</Text></View> : null}
++      {ended ? <Text style={styles.errorText}>Le live est terminé.</Text> : null}
+       {!connecting && !error ? (
+-        <FlatList
+-          data={tracks}
+-          keyExtractor={(item, index) => item?.publication?.trackSid || item?.participant?.identity || String(index)}
+-          renderItem={renderTrack}
+-          contentContainerStyle={styles.stageList}
+-          ListEmptyComponent={<View style={styles.videoPlaceholder}><Text style={styles.placeholderText}>En attente du flux vidéo de l’hôte…</Text></View>}
+-        />
++        <KeyboardAvoidingView style={styles.stageWrap} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
++          <View style={styles.stageGrid}>
++            {videos.length ? videos.map((item, index) => (
++              <View key={item.publication?.trackSid || index} style={{ width: videos.length > 2 ? '50%' : '100%', height: `${100 / (videos.length > 2 ? Math.ceil(videos.length / 2) : videos.length)}%`, padding: 1 }}>
++                <VideoTrack trackRef={item} style={styles.videoFill} />
++              </View>
++            )) : <Text style={styles.placeholderText}>En attente du flux vidéo de l’hôte…</Text>}
++          </View>
++          <LiveInteractions room={room} roomName={roomName} isHost={isHost} onEnded={onEnded} />
++        </KeyboardAvoidingView>
+       ) : null}
+-      {ended ? <Text style={styles.errorText}>Le live est terminé.</Text> : null}
+-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+-        <LiveInteractions room={room} roomName={roomName} isHost={isHost} onEnded={onEnded} />
+-      </KeyboardAvoidingView>
+       <View style={styles.controls}>
+         {isHost ? (
+           <>
+@@ -175,6 +170,9 @@
+ }
+ 
+ const styles = StyleSheet.create({
++  stageWrap: { flex: 1, position: 'relative', overflow: 'hidden' },
++  stageGrid: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignContent: 'center', justifyContent: 'center' },
++  videoFill: { width: '100%', height: '100%' },
+   container: { flex: 1, backgroundColor: '#08080b' },
+   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 18, paddingVertical: 14 },
+   liveBadge: { color: '#ff385c', fontWeight: '900', fontSize: 15 },
+diff -ruN --strip-trailing-cr a/src/screens/LiveRoomScreen.web.js b/src/screens/LiveRoomScreen.web.js
+--- a/src/screens/LiveRoomScreen.web.js	2026-12-23 12:26:08.005619128 +0000
++++ b/src/screens/LiveRoomScreen.web.js	2026-12-23 12:26:08.018403576 +0000
+@@ -44,13 +44,12 @@
+         if (publication.track) next.push({ track: publication.track, local: false });
+       }
+     }
+-    if (isHost) {
+-      for (const publication of room.localParticipant.trackPublications.values()) {
+-        if (publication.track?.kind === Track.Kind.Video) next.push({ track: publication.track, local: true });
+-      }
++    // Vidéo locale : l'hôte, ou un spectateur monté sur la scène.
++    for (const publication of room.localParticipant.trackPublications.values()) {
++      if (publication.track?.kind === Track.Kind.Video && !publication.isMuted) next.push({ track: publication.track, local: true });
+     }
+     setTracks(next);
+-  }, [isHost]);
++  }, []);
+ 
+   useEffect(() => {
+     let active = true;
+@@ -70,6 +69,10 @@
+         room.on(RoomEvent.TrackUnsubscribed, refresh);
+         room.on(RoomEvent.ParticipantConnected, refresh);
+         room.on(RoomEvent.ParticipantDisconnected, refresh);
++        room.on(RoomEvent.LocalTrackPublished, refresh);
++        room.on(RoomEvent.LocalTrackUnpublished, refresh);
++        room.on(RoomEvent.TrackMuted, refresh);
++        room.on(RoomEvent.TrackUnmuted, refresh);
+         room.on(RoomEvent.Disconnected, () => { if (active) setStatus('Connexion interrompue.'); });
+         setStatus('Connexion au live…');
+         await room.connect(response.serverUrl || livekitConfig.url, response.token, { autoSubscribe: true });
+@@ -139,6 +142,8 @@
+     } catch (e) { setError(e?.message || 'Impossible de modifier la caméra.'); }
+   };
+ 
++  const videos = tracks.filter(({ track }) => track.kind === Track.Kind.Video).slice(0, 6);
++
+   return (
+     <SafeAreaView style={styles.container}>
+       <View style={styles.header}>
+@@ -151,20 +156,22 @@
+         </TouchableOpacity>
+       </View>
+       {error ? <Text style={styles.error}>{error}</Text> : null}
+-      <View style={styles.stage}>
+-        {tracks.filter(({ track }) => track.kind === Track.Kind.Video).map(({ track, local }, index) => (
+-          <BrowserTrack key={track.sid || index} track={track} muted={local} />
+-        ))}
+-        {!tracks.some(({ track }) => track.kind === Track.Kind.Video) && (
+-          <Text style={styles.waiting}>En attente du flux vidéo…</Text>
+-        )}
++      <View style={styles.stageWrap}>
++        <View style={styles.stage}>
++          {videos.map(({ track, local }, index) => (
++            <View key={track.sid || index} style={[styles.tile, { width: videos.length > 2 ? '50%' : '100%', height: `${100 / Math.max(1, videos.length > 2 ? Math.ceil(videos.length / 2) : videos.length)}%` }]}>
++              <BrowserTrack track={track} muted={local} />
++            </View>
++          ))}
++          {!videos.length && <Text style={styles.waiting}>En attente du flux vidéo…</Text>}
++        </View>
++        {liveRoom ? <LiveInteractions room={liveRoom} roomName={roomName} isHost={isHost} onEnded={onEnded} /> : null}
+       </View>
+       <View style={styles.audio}>
+         {tracks.filter(({ track }) => track.kind === Track.Kind.Audio).map(({ track }, index) => (
+           <BrowserTrack key={track.sid || index} track={track} />
+         ))}
+       </View>
+-      {liveRoom ? <LiveInteractions room={liveRoom} roomName={roomName} isHost={isHost} onEnded={onEnded} /> : null}
+       <View style={styles.controls}>
+         {isHost ? (
+           <>
+@@ -190,8 +197,10 @@
+   liveBadge: { color: '#ff385c', fontWeight: '900', fontSize: 15 },
+   subTitle: { color: '#aaa', fontSize: 13, marginTop: 4 },
+   leave: { backgroundColor: '#292932', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 20 },
+-  stage: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12 },
+-  video: { width: '100%', height: 360, backgroundColor: '#18181b', borderRadius: 14, objectFit: 'contain' },
++  stageWrap: { flex: 1, position: 'relative', borderRadius: 14, overflow: 'hidden', backgroundColor: '#18181b' },
++  stage: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignContent: 'center', justifyContent: 'center' },
++  tile: { padding: 1 },
++  video: { width: '100%', height: '100%', backgroundColor: '#18181b', objectFit: 'cover' },
+   hiddenAudio: { width: 1, height: 1, opacity: 0 },
+   waiting: { color: '#bbb', textAlign: 'center' },
+   audio: { height: 1, overflow: 'hidden' },
+diff -ruN --strip-trailing-cr a/src/utils/callSignals.js b/src/utils/callSignals.js
+--- a/src/utils/callSignals.js	1970-01-01 00:00:00.000000000 +0000
++++ b/src/utils/callSignals.js	2026-12-23 12:26:08.019032839 +0000
+@@ -0,0 +1,11 @@
++'use strict';
++const CALL_TOPIC = 'meetly.call';
++const encodeHangup = () => new TextEncoder().encode('hangup');
++const isHangup = (payload) => Boolean(payload) && payload.byteLength === 6 && new TextDecoder().decode(payload) === 'hangup';
++function formatDuration(total) {
++  const s = Math.max(0, Math.floor(total || 0));
++  const hours = Math.floor(s / 3600);
++  const rest = `${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
++  return hours ? `${hours}:${rest}` : rest;
++}
++module.exports = { CALL_TOPIC, encodeHangup, isHangup, formatDuration };
+diff -ruN --strip-trailing-cr a/src/utils/liveEvents.js b/src/utils/liveEvents.js
+--- a/src/utils/liveEvents.js	2026-12-23 12:26:08.006404913 +0000
++++ b/src/utils/liveEvents.js	2026-12-23 12:26:08.019021262 +0000
+@@ -1,7 +1,8 @@
+ 'use strict';
+ // Messages échangés pendant un live (canal de données LiveKit). Tout ce qui arrive est non fiable.
+ const MAX_TEXT = 200;
+-const MAX_HEARTS = 10;
++const MAX_HEARTS = 50;
++const SIGNALS = ['join-request', 'join-refused', 'stage-leave'];
+ 
+ function encodeLiveEvent(event) {
+   return new TextEncoder().encode(JSON.stringify(event));
+@@ -17,6 +18,10 @@
+     if (data?.type === 'hearts' && Number.isInteger(data.count) && data.count > 0) {
+       return { type: 'hearts', count: Math.min(data.count, MAX_HEARTS) };
+     }
++    if (data?.type === 'total' && Number.isSafeInteger(data.likes) && data.likes >= 0) {
++      return { type: 'total', likes: data.likes };
++    }
++    if (SIGNALS.includes(data?.type)) return { type: data.type };
+     return null;
+   } catch {
+     return null;
+diff -ruN --strip-trailing-cr a/tests/live-events.test.cjs b/tests/live-events.test.cjs
+--- a/tests/live-events.test.cjs	2026-12-23 12:26:08.007352274 +0000
++++ b/tests/live-events.test.cjs	2026-12-23 12:26:08.019855716 +0000
+@@ -19,3 +19,13 @@
+   assert.equal(allow('x', 4000), true);
+   assert.equal(allow('y', 10), true);
+ });
++
++test('stage signals are accepted without extra fields, call hang-up is exact', () => {
++  assert.deepEqual(decodeLiveEvent(encodeLiveEvent({ type: 'join-request', name: 'x' })), { type: 'join-request' });
++  assert.equal(decodeLiveEvent(encodeLiveEvent({ type: 'total', likes: 2000 })).likes, 2000);
++  const { encodeHangup, isHangup, formatDuration } = require('../src/utils/callSignals');
++  assert.equal(isHangup(encodeHangup()), true);
++  assert.equal(isHangup(new TextEncoder().encode('hangupX')), false);
++  assert.equal(formatDuration(65), '01:05');
++  assert.equal(formatDuration(3661), '1:01:01');
++});
