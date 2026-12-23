@@ -32,6 +32,11 @@ export class CallsController {
     return this.calls.listIncoming(req.authUser!.userId);
   }
 
+  @Get('history')
+  history(@Req() req: AuthenticatedRequest) {
+    return this.calls.listHistory(req.authUser!.userId);
+  }
+
   @Get(':callId')
   getOne(@Req() req: AuthenticatedRequest, @Param('callId') id: string) {
     return this.calls.getForParticipant(req.authUser!.userId, id);

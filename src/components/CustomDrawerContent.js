@@ -1,4 +1,5 @@
- import React, { useEffect, useState } from 'react';
+ import { Alert } from 'react-native';
+import React, { useEffect, useState } from 'react';
 import { Image, SafeAreaView, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from "./I18nText";
 import { supabase } from '../lib/supabase';
@@ -156,16 +157,16 @@ export default function CustomDrawerContent({ navigation }) {
 
         {openSection === 'posts' && (
           <View style={styles.dropdownChild}> 
-            <TouchableOpacity style={styles.subMenuItem}>
+            <TouchableOpacity style={styles.subMenuItem} onPress={() => Alert.alert('Meetly', 'Bientôt disponible.')}>
               <Text style={styles.subMenuLabel}>Suppression / Modération</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.subMenuItem}>
+            <TouchableOpacity style={styles.subMenuItem} onPress={() => Alert.alert('Meetly', 'Bientôt disponible.')}>
               <Text style={styles.subMenuLabel}>Autorisations des Commentaires</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.subMenuItem} onPress={() => navigation.navigate('SavedPosts')}>
               <Text style={styles.subMenuLabel}>Enregistrements (Signets)</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.subMenuItem}>
+            <TouchableOpacity style={styles.subMenuItem} onPress={() => Alert.alert('Meetly', 'Bientôt disponible.')}>
               <Text style={styles.subMenuLabel}>Historique des Likes</Text>
             </TouchableOpacity>
           </View>
@@ -196,7 +197,7 @@ export default function CustomDrawerContent({ navigation }) {
         )}
 
         {/* 🚀 SECTION 6 & 7 : OPTIMISATION & PERFORMANCE */}
-        <TouchableOpacity style={styles.menuItem}>
+        <TouchableOpacity style={styles.menuItem} onPress={() => Alert.alert('Meetly', 'Bientôt disponible.')}>
           <GlassIconBadge icon={<TrashIcon size={18} color="#8a8a9a" />} size={34} />
           <Text style={styles.menuLabel}>Libérer de l&apos;espace (Cache)</Text>
         </TouchableOpacity>

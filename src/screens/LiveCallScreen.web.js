@@ -2,9 +2,8 @@ import React, { createElement, useCallback, useEffect, useRef, useState } from '
 import { SafeAreaView, StyleSheet, View } from 'react-native';
 import { Room, RoomEvent, Track } from 'livekit-client';
 import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from '../components/I18nText';
-import { requestLiveKitToken } from '../config/api';
+import { cancelCall, endCall, getCall, getCallToken } from '../services/callsApi';
 import { livekitConfig } from '../config/livekit';
-import { supabase } from '../lib/supabase';
 
 function BrowserTrack({ track }) {
   const [element, setElement] = useState(null);
@@ -25,21 +24,44 @@ function BrowserTrack({ track }) {
 }
 
 export default function LiveCallScreen({ navigation, route }) {
-  const { room: roomName, mode = 'audio', token: providedToken, callSessionId, autoJoin = true } = route?.params || {};
+  const { mode = 'audio', token: providedToken, serverUrl, callId, autoJoin = false } = route?.params || {};
   const roomRef = useRef(null);
-  const [status, setStatus] = useState(autoJoin ? 'Connexion…' : callSessionId ? 'Appel en attente de réponse…' : 'Appel en attente de réponse…');
+  const answeredRef = useRef(Boolean(autoJoin));
+  const finishedRef = useRef(false);
+  const [status, setStatus] = useState(autoJoin ? 'Connexion…' : 'Appel en attente de réponse…');
   const [tracks, setTracks] = useState([]);
   const [muted, setMuted] = useState(false);
   const [camera, setCamera] = useState(mode === 'video');
   const [error, setError] = useState(null);
 
+  const closeSession = useCallback(async () => {
+    if (!callId || finishedRef.current) return;
+    finishedRef.current = true;
+    try {
+      if (answeredRef.current) await endCall(callId);
+      else await cancelCall(callId);
+    } catch (e) {
+      console.warn('Call cleanup failed:', e?.message || e);
+    }
+  }, [callId]);
+
   useEffect(() => {
     let active = true;
-    let room;
-    const start = async () => {
+    let room = null;
+    let starting = false;
+    let interval = null;
+
+    const stop = (message) => {
+      clearInterval(interval);
+      room?.disconnect().catch(() => {});
+      if (active) { setTracks([]); setStatus(message); }
+    };
+
+    const start = async (token, url) => {
+      if (starting) return;
+      starting = true;
       try {
-        const token = providedToken || (await requestLiveKitToken(roomName)).token;
-        if (!token || !livekitConfig.url) throw new Error('Jeton ou serveur LiveKit indisponible.');
+        if (!token) throw new Error('Jeton LiveKit indisponible.');
         room = new Room({ adaptiveStream: true, dynacast: true });
         roomRef.current = room;
         const refreshTracks = () => {
@@ -49,67 +71,63 @@ export default function LiveCallScreen({ navigation, route }) {
               if (publication.track) next.push(publication.track);
             }
           }
+          // Jamais l'audio local : sinon on s'entend soi-même.
           for (const publication of room.localParticipant.trackPublications.values()) {
-            if (publication.track) next.push(publication.track);
+            if (publication.track?.kind === Track.Kind.Video) next.push(publication.track);
           }
           if (active) setTracks(next);
         };
         room.on(RoomEvent.TrackSubscribed, refreshTracks);
         room.on(RoomEvent.TrackUnsubscribed, refreshTracks);
-        room.on(RoomEvent.ParticipantConnected, refreshTracks);
         room.on(RoomEvent.ParticipantDisconnected, refreshTracks);
-        await room.connect(livekitConfig.url, token, { autoSubscribe: true });
-        if (!active) return;
+        await room.connect(url || livekitConfig.url, token, { autoSubscribe: true });
+        if (!active) { await room.disconnect(); return; }
+        await room.startAudio().catch(() => {});
         await room.localParticipant.setMicrophoneEnabled(true);
         if (mode === 'video') await room.localParticipant.setCameraEnabled(true);
         refreshTracks();
-        setStatus('En communication');
+        if (active) setStatus('En communication');
       } catch (e) {
-        if (callSessionId) {
-          await supabase.from('call_sessions')
-            .update({ status: 'ended', ended_at: new Date().toISOString() })
-            .eq('id', callSessionId)
-            .in('status', ['ringing', 'accepted', 'connected']);
-        }
+        await closeSession();
         if (active) { setError(e?.message || 'Impossible de rejoindre l’appel.'); setStatus('Échec de connexion'); }
       }
     };
-    if (autoJoin) start();
-    else if (callSessionId) {
-      const channel = supabase
-        .channel(`call-session-web-${callSessionId}`)
-        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'call_sessions', filter: `id=eq.${callSessionId}` }, ({ new: next }) => {
-          if (next?.status === 'accepted') start();
-          if (next?.status === 'rejected' || next?.status === 'ended' || next?.status === 'missed') {
-            room?.disconnect().catch(() => {});
-            roomRef.current = null;
-            if (active) {
-              setTracks([]);
-              setStatus('Appel terminé.');
-            }
+
+    if (autoJoin) start(providedToken, serverUrl);
+
+    if (callId) {
+      interval = setInterval(async () => {
+        try {
+          const call = await getCall(callId);
+          if (!active) return;
+          if (call.status === 'ACCEPTED' && !starting) {
+            answeredRef.current = true;
+            const result = await getCallToken(callId);
+            if (active) start(result.token, result.serverUrl);
+          } else if (['REJECTED', 'CANCELLED', 'ENDED', 'MISSED'].includes(call.status)) {
+            finishedRef.current = true;
+            stop(call.status === 'REJECTED' ? 'Appel refusé.' : 'Appel terminé.');
           }
-        })
-        .subscribe();
-      return () => {
-        active = false;
-        supabase.removeChannel(channel);
-        room?.disconnect().catch(() => {});
-        roomRef.current = null;
-      };
+        } catch (e) {
+          console.warn('Call status refresh failed:', e?.message || e);
+        }
+      }, 2000);
     }
+
     return () => {
       active = false;
+      clearInterval(interval);
       room?.disconnect().catch(() => {});
       roomRef.current = null;
+      closeSession();
     };
-  }, [autoJoin, callSessionId, mode, providedToken, roomName]);
+  }, [autoJoin, callId, mode, providedToken, serverUrl, closeSession]);
 
   const hangup = useCallback(async () => {
-    const room = roomRef.current;
-    if (room) await room.disconnect().catch(() => {});
-    if (callSessionId) await supabase.from('call_sessions').update({ status: 'ended', ended_at: new Date().toISOString() }).eq('id', callSessionId);
+    await roomRef.current?.disconnect().catch(() => {});
+    await closeSession();
     navigation.goBack();
-  }, [callSessionId, navigation]);
+  }, [closeSession, navigation]);
 
   const toggleMute = async () => {
     const next = !muted;

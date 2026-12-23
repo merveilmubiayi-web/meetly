@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   Headers,
+  NotFoundException,
   HttpCode,
   HttpStatus,
   Param,
@@ -24,14 +25,15 @@ export class AuthController {
   constructor(private readonly auth: AuthService) {}
 
   @Post('register')
-  @Throttle({ auth: { limit: 5, ttl: 60_000 } })
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @HttpCode(HttpStatus.CREATED)
   register(@Body() body: RegisterDto, @Headers('user-agent') deviceLabel?: string) {
+    this.assertPasswordAuthEnabled();
     return this.auth.register({ ...body, deviceLabel });
   }
 
   @Post('sync-supabase')
-  @Throttle({ auth: { limit: 5, ttl: 60_000 } })
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
   syncSupabase(
     @Body() body: SyncSupabaseDto,
@@ -44,14 +46,15 @@ export class AuthController {
   }
 
   @Post('login')
-  @Throttle({ auth: { limit: 5, ttl: 60_000 } })
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
   login(@Body() body: LoginDto, @Headers('user-agent') deviceLabel?: string) {
+    this.assertPasswordAuthEnabled();
     return this.auth.login({ ...body, deviceLabel });
   }
 
   @Post('refresh')
-  @Throttle({ auth: { limit: 10, ttl: 60_000 } })
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
   refresh(@Body() body: RefreshDto) {
     return this.auth.refresh(body.refreshToken);
@@ -87,5 +90,11 @@ export class AuthController {
   @UseGuards(AccessTokenGuard)
   me(@Req() request: AuthenticatedRequest) {
     return this.auth.me(request.authUser!.userId);
+  }
+
+  // L'app se connecte via Supabase. Une inscription directe ici, sans e-mail vérifié,
+  // permettrait de réserver l'adresse d'autrui et de bloquer son compte.
+  private assertPasswordAuthEnabled(): void {
+    if (process.env.ALLOW_PASSWORD_AUTH !== 'true') throw new NotFoundException();
   }
 }

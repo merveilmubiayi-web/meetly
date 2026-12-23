@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
+import { getPrivateMediaDownloadUrl } from '../services/privateMedia';
 import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from "./I18nText";
-import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
+import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { PlayIcon, PauseIcon, MicIcon } from './icons';
 
 // Generate consistent fake or metering-based waveform bars for each audio
@@ -30,6 +31,7 @@ const formatAudioTime = (millis) => {
 
 export default function VoiceNotePlayer({
   uri,
+  storageKey,
   durationMillis,
   isMe = true,
   messageId,
@@ -44,6 +46,7 @@ export default function VoiceNotePlayer({
   const hasLoadedRef = useRef(false);
   const pendingPlayRef = useRef(false);
   const didFinishRef = useRef(false);
+  const loadedAtRef = useRef(0);
 
   useEffect(() => {
     hasLoadedRef.current = false;
@@ -55,6 +58,7 @@ export default function VoiceNotePlayer({
   useEffect(() => {
     if (status.error && pendingPlayRef.current) {
       pendingPlayRef.current = false;
+      hasLoadedRef.current = false;
       if (onPlayStop) onPlayStop(messageId);
       console.error('Error loading voice note:', status.error);
       return;
@@ -101,9 +105,19 @@ export default function VoiceNotePlayer({
 
       if (pendingPlayRef.current) return;
       if (onPlayStart) onPlayStart(messageId);
-      if (!hasLoadedRef.current) {
-        pendingPlayRef.current = true;
-        player.replace(uri);
+      // Après un appel, iOS peut rester en mode enregistrement (son dans l'écouteur).
+      if (Platform.OS !== 'web') {
+        await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});
+      }
+      // Les liens privés expirent après 5 min : en redemander un au besoin.
+      const expired = storageKey && Date.now() - loadedAtRef.current > 4 * 60 * 1000;
+      if (!hasLoadedRef.current || expired) {
+        const source = storageKey ? await getPrivateMediaDownloadUrl(storageKey) : uri;
+        loadedAtRef.current = Date.now();
+        // Si le lecteur est déjà prêt, isLoaded ne changera pas : lancer directement.
+        pendingPlayRef.current = !status.isLoaded;
+        player.replace(source);
+        if (status.isLoaded) player.play();
         if (playbackSpeed !== 1.0) {
           player.setPlaybackRate(playbackSpeed, 'high');
         }
@@ -111,6 +125,8 @@ export default function VoiceNotePlayer({
       }
       player.play();
     } catch (err) {
+      pendingPlayRef.current = false;
+      if (onPlayStop) onPlayStop(messageId);
       console.error('Error playing voice note:', err);
     }
   };

@@ -248,6 +248,7 @@ export default function ChatScreen({ navigation, route }) {
             senderId: msg.senderId,
             mediaType: pollData ? 'poll' : mediaType,
             mediaUrl,
+            storageKey: attachment?.storageKey || null,
             timestamp: msg.createdAt,
             text: msg.body,
             readAt,
@@ -341,6 +342,7 @@ export default function ChatScreen({ navigation, route }) {
       id: message.id,
       created_at: message.createdAt,
       mediaUrl,
+      storageKey: uploaded.key,
       mediaType: uploaded.mimeType.startsWith('image/') ? 'image' : uploaded.mimeType.startsWith('video/') ? 'video' : 'audio',
     };
   };
@@ -384,12 +386,12 @@ export default function ChatScreen({ navigation, route }) {
     try {
       let data;
       if (failedMsg.mediaUrl && /^(file|content|blob):/i.test(failedMsg.mediaUrl)) {
-        const mimeType = failedMsg.mediaType === 'audio' ? 'audio/mp4'
+        const mimeType = failedMsg.mediaType === 'audio' ? (failedMsg.mimeType || 'audio/mp4')
           : failedMsg.mediaType === 'video' ? 'video/mp4' : 'image/jpeg';
         data = await persistAttachmentMessage({
           uri: failedMsg.mediaUrl,
           mimeType,
-          fileName: `retry_${failedMsg.id}.${mimeType === 'audio/mp4' ? 'm4a' : mimeType === 'video/mp4' ? 'mp4' : 'jpg'}`,
+          fileName: `retry_${failedMsg.id}.${mimeType === 'audio/mp4' ? 'm4a' : mimeType === 'audio/webm' ? 'webm' : mimeType === 'video/mp4' ? 'mp4' : 'jpg'}`,
           text: failedMsg.text || 'Média',
         });
       } else {
@@ -401,6 +403,7 @@ export default function ChatScreen({ navigation, route }) {
       }
       setMessages((prev) => reconcileOptimisticMessage(prev, failedMsg.id, data.id, {
         mediaUrl: data.mediaUrl || failedMsg.mediaUrl,
+        storageKey: data.storageKey || null,
         timestamp: data.created_at,
       }));
     } catch (err) {
@@ -446,22 +449,23 @@ export default function ChatScreen({ navigation, route }) {
     if (recordTimerRef.current) clearInterval(recordTimerRef.current);
     setIsRecordingActive(false);
     try {
-      const { uri, duration } = await audioRecorderRef.current.stop();
+      const { uri, duration, mimeType } = await audioRecorderRef.current.stop();
       audioRecorderRef.current = null;
       if (!uri || duration < 0.8) return;
       const tempId = makeTempId('temp_voice');
       setMessages((prev) => [...prev, {
         id: tempId, senderId: currentUser.id, mediaType: 'audio', mediaUrl: uri,
-        timestamp: getIsoNow(), text: 'Note vocale', readAt: null, status: 'sending',
+        timestamp: getIsoNow(), text: 'Note vocale', readAt: null, status: 'sending', mimeType,
       }]);
       const data = await persistAttachmentMessage({
         uri,
-        mimeType: 'audio/mp4',
-        fileName: `voice_${chatId}_${Date.now()}.m4a`,
+        mimeType,
+        fileName: `voice_${chatId}_${Date.now()}.${mimeType === 'audio/webm' ? 'webm' : 'm4a'}`,
         text: 'Note vocale',
       });
       setMessages((prev) => reconcileOptimisticMessage(prev, tempId, data.id, {
         mediaUrl: data.mediaUrl,
+        storageKey: data.storageKey,
         timestamp: data.created_at,
       }));
     } catch (error) {
@@ -692,6 +696,7 @@ export default function ChatScreen({ navigation, route }) {
             {mediaType === 'audio' ? (
               <VoiceNotePlayer
                 uri={item.mediaUrl}
+                storageKey={item.storageKey}
                 isMe={isMe}
                 messageId={item.id}
                 currentPlayingId={currentPlayingId}

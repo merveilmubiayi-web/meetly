@@ -301,10 +301,10 @@ export default function NotificationScreen() {
         if (item.conversation_id) {
           const { data: legacyConversation } = await supabase
             .from('conversations')
-            .select('is_group, title')
+            .select('type, title')
             .eq('id', item.conversation_id)
             .maybeSingle();
-          if (legacyConversation?.is_group) {
+          if (legacyConversation?.type === 'GROUP') {
             navigation.navigate('GroupChatScreen', {
               conversationId: item.conversation_id,
               title: legacyConversation.title || 'Groupe',

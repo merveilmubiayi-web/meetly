@@ -39,6 +39,19 @@ export class CallsService {
     if (blocked) throw new ForbiddenException('Calls are unavailable between these users');
   }
 
+  /** Appels reçus, du plus récent au plus ancien. */
+  async listHistory(userId: string) {
+    return this.db.call.findMany({
+      where: { startedById: { not: userId }, participants: { some: { userId } } },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+      select: {
+        id: true, type: true, status: true, createdAt: true, startedById: true,
+        startedBy: { select: { id: true, displayName: true, username: true, avatarUrl: true } },
+      },
+    });
+  }
+
   async registerPushToken(userId: string, token: string, platform: string) {
     const validExpoToken = token?.startsWith('ExpoPushToken[') || token?.startsWith('ExponentPushToken[');
     if (!validExpoToken || !token.endsWith(']') || token.length > 512) {
@@ -159,8 +172,21 @@ export class CallsService {
     // locks close the race where concurrent requests both observe no active call.
     const created = await this.db.$transaction(async (tx) => {
       for (const participantId of participantIds) {
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${participantId}, 0))`;
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${participantId}, 0))`;
       }
+
+      // Libérer les appels orphelins (app fermée ou plantée pendant l'appel) :
+      // sans cela « déjà en communication » bloque les utilisateurs indéfiniment.
+      await tx.call.updateMany({
+        where: {
+          status: 'ACCEPTED',
+          OR: [
+            { acceptedAt: { lt: new Date(Date.now() - 60_000) }, participants: { some: { userId } } },
+            { acceptedAt: { lt: new Date(Date.now() - 4 * 3_600_000) }, participants: { some: { userId: { in: participantIds } } } },
+          ],
+        },
+        data: { status: 'ENDED', endedAt: new Date() },
+      });
 
       const active = await tx.callParticipant.findFirst({
         where: {
@@ -342,7 +368,7 @@ export class CallsService {
     const token = await this.jwt.signAsync({
       iss: apiKey,
       sub: userId,
-      video: { roomJoin: true, room: roomName, canPublish: isHost, canSubscribe: true },
+      video: { roomJoin: true, room: roomName, canPublish: isHost, canSubscribe: true, canPublishData: true },
     }, {
       secret, algorithm: 'HS256', expiresIn: '2h',
       header: { typ: 'JWT', alg: 'HS256' },

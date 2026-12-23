@@ -1,3 +1,5 @@
+import { AppState } from 'react-native';
+import { messagingApi } from '../services/messagingApi';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from './AuthContext';
@@ -8,10 +10,9 @@ async function countUnreadMessagesForUser(userId) {
   if (!userId) return 0;
 
   try {
-    // Nombre de conversations avec au moins un message ou un appel manqué non lu
-    const { data, error } = await supabase.rpc('get_chat_unread_total');
-    if (error || typeof data !== 'number') return 0;
-    return data;
+    // Les messages sont dans le backend (Neon), pas dans les anciennes tables Supabase.
+    const result = await messagingApi.listConversations({ filter: 'unread', limit: 50 });
+    return (result.items || []).length;
   } catch {
     return 0;
   }
@@ -55,6 +56,9 @@ export function AppProvider({ children }) {
     };
 
     loadCounts();
+    // Les nouveaux messages ne déclenchent aucun événement Supabase : actualisation périodique.
+    const timer = setInterval(() => { if (AppState.currentState === 'active') loadCounts(); }, 60_000);
+    const appState = AppState.addEventListener('change', (state) => { if (state === 'active') loadCounts(); });
     if (user) {
       notificationChannel = supabase
         .channel(`app-notifications-${user.id}`)
@@ -68,6 +72,8 @@ export function AppProvider({ children }) {
     }
     return () => {
       active = false;
+      clearInterval(timer);
+      appState.remove();
       if (notificationChannel) supabase.removeChannel(notificationChannel).catch(() => {});
       if (membershipChannel) supabase.removeChannel(membershipChannel).catch(() => {});
     };

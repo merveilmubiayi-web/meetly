@@ -29,6 +29,7 @@ import NotificationScreen from '../screens/NotificationScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 import ProfileVisibilityScreen from '../screens/ProfileVisibilityScreen';
 import PrivacyPolicyScreen from '../screens/PrivacyPolicyScreen';
+import LegalNoticeScreen from '../screens/LegalNoticeScreen';
 import RecentAccountsScreen from '../screens/RecentAccountsScreen';
 import RegisterScreen from '../screens/RegisterScreen';
 import SavedPostsScreen from '../screens/SavedPostsScreen';
@@ -124,6 +125,7 @@ export default function AppNavigator() {
               <Stack.Screen name="BlockedUsers" component={BlockedUsersScreen} />
               <Stack.Screen name="ProfileVisibility" component={ProfileVisibilityScreen} />
               <Stack.Screen name="PrivacyPolicy" component={PrivacyPolicyScreen} />
+              <Stack.Screen name="LegalNotice" component={LegalNoticeScreen} />
               <Stack.Screen name="Certifications" component={CertificationsScreen} />
             </Stack.Navigator>
           ) : (

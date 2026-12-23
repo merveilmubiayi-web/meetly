@@ -6,9 +6,11 @@ import {
   Post,
   Req,
 } from '@nestjs/common';
+import { SkipThrottle } from '@nestjs/throttler';
 import { Request } from 'express';
 import { LiveKitWebhookService } from './livekit-webhook.service';
 
+@SkipThrottle()
 @Controller('webhooks')
 export class LiveKitWebhookController {
   constructor(private readonly webhooks: LiveKitWebhookService) {}

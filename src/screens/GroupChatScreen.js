@@ -1,3 +1,4 @@
+import VoiceNotePlayer from '../components/VoiceNotePlayer';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Image, KeyboardAvoidingView, Platform, StatusBar, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -51,6 +52,7 @@ async function mapGroupMessage(message) {
     created_at: message.createdAt,
     media_type,
     media_url,
+    storage_key: attachment?.storageKey || null,
     status: 'sent',
   };
 }
@@ -66,6 +68,7 @@ export default function GroupChatScreen({ navigation, route }) {
   const [myId, setMyId] = useState(null);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(true);
+  const [playingId, setPlayingId] = useState(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [hasOlder, setHasOlder] = useState(false);
   const cursorRef = useRef(null);
@@ -238,6 +241,9 @@ export default function GroupChatScreen({ navigation, route }) {
           >
             {showSender ? <Text style={[styles.senderName, { color: senderColor(item.sender_id) }]} numberOfLines={1} translate={false}>{senderName}</Text> : null}
             {isText ? <Text style={styles.bodyText} translate={false}>{item.body}</Text>
+              : item.media_type === 'audio' && item.media_url
+                ? <VoiceNotePlayer uri={item.media_url} storageKey={item.storage_key} isMe={mine} messageId={item.id}
+                    currentPlayingId={playingId} onPlayStart={setPlayingId} onPlayStop={() => setPlayingId(null)} />
               : item.media_type === 'image' && item.media_url
                 ? <Image source={{ uri: item.media_url }} style={styles.mediaImage} resizeMode="cover" />
                 : item.media_type === 'video' && item.media_url

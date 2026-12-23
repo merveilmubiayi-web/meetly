@@ -1,3 +1,4 @@
+import { getCallHistory } from '../services/callsApi';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Image, ScrollView, StatusBar, StyleSheet, View } from 'react-native';
 import { I18nText as Text, I18nTextInput as TextInput, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
@@ -127,20 +128,30 @@ export default function ChatListScreen({ navigation }) {
 
       // Les appels restent sur leur parcours historique ; les discussions et groupes utilisent Neon.
       if (filter === 'received_calls' || filter === 'missed_calls') {
-        const { data, error } = await supabase.rpc('get_chat_list', {
-          p_search: searchRef.current.trim() || null,
-          p_filter: filter,
-          p_limit: limit,
-          p_offset: reset ? 0 : itemsRef.current.length,
-        });
-        if (error) throw error;
-        page = await Promise.all((data || []).map(async (entry) => ({
-          ...entry,
+        const calls = await getCallHistory();
+        const search = searchRef.current.trim().toLowerCase();
+        const wanted = (calls || []).filter((call) => (
+          (filter !== 'missed_calls' || ['MISSED', 'CANCELLED'].includes(call.status))
+          && (!search || `${call.startedBy?.displayName || ''} ${call.startedBy?.username || ''}`.toLowerCase().includes(search))
+        ));
+        page = await Promise.all(wanted.map(async (call) => ({
+          conversation_id: `call-${call.id}`,
           legacy_conversation: true,
-          other_avatar_url: await resolveMediaReference(entry.other_avatar_url || null).catch(() => null),
+          is_group: false,
+          other_user_id: call.startedBy?.id,
+          other_name: call.startedBy?.displayName || null,
+          other_username: call.startedBy?.username || null,
+          other_avatar_url: await resolveMediaReference(call.startedBy?.avatarUrl || null).catch(() => null),
+          last_call_at: call.createdAt,
+          last_activity_at: call.createdAt,
+          last_call_initiated_by: call.startedById,
+          last_call_type: String(call.type).toLowerCase(),
+          last_call_status: call.status === 'CANCELLED' ? 'missed' : String(call.status).toLowerCase(),
+          unread_count: 0,
+          unread_calls: 0,
         })));
         nextCursorRef.current = null;
-        setHasMore(page.length === limit);
+        setHasMore(false);
       } else {
         const result = await messagingApi.listConversations({
           filter,

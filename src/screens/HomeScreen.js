@@ -1,3 +1,4 @@
+import { sendReport } from '../services/report';
 import { AudioModule, createAudioPlayer, setAudioModeAsync, useAudioRecorder, RecordingPresets } from 'expo-audio';
 import * as Clipboard from 'expo-clipboard';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
@@ -767,7 +768,9 @@ export default function HomeScreen({ navigation, route }) {
           {
             text: 'Signaler la publication',
             style: 'destructive',
-            onPress: () => {},
+            onPress: () => sendReport(`[Signalement publication] id=${post.id}`)
+              .then(() => localizedAlert('Merci', 'Signalement envoyé à l’équipe.'))
+              .catch(() => localizedAlert('Erreur', 'Signalement non envoyé.')),
           },
           {
             text: 'Copier le texte',

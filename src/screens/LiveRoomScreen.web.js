@@ -2,7 +2,8 @@ import React, { createElement, useCallback, useEffect, useRef, useState } from '
 import { SafeAreaView, StyleSheet, View } from 'react-native';
 import { Room, RoomEvent, Track } from 'livekit-client';
 import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from '../components/I18nText';
-import { requestLiveKitToken } from '../config/api';
+import { backendPost } from '../services/backendApi';
+import LiveInteractions from '../components/LiveInteractions';
 import { livekitConfig } from '../config/livekit';
 import { supabase } from '../lib/supabase';
 
@@ -33,6 +34,8 @@ export default function LiveRoomScreen({ navigation, route }) {
   const [muted, setMuted] = useState(false);
   const [cameraEnabled, setCameraEnabled] = useState(isHost);
   const [leaving, setLeaving] = useState(false);
+  const [liveRoom, setLiveRoom] = useState(null);
+  const onEnded = useCallback(() => setStatus('Le live est terminé.'), []);
 
   const refreshTracks = useCallback((room) => {
     const next = [];
@@ -57,10 +60,11 @@ export default function LiveRoomScreen({ navigation, route }) {
         if (!roomName) throw new Error('Salle live introuvable.');
         if (!livekitConfig?.url) throw new Error('Serveur LiveKit indisponible.');
         setStatus('Obtention du jeton sécurisé…');
-        const response = await requestLiveKitToken(roomName);
+        const response = await backendPost('/calls/live-token', { roomName, isHost: Boolean(isHost) });
         if (!response?.token) throw new Error('Le serveur n’a pas fourni de jeton LiveKit.');
         room = new Room({ adaptiveStream: true, dynacast: true });
         roomRef.current = room;
+        setLiveRoom(room);
         const refresh = () => { if (active) refreshTracks(room); };
         room.on(RoomEvent.TrackSubscribed, refresh);
         room.on(RoomEvent.TrackUnsubscribed, refresh);
@@ -68,7 +72,7 @@ export default function LiveRoomScreen({ navigation, route }) {
         room.on(RoomEvent.ParticipantDisconnected, refresh);
         room.on(RoomEvent.Disconnected, () => { if (active) setStatus('Connexion interrompue.'); });
         setStatus('Connexion au live…');
-        await room.connect(livekitConfig.url, response.token, { autoSubscribe: true });
+        await room.connect(response.serverUrl || livekitConfig.url, response.token, { autoSubscribe: true });
         if (!active) { await room.disconnect(); return; }
         if (isHost) {
           await room.localParticipant.setMicrophoneEnabled(true);
@@ -94,6 +98,7 @@ export default function LiveRoomScreen({ navigation, route }) {
     connect();
     return () => {
       active = false;
+      if (isHost && callSessionId) supabase.from('call_sessions').update({ status: 'ended', ended_at: new Date().toISOString() }).eq('id', callSessionId).then(() => {});
       room?.disconnect().catch(() => {});
       roomRef.current = null;
     };
@@ -159,6 +164,7 @@ export default function LiveRoomScreen({ navigation, route }) {
           <BrowserTrack key={track.sid || index} track={track} />
         ))}
       </View>
+      {liveRoom ? <LiveInteractions room={liveRoom} roomName={roomName} isHost={isHost} onEnded={onEnded} /> : null}
       <View style={styles.controls}>
         {isHost ? (
           <>

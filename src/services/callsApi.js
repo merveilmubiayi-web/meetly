@@ -7,6 +7,8 @@ export const createCall = (targetUserId, mode = 'audio') => backendPost('/calls'
 
 export const listIncomingCalls = () => backendGet('/calls/incoming');
 
+export const getCallHistory = () => backendGet('/calls/history');
+
 export const getCall = (callId) => backendGet(`/calls/${encodeURIComponent(callId)}`);
 
 export const respondToCall = (callId, response) => backendPost(
