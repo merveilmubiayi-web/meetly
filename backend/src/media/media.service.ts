@@ -13,6 +13,7 @@ const ALLOWED_TYPES: Record<string, string> = {
   'video/quicktime': 'mov',
   'video/webm': 'webm',
   'audio/mp4': 'm4a',
+  'audio/webm': 'webm',
   'application/pdf': 'pdf',
 };
 

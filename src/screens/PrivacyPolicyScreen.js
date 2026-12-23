@@ -72,7 +72,7 @@ export default function PrivacyPolicyScreen({ navigation }) {
       </View>
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <Text style={[styles.updated, themeStyles.secondaryText]}>Dernière mise à jour : 27 septembre 2026</Text>
+        <Text style={[styles.updated, themeStyles.secondaryText]}>Dernière mise à jour : 22 décembre 2026</Text>
         <Text style={[styles.intro, themeStyles.text]}>
           Cette politique décrit la manière dont Meetly collecte, utilise, stocke et protège vos informations lorsque vous utilisez notre application mobile et notre site web.
         </Text>
@@ -85,6 +85,14 @@ export default function PrivacyPolicyScreen({ navigation }) {
             ))}
           </View>
         ))}
+
+        <View style={styles.section}>
+          <Text style={[styles.sectionTitle, themeStyles.text]}>Prestataires, lives et signalements</Text>
+          <Text style={[styles.paragraph, themeStyles.secondaryText]}>Prestataires : Render, Supabase, Neon, Redis, LiveKit, Tigris, Vercel et Expo ; certains traitent les données hors de votre pays. Les commentaires et réactions d’un live sont visibles des participants et ne sont pas enregistrés par Meetly. Les signalements et demandes d’assistance sont conservés pour leur traitement. Âge minimum : [À COMPLÉTER].</Text>
+          <TouchableOpacity onPress={() => navigation.navigate('LegalNotice')}>
+            <Text style={styles.link}>Mentions légales et suppression du compte</Text>
+          </TouchableOpacity>
+        </View>
 
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, themeStyles.text]}>8. Nous contacter</Text>

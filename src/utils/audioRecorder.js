@@ -1,5 +1,5 @@
 import { Platform } from 'react-native';
-import { AudioRecorder, requestRecordingPermissionsAsync, setAudioModeAsync, RecordingPresets } from 'expo-audio';
+import { AudioModule, requestRecordingPermissionsAsync, setAudioModeAsync, RecordingPresets } from 'expo-audio';
 
 class UniversalAudioRecorder {
   constructor() {
@@ -20,11 +20,10 @@ class UniversalAudioRecorder {
       }
       this.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       this.audioChunks = [];
-      const options = MediaRecorder.isTypeSupported('audio/webm')
-        ? { mimeType: 'audio/webm' }
-        : MediaRecorder.isTypeSupported('audio/mp4')
-        ? { mimeType: 'audio/mp4' }
-        : {};
+      // AAC/MP4 d'abord : lisible sur iPhone, contrairement au WebM.
+      const mimeType = ['audio/mp4;codecs=mp4a.40.2', 'audio/webm', 'audio/mp4']
+        .find((type) => MediaRecorder.isTypeSupported(type));
+      const options = mimeType ? { mimeType } : {};
 
       this.mediaRecorder = new MediaRecorder(this.stream, options);
       this.mediaRecorder.ondataavailable = (event) => {
@@ -48,7 +47,9 @@ class UniversalAudioRecorder {
       interruptionMode: 'doNotMix',
     });
 
-    const recording = new AudioRecorder(RecordingPresets.HIGH_QUALITY);
+    // AudioRecorder n'est qu'un type TypeScript : la classe native est sur AudioModule.
+    const { ios, android, web, ...common } = RecordingPresets.HIGH_QUALITY;
+    const recording = new AudioModule.AudioRecorder({ ...common, ...(Platform.OS === 'ios' ? ios : android) });
     try {
       await recording.prepareToRecordAsync();
       recording.record();
@@ -79,7 +80,7 @@ class UniversalAudioRecorder {
           }
           this.mediaRecorder = null;
           this.audioChunks = [];
-          resolve({ uri, duration });
+          resolve({ uri, duration, mimeType: mimeType.split(';')[0] });
         };
         this.mediaRecorder.stop();
       });
@@ -90,7 +91,7 @@ class UniversalAudioRecorder {
     const recording = this.recording;
     try {
       await recording.stop();
-      return { uri: recording.uri, duration };
+      return { uri: recording.uri, duration, mimeType: 'audio/mp4' };
     } finally {
       recording.release();
       this.recording = null;

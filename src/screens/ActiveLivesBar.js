@@ -25,6 +25,7 @@ export default function ActiveLivesBar({ navigation }) {
         .select('id, room_name, initiated_by, started_at')
         .eq('call_type', 'live')
         .eq('status', 'started')
+        .gt('expires_at', new Date().toISOString())
         .order('started_at', { ascending: false })
         .limit(20);
       if (!active) return;

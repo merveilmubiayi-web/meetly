@@ -6,7 +6,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { RedisModule } from '../redis/redis.module';
 import { RedisService } from '../redis/redis.service';
 import { RedisThrottlerStorage } from '../redis/redis-throttler.storage';
-import { getTrustedClientIp } from './client-ip-tracker';
+import { rateLimitTracker } from './throttle';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { AccessTokenGuard } from './access-token.guard';
@@ -18,9 +18,11 @@ import { AccessTokenGuard } from './access-token.guard';
       imports: [RedisModule],
       inject: [RedisService],
       useFactory: (redis: RedisService) => ({
-        throttlers: [{ name: 'auth', ttl: 60_000, limit: 5 }],
+        // Limite générale large ; les routes sensibles la resserrent avec @Throttle.
+        // L'ancienne limite « 5/min » s'appliquait à TOUTES les routes.
+        throttlers: [{ name: 'default', ttl: 60_000, limit: 600 }],
         storage: new RedisThrottlerStorage(redis),
-        getTracker: getTrustedClientIp,
+        getTracker: rateLimitTracker,
       }),
     }),
     JwtModule.registerAsync({

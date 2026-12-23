@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, SafeAreaView, StatusBar, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, SafeAreaView, StatusBar, StyleSheet, View } from 'react-native';
 import { AudioSession, LiveKitRoom, VideoTrack, isTrackReference, useTracks } from '@livekit/react-native';
 import { Room, Track } from 'livekit-client';
 import { requestRecordingPermissionsAsync } from 'expo-audio';
@@ -7,8 +7,11 @@ import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from '../c
 import { backendPost } from '../services/backendApi';
 import { livekitConfig } from '../config/livekit';
 import { supabase } from '../lib/supabase';
+import LiveInteractions from '../components/LiveInteractions';
 
-function LiveStage({ isHost, onLeave, room, connecting, error }) {
+function LiveStage({ isHost, onLeave, room, roomName, connecting, error }) {
+  const [ended, setEnded] = useState(false);
+  const onEnded = useCallback(() => setEnded(true), []);
   const tracks = useTracks([Track.Source.Camera]);
   const [muted, setMuted] = useState(false);
   const [cameraEnabled, setCameraEnabled] = useState(isHost);
@@ -61,6 +64,10 @@ function LiveStage({ isHost, onLeave, room, connecting, error }) {
           ListEmptyComponent={<View style={styles.videoPlaceholder}><Text style={styles.placeholderText}>En attente du flux vidéo de l’hôte…</Text></View>}
         />
       ) : null}
+      {ended ? <Text style={styles.errorText}>Le live est terminé.</Text> : null}
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <LiveInteractions room={room} roomName={roomName} isHost={isHost} onEnded={onEnded} />
+      </KeyboardAvoidingView>
       <View style={styles.controls}>
         {isHost ? (
           <>
@@ -111,6 +118,8 @@ export default function LiveRoomScreen({ navigation, route }) {
     connect();
     return () => {
       active = false;
+      // Retour arrière Android / geste : clore aussi le live, sinon il reste « fantôme ».
+      if (isHost && callSessionId) supabase.from('call_sessions').update({ status: 'ended', ended_at: new Date().toISOString() }).eq('id', callSessionId).then(() => {});
       room.disconnect().catch(() => {});
       AudioSession.stopAudioSession().catch(() => {});
     };
@@ -156,11 +165,11 @@ export default function LiveRoomScreen({ navigation, route }) {
         AudioSession.stopAudioSession().catch(() => {});
         setError(e?.message || 'Erreur de connexion au live.');
         if (isHost && callSessionId) {
-          supabase.from('call_sessions').update({ status: 'ended', ended_at: new Date().toISOString() }).eq('id', callSessionId);
+          supabase.from('call_sessions').update({ status: 'ended', ended_at: new Date().toISOString() }).eq('id', callSessionId).then(() => {});
         }
       }}
     >
-      <LiveStage isHost={isHost} onLeave={leave} room={room} connecting={connecting} error={error} />
+      <LiveStage isHost={isHost} onLeave={leave} room={room} roomName={roomName} connecting={connecting} error={error} />
     </LiveKitRoom>
   );
 }
@@ -173,7 +182,7 @@ const styles = StyleSheet.create({
   leaveTop: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, backgroundColor: '#27272a' },
   leaveTopText: { color: '#fff', fontWeight: '700' },
   stageList: { flexGrow: 1, justifyContent: 'center', padding: 8 },
-  videoTile: { width: '100%', height: 420, backgroundColor: '#111827', borderRadius: 16, overflow: 'hidden', marginBottom: 8 },
+  videoTile: { width: '100%', height: 320, backgroundColor: '#111827', borderRadius: 16, overflow: 'hidden', marginBottom: 8 },
   videoPlaceholder: { minHeight: 280, borderRadius: 16, backgroundColor: '#15151b', alignItems: 'center', justifyContent: 'center', margin: 8, padding: 24 },
   placeholderText: { color: '#c4c4ce', textAlign: 'center' },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, gap: 14 },

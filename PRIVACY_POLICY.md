@@ -1,6 +1,6 @@
 # Politique de confidentialité
 
-**Dernière mise à jour : 27 septembre 2026**
+**Dernière mise à jour : 22 décembre 2026**
 
 La présente Politique de confidentialité décrit la manière dont **Meetly** (« nous », « notre » ou « nos ») collecte, utilise, stocke et protège vos informations personnelles lorsque vous utilisez notre application mobile et notre site web (le « Service »).
 
@@ -72,3 +72,6 @@ Si vous avez des questions ou des préoccupations concernant cette Politique de 
 
 - **Par e-mail :** [support@meetly01.com](mailto:support@meetly01.com)
 - **Site web :** [portfolio-merdi.vercel.app](https://portfolio-merdi.vercel.app)
+## Prestataires, lives et signalements
+
+Prestataires : Render, Supabase, Neon, Redis, LiveKit, Tigris, Vercel et Expo ; certains traitent les données hors de votre pays. Les commentaires et réactions d'un live sont visibles des participants et ne sont pas enregistrés par Meetly. Les signalements et demandes d'assistance sont conservés pour leur traitement. La suppression du compte peut être demandée dans l'application (Mentions légales). Âge minimum : [À COMPLÉTER].

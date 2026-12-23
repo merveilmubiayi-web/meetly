@@ -4,7 +4,7 @@ import { useI18n } from '../i18n/I18nContext';
 import { useI18nAlert } from '../i18n/useI18nAlert';
 import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
 import { requestRecordingPermissionsAsync, setAudioModeAsync } from 'expo-audio';
-import { AndroidAudioTypePresets, AudioSession, LiveKitRoom, VideoTrack, isTrackReference, useTracks } from '@livekit/react-native';
+import { AndroidAudioTypePresets, AudioSession, VideoTrack, isTrackReference, useTracks } from '@livekit/react-native';
 import { Room, RoomEvent, Track } from 'livekit-client';
 import { BackIcon, PhoneIcon, VideoIcon, MicIcon } from '../components/icons';
 import { backendPost } from '../services/backendApi';
@@ -41,8 +41,9 @@ function RingingRing({ size, color, delay = 0 }) {
   return <Animated.View style={{ position: 'absolute', width: size, height: size, borderRadius: size / 2, borderWidth: 2, borderColor: color, transform: [{ scale }], opacity }} />;
 }
 
-function CallVideoStage() {
-  const tracks = useTracks([Track.Source.Camera]);
+function CallVideoStage({ room }) {
+  // La salle est passée directement : <LiveKitRoom connect={false}> la déconnectait.
+  const tracks = useTracks([Track.Source.Camera], { room });
   const visibleTracks = tracks.filter(isTrackReference);
   return (
     <View style={styles.videoStage}>
@@ -81,6 +82,8 @@ export default function LiveCallScreen({ navigation, route }) {
   const callIdRef = useRef(initialCallId || legacySessionId);
   const callTimerRef = useRef(null);
   const disconnectedHandlerRef = useRef(null);
+  const abortedRef = useRef(false);
+  const autoJoinStartedRef = useRef(false);
   const reconnectingHandlerRef = useRef(null);
   const reconnectedHandlerRef = useRef(null);
 
@@ -161,6 +164,12 @@ export default function LiveCallScreen({ navigation, route }) {
       const room = new Room({ adaptiveStream: true, dynacast: true });
       await room.prepareConnection(connectionServerUrl, token);
       await room.connect(connectionServerUrl, token, { autoSubscribe: true });
+      // Raccroché pendant la connexion : ne pas laisser un micro ouvert.
+      if (abortedRef.current) {
+        await room.disconnect().catch(() => {});
+        await AudioSession.stopAudioSession().catch(() => {});
+        return;
+      }
       roomRef.current = room;
       setActiveRoom(room);
       await room.localParticipant.setMicrophoneEnabled(true).catch(() => {});
@@ -202,6 +211,7 @@ export default function LiveCallScreen({ navigation, route }) {
 
   const handleHangup = useCallback(async (goBack = true) => {
     joinAttemptRef.current = false;
+    abortedRef.current = true;
     if (callTimerRef.current) clearInterval(callTimerRef.current);
     const room = roomRef.current;
     if (room) {
@@ -213,6 +223,7 @@ export default function LiveCallScreen({ navigation, route }) {
     }
     setActiveRoom(null);
     await AudioSession.stopAudioSession().catch(() => {});
+    await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});
     await closeCallSession(callStatus === CALL_STATUS.RINGING ? 'CANCELLED' : 'ENDED');
     setJoined(false);
     setReconnecting(false);
@@ -222,8 +233,9 @@ export default function LiveCallScreen({ navigation, route }) {
   }, [callStatus, closeCallSession, navigation]);
 
   useEffect(() => {
-    if (!autoJoin) return undefined;
-    const timeout = setTimeout(() => handleJoin(), 0);
+    if (!autoJoin || autoJoinStartedRef.current) return undefined;
+    // Une seule tentative automatique, sinon un échec relance la connexion en boucle.
+    const timeout = setTimeout(() => { autoJoinStartedRef.current = true; handleJoin(); }, 0);
     return () => clearTimeout(timeout);
   }, [autoJoin, handleJoin]);
 
@@ -264,7 +276,47 @@ export default function LiveCallScreen({ navigation, route }) {
   }, [autoJoin, callStatus, closeCallSession, handleJoin, initialExpiresAt, localizedAlert]);
 
 
+  // Fin d'appel à distance : statut serveur, ou correspondant disparu (app fermée).
+  useEffect(() => {
+    if (!joined || !activeRoom) return undefined;
+    let active = true;
+    let aloneTimer = null;
+    const finish = () => {
+      if (!active) return;
+      active = false;
+      callIdRef.current = null;
+      handleHangup(true);
+    };
+    const interval = setInterval(async () => {
+      const id = callIdRef.current;
+      if (!id) return;
+      try {
+        const call = await getCall(id);
+        if (['ENDED', 'CANCELLED', 'REJECTED', 'MISSED'].includes(call.status)) finish();
+      } catch (error) {
+        console.warn('Call status refresh failed:', error?.message || error);
+      }
+    }, 3000);
+    const onLeft = () => {
+      clearTimeout(aloneTimer);
+      aloneTimer = setTimeout(async () => {
+        if (!active || activeRoom.remoteParticipants.size > 0) return;
+        await closeCallSession();
+        finish();
+      }, 15000);
+    };
+    activeRoom.on(RoomEvent.ParticipantDisconnected, onLeft);
+    return () => {
+      active = false;
+      clearInterval(interval);
+      clearTimeout(aloneTimer);
+      activeRoom.off(RoomEvent.ParticipantDisconnected, onLeft);
+    };
+  }, [joined, activeRoom, closeCallSession, handleHangup]);
+
   useEffect(() => () => {
+    abortedRef.current = true;
+    setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});
     joinAttemptRef.current = false;
     if (callTimerRef.current) clearInterval(callTimerRef.current);
     if (roomRef.current) roomRef.current.disconnect().catch(() => {});
@@ -324,9 +376,7 @@ export default function LiveCallScreen({ navigation, route }) {
       </View>
       <View style={styles.centerCard}>
         {mode === 'video' && activeRoom ? (
-          <LiveKitRoom room={activeRoom} serverUrl={serverUrl} token={providedToken || ''} connect={false}>
-            <CallVideoStage />
-          </LiveKitRoom>
+          <CallVideoStage room={activeRoom} />
         ) : (
           <View style={styles.avatarWrap}>
             {isRinging && <RingingRing size={132} color="#a613c4" />}

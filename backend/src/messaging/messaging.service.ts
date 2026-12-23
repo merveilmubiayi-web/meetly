@@ -449,7 +449,7 @@ export class MessagingService {
     });
     const message = await this.database.$transaction(async (tx) => {
       if (initialRequestMessage) {
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${conversationId}, 0))`;
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${conversationId}, 0))`;
         const existingCount = await tx.message.count({
           where: { conversationId, deletedAt: null },
         });

@@ -3,9 +3,9 @@ import { CallsService } from './calls.service';
 
 describe('CallsService concurrent call creation protection', () => {
   const tx = {
-    $queryRaw: jest.fn(),
+    $executeRaw: jest.fn(),
     callParticipant: { findFirst: jest.fn() },
-    call: { create: jest.fn() },
+    call: { create: jest.fn(), updateMany: jest.fn() },
   };
   const db = {
     user: { findUnique: jest.fn() },
@@ -18,7 +18,7 @@ describe('CallsService concurrent call creation protection', () => {
     jest.clearAllMocks();
     db.user.findUnique.mockResolvedValue({ id: 'user-b' });
     db.userBlock.findFirst.mockResolvedValue(null);
-    tx.$queryRaw.mockResolvedValue([]);
+    tx.$executeRaw.mockResolvedValue(0);
     tx.callParticipant.findFirst.mockResolvedValue(null);
     tx.call.create.mockResolvedValue({ id: 'call-1' });
     db.$transaction.mockImplementation(async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx));
@@ -32,8 +32,8 @@ describe('CallsService concurrent call creation protection', () => {
   it('locks both users in deterministic order before checking and creating a call', async () => {
     await service.create('user-z', 'user-a', 'AUDIO');
 
-    expect(tx.$queryRaw).toHaveBeenCalledTimes(2);
-    expect(tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(tx.$queryRaw.mock.invocationCallOrder[1]);
+    expect(tx.$executeRaw).toHaveBeenCalledTimes(2);
+    expect(tx.$executeRaw.mock.invocationCallOrder[0]).toBeLessThan(tx.$executeRaw.mock.invocationCallOrder[1]);
     expect(tx.callParticipant.findFirst).toHaveBeenCalledWith(expect.objectContaining({
       where: {
         userId: { in: ['user-a', 'user-z'] },
@@ -41,7 +41,7 @@ describe('CallsService concurrent call creation protection', () => {
       },
     }));
     expect(tx.callParticipant.findFirst.mock.invocationCallOrder[0]).toBeGreaterThan(
-      tx.$queryRaw.mock.invocationCallOrder[1],
+      tx.$executeRaw.mock.invocationCallOrder[1],
     );
     expect(db.userBlock.findFirst).toHaveBeenCalledWith({ where: { OR: [
       { blockerId: 'user-z', blockedId: 'user-a' },
@@ -56,7 +56,7 @@ describe('CallsService concurrent call creation protection', () => {
     await expect(service.create('user-a', 'user-b', 'VIDEO'))
       .rejects.toBeInstanceOf(ForbiddenException);
 
-    expect(tx.$queryRaw).toHaveBeenCalledTimes(2);
+    expect(tx.$executeRaw).toHaveBeenCalledTimes(2);
     expect(tx.call.create).not.toHaveBeenCalled();
   });
 });
