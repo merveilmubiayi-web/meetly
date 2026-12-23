@@ -1,3 +1,4 @@
+import { LiveGuestDto } from './dto/live-guest.dto';
 import { Body, Controller, Get, Param, Post, Req, UseGuards } from '@nestjs/common';
 import { AccessTokenGuard, AuthenticatedRequest } from '../auth/access-token.guard';
 import { IsBoolean, IsIn, IsNotEmpty, IsString, IsUUID, MaxLength } from 'class-validator';
@@ -50,6 +51,13 @@ export class CallsController {
   @Post('push-token/remove')
   unregisterPushToken(@Req() req: AuthenticatedRequest, @Body() body: RemovePushTokenDto) {
     return this.calls.unregisterPushToken(req.authUser!.userId, body.token);
+  }
+
+  @Post('live-guest')
+  liveGuest(@Req() req: AuthenticatedRequest, @Body() body: LiveGuestDto) {
+    const rawSupabaseToken = req.headers['x-supabase-access-token'];
+    const supabaseAccessToken = typeof rawSupabaseToken === 'string' ? rawSupabaseToken : undefined;
+    return this.calls.setLiveGuest(req.authUser!.userId, body.roomName, body.userId, body.allow, supabaseAccessToken);
   }
 
   @Post('live-token')

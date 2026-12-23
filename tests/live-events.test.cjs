@@ -19,3 +19,13 @@ test('flood of 1000 messages from one sender: only 3 pass per window', () => {
   assert.equal(allow('x', 4000), true);
   assert.equal(allow('y', 10), true);
 });
+
+test('stage signals are accepted without extra fields, call hang-up is exact', () => {
+  assert.deepEqual(decodeLiveEvent(encodeLiveEvent({ type: 'join-request', name: 'x' })), { type: 'join-request' });
+  assert.equal(decodeLiveEvent(encodeLiveEvent({ type: 'total', likes: 2000 })).likes, 2000);
+  const { encodeHangup, isHangup, formatDuration } = require('../src/utils/callSignals');
+  assert.equal(isHangup(encodeHangup()), true);
+  assert.equal(isHangup(new TextEncoder().encode('hangupX')), false);
+  assert.equal(formatDuration(65), '01:05');
+  assert.equal(formatDuration(3661), '1:01:01');
+});

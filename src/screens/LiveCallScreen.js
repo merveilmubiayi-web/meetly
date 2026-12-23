@@ -1,3 +1,4 @@
+import { CALL_TOPIC, encodeHangup, isHangup } from '../utils/callSignals';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Image, Platform, SafeAreaView, StatusBar, StyleSheet, View } from 'react-native';
 import { useI18n } from '../i18n/I18nContext';
@@ -76,7 +77,7 @@ export default function LiveCallScreen({ navigation, route }) {
   const [reconnecting, setReconnecting] = useState(false);
   const [callDuration, setCallDuration] = useState(0);
   const [recipient, setRecipient] = useState({ name: recipientName || 'Correspondant', avatar: recipientAvatar || null });
-  const { isOnline: recipientOnline } = usePresence(recipientId);
+  const { online: recipientOnline } = usePresence(recipientId);
   const roomRef = useRef(null);
   const joinAttemptRef = useRef(false);
   const callIdRef = useRef(initialCallId || legacySessionId);
@@ -215,6 +216,8 @@ export default function LiveCallScreen({ navigation, route }) {
     if (callTimerRef.current) clearInterval(callTimerRef.current);
     const room = roomRef.current;
     if (room) {
+      // Prévenir l'autre tout de suite, sans attendre l'actualisation du statut.
+      await room.localParticipant.publishData(encodeHangup(), { reliable: true, topic: CALL_TOPIC }).catch(() => {});
       if (disconnectedHandlerRef.current) room.off(RoomEvent.Disconnected, disconnectedHandlerRef.current);
       if (reconnectingHandlerRef.current) room.off(RoomEvent.Reconnecting, reconnectingHandlerRef.current);
       if (reconnectedHandlerRef.current) room.off(RoomEvent.Reconnected, reconnectedHandlerRef.current);
@@ -303,10 +306,17 @@ export default function LiveCallScreen({ navigation, route }) {
         if (!active || activeRoom.remoteParticipants.size > 0) return;
         await closeCallSession();
         finish();
-      }, 15000);
+      }, 4000);
     };
+    const onData = (payload, participant, kind, topic) => {
+      if (topic !== CALL_TOPIC || !isHangup(payload)) return;
+      callIdRef.current = null;
+      finish();
+    };
+    activeRoom.on(RoomEvent.DataReceived, onData);
     activeRoom.on(RoomEvent.ParticipantDisconnected, onLeft);
     return () => {
+      activeRoom.off(RoomEvent.DataReceived, onData);
       active = false;
       clearInterval(interval);
       clearTimeout(aloneTimer);
@@ -385,7 +395,7 @@ export default function LiveCallScreen({ navigation, route }) {
         )}
         <View style={styles.nameRow}><Text style={styles.recipientName}>{recipient.name}</Text><View style={[styles.onlineDot, recipientOnline && styles.onlineDotActive]} /></View>
         <Text style={styles.roomName}>{roomName}</Text>
-        <Text style={styles.callStatus}>{reconnecting ? 'Reconnexion...' : joined ? tFormat('En communication ({time})', { time: formatTimer(callDuration) }) : isRinging ? (recipientOnline ? 'Ça sonne...' : 'En attente...') : connecting ? 'Connexion en cours...' : 'Appel terminé'}</Text>
+        <Text style={styles.callStatus}>{reconnecting ? 'Reconnexion...' : joined ? tFormat('En communication ({time})', { time: formatTimer(callDuration) }) : isRinging ? (recipientOnline ? 'Ça sonne…' : 'Appel en cours…') : connecting ? 'Connexion en cours...' : 'Appel terminé'}</Text>
         {!joined ? waitingControls : (
           <View style={styles.inCallControls}>
             <TouchableOpacity style={[styles.controlBtn, isMuted && styles.controlBtnActive]} onPress={toggleMute}><MicIcon size={24} color={isMuted ? '#ff3b30' : '#ffffff'} /><Text style={styles.controlLabel}>{isMuted ? 'Muet' : 'Micro'}</Text></TouchableOpacity>

@@ -1,7 +1,8 @@
 'use strict';
 // Messages échangés pendant un live (canal de données LiveKit). Tout ce qui arrive est non fiable.
 const MAX_TEXT = 200;
-const MAX_HEARTS = 10;
+const MAX_HEARTS = 50;
+const SIGNALS = ['join-request', 'join-refused', 'stage-leave'];
 
 function encodeLiveEvent(event) {
   return new TextEncoder().encode(JSON.stringify(event));
@@ -17,6 +18,10 @@ function decodeLiveEvent(payload) {
     if (data?.type === 'hearts' && Number.isInteger(data.count) && data.count > 0) {
       return { type: 'hearts', count: Math.min(data.count, MAX_HEARTS) };
     }
+    if (data?.type === 'total' && Number.isSafeInteger(data.likes) && data.likes >= 0) {
+      return { type: 'total', likes: data.likes };
+    }
+    if (SIGNALS.includes(data?.type)) return { type: data.type };
     return null;
   } catch {
     return null;

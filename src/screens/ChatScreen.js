@@ -1,6 +1,8 @@
+import * as DocumentPicker from 'expo-document-picker';
+import { DOCUMENT_EXTENSIONS, DOCUMENT_TYPES } from '../constants/documentTypes';
 import React, { useEffect, useRef, useState } from 'react';
 import * as Crypto from 'expo-crypto';
-import { FlatList, Image, KeyboardAvoidingView, Modal, Platform, SafeAreaView, StatusBar, StyleSheet, View } from 'react-native';
+import { FlatList, Image, KeyboardAvoidingView, Modal, Platform, SafeAreaView, StatusBar, StyleSheet, View, Linking } from 'react-native';
 import { useI18n } from '../i18n/I18nContext';
 import { useI18nAlert } from '../i18n/useI18nAlert';
 import { I18nText as Text, I18nTextInput as TextInput, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
@@ -228,6 +230,7 @@ export default function ChatScreen({ navigation, route }) {
           const mediaType = mimeType.startsWith('image/') ? 'image'
             : mimeType.startsWith('video/') ? 'video'
             : mimeType.startsWith('audio/') ? 'audio'
+            : attachment ? 'file'
             : 'text';
           let mediaUrl = attachment?.storageKey ? `tigris://${attachment.storageKey}` : null;
           if (attachment?.storageKey) {
@@ -249,6 +252,7 @@ export default function ChatScreen({ navigation, route }) {
             mediaType: pollData ? 'poll' : mediaType,
             mediaUrl,
             storageKey: attachment?.storageKey || null,
+            fileName: attachment?.fileName || null,
             timestamp: msg.createdAt,
             text: msg.body,
             readAt,
@@ -343,7 +347,7 @@ export default function ChatScreen({ navigation, route }) {
       created_at: message.createdAt,
       mediaUrl,
       storageKey: uploaded.key,
-      mediaType: uploaded.mimeType.startsWith('image/') ? 'image' : uploaded.mimeType.startsWith('video/') ? 'video' : 'audio',
+      mediaType: uploaded.mimeType.startsWith('image/') ? 'image' : uploaded.mimeType.startsWith('video/') ? 'video' : uploaded.mimeType.startsWith('audio/') ? 'audio' : 'file',
     };
   };
 
@@ -526,7 +530,48 @@ export default function ChatScreen({ navigation, route }) {
   // 📄 Partage de document
   const handlePickDocument = async () => {
     setAttachModalVisible(false);
-    localizedAlert('Documents', 'La sélection et le partage de documents seront activés avec le sélecteur de fichiers sécurisé.');
+    if (!currentUser || !chatId) return;
+    const tempId = `temp_file_${Date.now()}`;
+    try {
+      const result = await DocumentPicker.getDocumentAsync({ type: DOCUMENT_TYPES, copyToCacheDirectory: true });
+      if (result.canceled || !result.assets?.length) return;
+      const asset = result.assets[0];
+      const fileName = asset.name || 'document';
+      setMessages((prev) => [...prev, {
+        id: tempId, senderId: currentUser.id, mediaType: 'file', fileName,
+        mediaUrl: asset.uri, timestamp: getIsoNow(), text: fileName, readAt: null, status: 'sending',
+      }]);
+      const extension = fileName.split('.').pop().toLowerCase();
+      const data = await persistAttachmentMessage({
+        uri: asset.uri,
+        mimeType: DOCUMENT_EXTENSIONS[extension] || asset.mimeType,
+        fileName,
+        text: fileName,
+      });
+      setMessages((prev) => reconcileOptimisticMessage(prev, tempId, data.id, {
+        mediaUrl: data.mediaUrl,
+        storageKey: data.storageKey,
+        timestamp: data.created_at,
+      }));
+    } catch (error) {
+      console.error('Erreur document :', error);
+      setMessages((prev) => prev.filter((m) => m.id !== tempId));
+      localizedAlert('Documents', error?.message || 'Le document n’a pas pu être envoyé.');
+    }
+  };
+
+  const openDocument = async (item) => {
+    if (!item.storageKey) return;
+    // Sur le web, ouvrir l'onglet avant l'attente évite le bloqueur de fenêtres.
+    const tab = Platform.OS === 'web' ? window.open('', '_blank') : null;
+    try {
+      const url = await getPrivateMediaDownloadUrl(item.storageKey);
+      if (tab) tab.location = url;
+      else await Linking.openURL(url);
+    } catch (error) {
+      tab?.close();
+      localizedAlert('Documents', error?.message || 'Impossible d’ouvrir le document.');
+    }
   };
 
   // 📍 Partage de localisation GPS
@@ -711,6 +756,10 @@ export default function ChatScreen({ navigation, route }) {
               <View style={styles.videoWrapper}>
                 <Video source={{ uri: item.mediaUrl }} style={styles.videoPlayer} controls resizeMode="contain" paused />
               </View>
+            ) : mediaType === 'file' ? (
+              <TouchableOpacity onPress={() => openDocument(item)}>
+                <Text translate={false} style={{ color: '#ffffff', fontWeight: '700', textDecorationLine: 'underline' }}>📄 {item.fileName || item.text || 'Document'}</Text>
+              </TouchableOpacity>
             ) : mediaType === 'poll' && item.pollData ? (
               <View style={styles.pollContainer}>
                 <Text translate={false} style={styles.pollQuestion}>{item.pollData.question}</Text>

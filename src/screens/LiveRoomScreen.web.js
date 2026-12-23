@@ -44,13 +44,12 @@ export default function LiveRoomScreen({ navigation, route }) {
         if (publication.track) next.push({ track: publication.track, local: false });
       }
     }
-    if (isHost) {
-      for (const publication of room.localParticipant.trackPublications.values()) {
-        if (publication.track?.kind === Track.Kind.Video) next.push({ track: publication.track, local: true });
-      }
+    // Vidéo locale : l'hôte, ou un spectateur monté sur la scène.
+    for (const publication of room.localParticipant.trackPublications.values()) {
+      if (publication.track?.kind === Track.Kind.Video && !publication.isMuted) next.push({ track: publication.track, local: true });
     }
     setTracks(next);
-  }, [isHost]);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -70,6 +69,10 @@ export default function LiveRoomScreen({ navigation, route }) {
         room.on(RoomEvent.TrackUnsubscribed, refresh);
         room.on(RoomEvent.ParticipantConnected, refresh);
         room.on(RoomEvent.ParticipantDisconnected, refresh);
+        room.on(RoomEvent.LocalTrackPublished, refresh);
+        room.on(RoomEvent.LocalTrackUnpublished, refresh);
+        room.on(RoomEvent.TrackMuted, refresh);
+        room.on(RoomEvent.TrackUnmuted, refresh);
         room.on(RoomEvent.Disconnected, () => { if (active) setStatus('Connexion interrompue.'); });
         setStatus('Connexion au live…');
         await room.connect(response.serverUrl || livekitConfig.url, response.token, { autoSubscribe: true });
@@ -139,6 +142,8 @@ export default function LiveRoomScreen({ navigation, route }) {
     } catch (e) { setError(e?.message || 'Impossible de modifier la caméra.'); }
   };
 
+  const videos = tracks.filter(({ track }) => track.kind === Track.Kind.Video).slice(0, 6);
+
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
@@ -151,20 +156,22 @@ export default function LiveRoomScreen({ navigation, route }) {
         </TouchableOpacity>
       </View>
       {error ? <Text style={styles.error}>{error}</Text> : null}
-      <View style={styles.stage}>
-        {tracks.filter(({ track }) => track.kind === Track.Kind.Video).map(({ track, local }, index) => (
-          <BrowserTrack key={track.sid || index} track={track} muted={local} />
-        ))}
-        {!tracks.some(({ track }) => track.kind === Track.Kind.Video) && (
-          <Text style={styles.waiting}>En attente du flux vidéo…</Text>
-        )}
+      <View style={styles.stageWrap}>
+        <View style={styles.stage}>
+          {videos.map(({ track, local }, index) => (
+            <View key={track.sid || index} style={[styles.tile, { width: videos.length > 2 ? '50%' : '100%', height: `${100 / Math.max(1, videos.length > 2 ? Math.ceil(videos.length / 2) : videos.length)}%` }]}>
+              <BrowserTrack track={track} muted={local} />
+            </View>
+          ))}
+          {!videos.length && <Text style={styles.waiting}>En attente du flux vidéo…</Text>}
+        </View>
+        {liveRoom ? <LiveInteractions room={liveRoom} roomName={roomName} isHost={isHost} onEnded={onEnded} /> : null}
       </View>
       <View style={styles.audio}>
         {tracks.filter(({ track }) => track.kind === Track.Kind.Audio).map(({ track }, index) => (
           <BrowserTrack key={track.sid || index} track={track} />
         ))}
       </View>
-      {liveRoom ? <LiveInteractions room={liveRoom} roomName={roomName} isHost={isHost} onEnded={onEnded} /> : null}
       <View style={styles.controls}>
         {isHost ? (
           <>
@@ -190,8 +197,10 @@ const styles = StyleSheet.create({
   liveBadge: { color: '#ff385c', fontWeight: '900', fontSize: 15 },
   subTitle: { color: '#aaa', fontSize: 13, marginTop: 4 },
   leave: { backgroundColor: '#292932', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 20 },
-  stage: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12 },
-  video: { width: '100%', height: 360, backgroundColor: '#18181b', borderRadius: 14, objectFit: 'contain' },
+  stageWrap: { flex: 1, position: 'relative', borderRadius: 14, overflow: 'hidden', backgroundColor: '#18181b' },
+  stage: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignContent: 'center', justifyContent: 'center' },
+  tile: { padding: 1 },
+  video: { width: '100%', height: '100%', backgroundColor: '#18181b', objectFit: 'cover' },
   hiddenAudio: { width: 1, height: 1, opacity: 0 },
   waiting: { color: '#bbb', textAlign: 'center' },
   audio: { height: 1, overflow: 'hidden' },

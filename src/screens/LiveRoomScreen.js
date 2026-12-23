@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, SafeAreaView, StatusBar, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, SafeAreaView, StatusBar, StyleSheet, View } from 'react-native';
 import { AudioSession, LiveKitRoom, VideoTrack, isTrackReference, useTracks } from '@livekit/react-native';
 import { Room, Track } from 'livekit-client';
 import { requestRecordingPermissionsAsync } from 'expo-audio';
@@ -36,12 +36,7 @@ function LiveStage({ isHost, onLeave, room, roomName, connecting, error }) {
     }
   }, [cameraEnabled, room]);
 
-  const renderTrack = useCallback(({ item }) => {
-    if (!isTrackReference(item)) {
-      return <View style={styles.videoPlaceholder}><Text style={styles.placeholderText}>Caméra désactivée</Text></View>;
-    }
-    return <VideoTrack trackRef={item} style={styles.videoTile} />;
-  }, []);
+  const videos = tracks.filter((item) => isTrackReference(item) && !item.publication?.isMuted).slice(0, 6);
 
   return (
     <SafeAreaView style={styles.container}>
@@ -55,19 +50,19 @@ function LiveStage({ isHost, onLeave, room, roomName, connecting, error }) {
       </View>
       {error ? <View style={styles.center}><Text style={styles.errorText}>{error}</Text></View> : null}
       {connecting ? <View style={styles.center}><ActivityIndicator color="#fff" size="large" /><Text style={styles.mutedText}>Connexion au live…</Text></View> : null}
-      {!connecting && !error ? (
-        <FlatList
-          data={tracks}
-          keyExtractor={(item, index) => item?.publication?.trackSid || item?.participant?.identity || String(index)}
-          renderItem={renderTrack}
-          contentContainerStyle={styles.stageList}
-          ListEmptyComponent={<View style={styles.videoPlaceholder}><Text style={styles.placeholderText}>En attente du flux vidéo de l’hôte…</Text></View>}
-        />
-      ) : null}
       {ended ? <Text style={styles.errorText}>Le live est terminé.</Text> : null}
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <LiveInteractions room={room} roomName={roomName} isHost={isHost} onEnded={onEnded} />
-      </KeyboardAvoidingView>
+      {!connecting && !error ? (
+        <KeyboardAvoidingView style={styles.stageWrap} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <View style={styles.stageGrid}>
+            {videos.length ? videos.map((item, index) => (
+              <View key={item.publication?.trackSid || index} style={{ width: videos.length > 2 ? '50%' : '100%', height: `${100 / (videos.length > 2 ? Math.ceil(videos.length / 2) : videos.length)}%`, padding: 1 }}>
+                <VideoTrack trackRef={item} style={styles.videoFill} />
+              </View>
+            )) : <Text style={styles.placeholderText}>En attente du flux vidéo de l’hôte…</Text>}
+          </View>
+          <LiveInteractions room={room} roomName={roomName} isHost={isHost} onEnded={onEnded} />
+        </KeyboardAvoidingView>
+      ) : null}
       <View style={styles.controls}>
         {isHost ? (
           <>
@@ -175,6 +170,9 @@ export default function LiveRoomScreen({ navigation, route }) {
 }
 
 const styles = StyleSheet.create({
+  stageWrap: { flex: 1, position: 'relative', overflow: 'hidden' },
+  stageGrid: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignContent: 'center', justifyContent: 'center' },
+  videoFill: { width: '100%', height: '100%' },
   container: { flex: 1, backgroundColor: '#08080b' },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 18, paddingVertical: 14 },
   liveBadge: { color: '#ff385c', fontWeight: '900', fontSize: 15 },

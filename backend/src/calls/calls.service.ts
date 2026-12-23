@@ -376,6 +376,41 @@ export class CallsService {
     return { serverUrl, token, expiresIn: 7200 };
   }
 
+  /** L'hôte fait monter ou descendre un spectateur (5 invités au plus, soit 6 avec l'hôte). */
+  async setLiveGuest(hostId: string, roomName: string, guestId: string, allow: boolean, supabaseAccessToken?: string) {
+    // Vérifie la session et que l'appelant est bien le propriétaire du live.
+    const { serverUrl } = await this.liveStreamToken(hostId, roomName, true, supabaseAccessToken);
+    if (guestId === hostId) throw new BadRequestException('The host is already on stage');
+    const admin = await this.jwt.signAsync(
+      { iss: this.config.get<string>('LIVEKIT_API_KEY'), video: { roomAdmin: true, room: roomName } },
+      { secret: this.config.get<string>('LIVEKIT_API_SECRET'), algorithm: 'HS256', expiresIn: '1m' },
+    );
+    const roomService = async (method: string, body: object): Promise<unknown> => {
+      const url = new URL(`/twirp/livekit.RoomService/${method}`, serverUrl.replace(/^ws/, 'http'));
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${admin}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (!response.ok) throw new BadRequestException('LiveKit refused the request');
+      return response.json();
+    };
+    if (allow) {
+      const { participants = [] } = await roomService('ListParticipants', { room: roomName }) as {
+        participants?: Array<{ identity: string; permission?: { canPublish?: boolean; can_publish?: boolean } }>;
+      };
+      const guests = participants.filter((p) => p.identity !== hostId && p.identity !== guestId
+        && (p.permission?.canPublish ?? p.permission?.can_publish));
+      if (guests.length >= 5) throw new BadRequestException('Stage is full (5 guests)');
+    }
+    await roomService('UpdateParticipant', {
+      room: roomName,
+      identity: guestId,
+      permission: { canSubscribe: true, canPublish: allow, canPublishData: true },
+    });
+    return { identity: guestId, onStage: allow };
+  }
+
   async token(userId: string, callId: string, supabaseAccessToken?: string) {
     const member = await this.participant(userId, callId);
     if (member.call.status !== 'ACCEPTED' || member.response !== 'ACCEPTED') {

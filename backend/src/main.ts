@@ -32,6 +32,7 @@ async function bootstrap(): Promise<void> {
   }, raw({ type: [
     'image/jpeg', 'image/png', 'image/webp', 'image/gif',
     'video/mp4', 'video/quicktime', 'video/webm', 'audio/mp4', 'audio/webm', 'application/pdf',
+    'text/plain', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.ms-powerpoint', 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   ], limit: '105mb' }));
 
   // LiveKit signs the exact request bytes. Parse its webhook MIME as a Buffer
