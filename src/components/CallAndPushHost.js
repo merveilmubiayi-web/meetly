@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import IncomingCallModal from './IncomingCallModal';
 import { getCall, getCallToken, listIncomingCalls, respondToCall } from '../services/callsApi';
@@ -200,6 +200,18 @@ export default function CallAndPushHost({ navigationRef, userId }) {
     const sub = Notifications.addNotificationResponseReceivedListener(handle);
     return () => sub.remove();
   }, [userId, navigationRef, show]);
+
+  // Lien partagé « ?live=salle » : ouvrir le live après connexion.
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !userId) return undefined;
+    const room = new URLSearchParams(window.location.search).get('live');
+    if (!room || !/^[\w-]{1,128}$/.test(room)) return undefined;
+    const timer = setTimeout(() => {
+      navigationRef.current?.navigate('LiveViewerScreen', { room });
+      window.history.replaceState({}, '', window.location.pathname);
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [userId, navigationRef]);
 
   return <IncomingCallModal call={incoming} onAccept={() => accept(incoming)} onDecline={() => decline(incoming)} />;
 }

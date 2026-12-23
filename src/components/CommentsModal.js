@@ -1,3 +1,4 @@
+import VoiceNotePlayer from './VoiceNotePlayer';
 import { useEffect, useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useI18n } from '../i18n/I18nContext';
@@ -13,13 +14,14 @@ export default function CommentsModal({ visible, post, onClose }) {
   const { tFormat } = useI18n();
   const [comments, setComments] = useState([]);
   const [body, setBody] = useState('');
+  const [playingId, setPlayingId] = useState(null);
   const [replyTo, setReplyTo] = useState(null);
 
   useEffect(() => {
     if (!visible || !post?.id) return undefined;
     let active = true;
     const load = async () => {
-      const { data, error } = await supabase.from('comments').select('id, body, created_at, author_id, reply_to_id').eq('post_id', post.id).order('created_at', { ascending: true });
+      const { data, error } = await supabase.from('comments').select('id, body, created_at, author_id, reply_to_id, media_type, media_url').eq('post_id', post.id).order('created_at', { ascending: true });
       if (!active || error) return;
       const authorIds = [...new Set((data || []).map((c) => c.author_id))];
       const { data: profiles } = authorIds.length
@@ -76,7 +78,14 @@ export default function CommentsModal({ visible, post, onClose }) {
               <Image source={{ uri: getAvatarUri(comment.authorAvatar, comment.authorName) }} style={styles.commentAvatar} />
               <Text translate={false} style={styles.author}>{comment.authorName}</Text>
             </View>
-            <Text translate={false} style={styles.body}>{comment.body}</Text>
+            {comment.media_type === 'audio' && comment.media_url ? (
+              <VoiceNotePlayer
+                uri={comment.media_url}
+                storageKey={comment.media_url.startsWith('tigris://') ? comment.media_url.slice('tigris://'.length) : undefined}
+                messageId={comment.id} currentPlayingId={playingId}
+                onPlayStart={setPlayingId} onPlayStop={() => setPlayingId(null)}
+              />
+            ) : <Text translate={false} style={styles.body}>{comment.body}</Text>}
             <View style={styles.commentFooter}>
               <Text style={styles.date}>{new Date(comment.created_at).toLocaleString()}</Text>
               <TouchableOpacity onPress={() => setReplyTo({ id: comment.id, authorName: comment.authorName })}>

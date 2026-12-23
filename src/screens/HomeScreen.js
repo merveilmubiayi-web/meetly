@@ -1,3 +1,4 @@
+import VoiceNotePlayer from '../components/VoiceNotePlayer';
 import { sendReport } from '../services/report';
 import { AudioModule, createAudioPlayer, setAudioModeAsync, useAudioRecorder, RecordingPresets } from 'expo-audio';
 import * as Clipboard from 'expo-clipboard';
@@ -207,8 +208,15 @@ export default function HomeScreen({ navigation, route }) {
         console.warn('Commentaires Supabase failed:', error.message);
         return;
       }
+      const authorIds = [...new Set((data || []).map((comment) => comment.author_id))];
+      const { data: people } = authorIds.length
+        ? await supabase.from('profiles').select('id, name, username').in('id', authorIds)
+        : { data: [] };
+      if (!active) return;
+      const names = Object.fromEntries((people || []).map((p) => [p.id, p.name || p.username]));
       setModalComments((data || []).map((comment) => ({
         ...comment,
+        authorName: names[comment.author_id] || 'Membre',
         authorId: comment.author_id,
         text: comment.body,
         mediaType: comment.media_type,
@@ -1135,10 +1143,15 @@ export default function HomeScreen({ navigation, route }) {
                     renderItem={({ item }) => (
                       <View style={[styles.commentModalItem, item.replyToId && styles.commentReplyItem]}>
                           <Text translate={false} style={styles.commentModalAuthor}>{item.authorName || 'Anonyme'}</Text>
-                        {item.mediaType === 'audio' ? (
-                          <TouchableOpacity onPress={() => togglePlayComment(item)}>
-                            <Text style={styles.commentModalText}>{playingCommentId === item.id ? '⏸️ Pause note vocale' : '🔊 Écouter note vocale'}</Text>
-                          </TouchableOpacity>
+                        {item.mediaType === 'audio' && item.mediaUrl ? (
+                          <VoiceNotePlayer
+                            uri={item.mediaUrl}
+                            storageKey={item.mediaUrl.startsWith('tigris://') ? item.mediaUrl.slice('tigris://'.length) : undefined}
+                            messageId={item.id}
+                            currentPlayingId={playingCommentId}
+                            onPlayStart={setPlayingCommentId}
+                            onPlayStop={() => setPlayingCommentId(null)}
+                          />
                         ) : (
                           <Text translate={false} style={styles.commentModalText}>{item.text}</Text>
                         )}
