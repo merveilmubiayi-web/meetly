@@ -2008,4 +2008,3 @@ const styles = { ...baseStyles, ...StyleSheet.create({
   feedAction: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minWidth: 44, minHeight: 44 },
   feedCount: { color: '#cfd2de', fontSize: 14, fontWeight: '600' },
 }) };
-i
