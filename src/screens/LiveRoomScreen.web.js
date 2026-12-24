@@ -1,5 +1,5 @@
 import React, { createElement, useCallback, useEffect, useRef, useState } from 'react';
-import { SafeAreaView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Room, RoomEvent, Track } from 'livekit-client';
 import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from '../components/I18nText';
 import { backendPost } from '../services/backendApi';
@@ -31,7 +31,8 @@ export default function LiveRoomScreen({ navigation, route }) {
   const [status, setStatus] = useState('Préparation du live…');
   const [tracks, setTracks] = useState([]);
   const [error, setError] = useState(null);
-  const [muted, setMuted] = useState(false);
+  const { facing = 'user', micOn = true } = route?.params || {};
+  const [muted, setMuted] = useState(!micOn);
   const [cameraEnabled, setCameraEnabled] = useState(isHost);
   const [leaving, setLeaving] = useState(false);
   const [liveRoom, setLiveRoom] = useState(null);
@@ -78,8 +79,8 @@ export default function LiveRoomScreen({ navigation, route }) {
         await room.connect(response.serverUrl || livekitConfig.url, response.token, { autoSubscribe: true });
         if (!active) { await room.disconnect(); return; }
         if (isHost) {
-          await room.localParticipant.setMicrophoneEnabled(true);
-          await room.localParticipant.setCameraEnabled(true);
+          await room.localParticipant.setMicrophoneEnabled(micOn);
+          await room.localParticipant.setCameraEnabled(true, { facingMode: facing });
         }
         refreshTracks(room);
         setStatus(isHost ? 'Vous diffusez en direct' : 'Vous regardez le live');
@@ -145,67 +146,50 @@ export default function LiveRoomScreen({ navigation, route }) {
   const videos = tracks.filter(({ track }) => track.kind === Track.Kind.Video).slice(0, 6);
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <View>
-          <Text style={styles.liveBadge}>● EN DIRECT</Text>
-          <Text style={styles.subTitle}>{status}</Text>
-        </View>
-        <TouchableOpacity style={styles.leave} onPress={leave} disabled={leaving}>
-          <Text style={styles.buttonText}>{leaving ? 'Sortie…' : 'Quitter'}</Text>
-        </TouchableOpacity>
+    <View style={styles.container}>
+      <View style={styles.stage}>
+        {videos.map(({ track, local }, index) => (
+          <View key={track.sid || index} style={{ width: videos.length > 2 ? '50%' : '100%', height: `${100 / Math.max(1, videos.length > 2 ? Math.ceil(videos.length / 2) : videos.length)}%` }}>
+            <BrowserTrack track={track} muted={local} />
+          </View>
+        ))}
+        {!videos.length && <Text style={styles.waiting}>En attente du flux vidéo…</Text>}
       </View>
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-      <View style={styles.stageWrap}>
-        <View style={styles.stage}>
-          {videos.map(({ track, local }, index) => (
-            <View key={track.sid || index} style={[styles.tile, { width: videos.length > 2 ? '50%' : '100%', height: `${100 / Math.max(1, videos.length > 2 ? Math.ceil(videos.length / 2) : videos.length)}%` }]}>
-              <BrowserTrack track={track} muted={local} />
-            </View>
-          ))}
-          {!videos.length && <Text style={styles.waiting}>En attente du flux vidéo…</Text>}
-        </View>
-        {liveRoom ? <LiveInteractions room={liveRoom} roomName={roomName} isHost={isHost} onEnded={onEnded} /> : null}
-      </View>
+      {liveRoom ? (
+        <LiveInteractions room={liveRoom} roomName={roomName} isHost={isHost} onEnded={onEnded} onClose={leave}
+          hostControls={isHost ? { muted, cameraEnabled, toggleMic, toggleCamera } : null} />
+      ) : null}
       <View style={styles.audio}>
         {tracks.filter(({ track }) => track.kind === Track.Kind.Audio).map(({ track }, index) => (
           <BrowserTrack key={track.sid || index} track={track} />
         ))}
       </View>
-      <View style={styles.controls}>
-        {isHost ? (
-          <>
-            <TouchableOpacity style={styles.control} onPress={toggleMic}>
-              <Text style={styles.buttonText}>{muted ? 'Activer le micro' : 'Couper le micro'}</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.control} onPress={toggleCamera}>
-              <Text style={styles.buttonText}>{cameraEnabled ? 'Couper la caméra' : 'Activer la caméra'}</Text>
-            </TouchableOpacity>
-          </>
-        ) : null}
-        <TouchableOpacity style={styles.end} onPress={leave} disabled={leaving}>
-          <Text style={styles.buttonText}>Terminer</Text>
-        </TouchableOpacity>
-      </View>
-    </SafeAreaView>
+      {error || status === 'Le live est terminé.' || !liveRoom ? (
+        <View style={styles.overlay}>
+          <Text style={styles.error}>{error || status}</Text>
+          <TouchableOpacity style={styles.end} onPress={leave} disabled={leaving}><Text style={styles.buttonText}>Quitter</Text></TouchableOpacity>
+        </View>
+      ) : null}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#08080b', padding: 16 },
+  overlay: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 24, backgroundColor: 'rgba(14,16,26,0.85)' },
+  container: { flex: 1, backgroundColor: '#0e101a' },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 10 },
   liveBadge: { color: '#ff385c', fontWeight: '900', fontSize: 15 },
   subTitle: { color: '#aaa', fontSize: 13, marginTop: 4 },
-  leave: { backgroundColor: '#292932', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 20 },
-  stageWrap: { flex: 1, position: 'relative', borderRadius: 14, overflow: 'hidden', backgroundColor: '#18181b' },
-  stage: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignContent: 'center', justifyContent: 'center' },
+  leave: { backgroundColor: '#222a45', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 20 },
+  stageWrap: { flex: 1, position: 'relative', borderRadius: 14, overflow: 'hidden', backgroundColor: '#171d33' },
+  stage: { ...StyleSheet.absoluteFillObject, flexDirection: 'row', flexWrap: 'wrap', alignContent: 'center', justifyContent: 'center' },
   tile: { padding: 1 },
-  video: { width: '100%', height: '100%', backgroundColor: '#18181b', objectFit: 'cover' },
+  video: { width: '100%', height: '100%', backgroundColor: '#171d33', objectFit: 'cover' },
   hiddenAudio: { width: 1, height: 1, opacity: 0 },
   waiting: { color: '#bbb', textAlign: 'center' },
   audio: { height: 1, overflow: 'hidden' },
   controls: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: 10, paddingVertical: 18 },
-  control: { backgroundColor: '#292932', borderRadius: 24, paddingHorizontal: 16, paddingVertical: 12 },
+  control: { backgroundColor: '#222a45', borderRadius: 24, paddingHorizontal: 16, paddingVertical: 12 },
   end: { backgroundColor: '#b91c1c', borderRadius: 24, paddingHorizontal: 18, paddingVertical: 12 },
   buttonText: { color: '#fff', fontWeight: '700' },
   error: { color: '#fecaca', textAlign: 'center', padding: 10 },
