@@ -71,29 +71,6 @@ export function PrimaryButton({ onPress, disabled, children }) {
   );
 }
 
-export function SocialLogo({ name, size = 21 }) {
-  if (name === 'Google') return (
-    <Svg width={size} height={size} viewBox="0 0 48 48">
-      <Path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.6c3.9-3.6 6.1-8.8 6.1-15Z"/>
-      <Path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.9l-6.6-5.1c-1.8 1.2-4.1 2-6.9 2-5.3 0-9.8-3.6-11.4-8.4H5.8v5.3A20 20 0 0 0 24 44Z"/>
-      <Path fill="#FBBC05" d="M12.6 27.6a12 12 0 0 1 0-7.2v-5.3H5.8a20 20 0 0 0 0 17.8l6.8-5.3Z"/>
-      <Path fill="#EA4335" d="M24 12c3 0 5.7 1 7.8 3.1l5.8-5.8A19.5 19.5 0 0 0 24 4 20 20 0 0 0 5.8 15.1l6.8 5.3C14.2 15.6 18.7 12 24 12Z"/>
-    </Svg>
-  );
-  if (name === 'Apple') return (
-    <Svg width={size} height={size} viewBox="0 0 24 24">
-      <Path fill="#fff" d="M16.7 12.8c0-2.1 1.7-3.1 1.8-3.2a4 4 0 0 0-3.2-1.7c-1.4-.1-2.7.8-3.4.8-.7 0-1.8-.8-3-.8a4.4 4.4 0 0 0-3.7 2.2c-1.6 2.7-.4 6.7 1.1 8.9.7 1.1 1.5 2.2 2.6 2.2 1 0 1.4-.7 2.7-.7s1.7.7 2.8.7c1.1 0 1.8-1 2.5-2.1a9.5 9.5 0 0 0 1.1-2.3 3.7 3.7 0 0 1-2.3-4Z"/>
-      <Path fill="#fff" d="M14.5 6.5a3.9 3.9 0 0 0 .9-2.8 4 4 0 0 0-2.6 1.3 3.7 3.7 0 0 0-.9 2.7 3.4 3.4 0 0 0 2.6-1.2Z"/>
-    </Svg>
-  );
-  if (name === 'Facebook') return (
-    <Svg width={size} height={size} viewBox="0 0 24 24">
-      <Path fill="#1877F2" d="M24 12a12 12 0 1 0-13.9 11.9v-8.4H7.1V12h3V9.3c0-3 1.8-4.7 4.5-4.7 1.3 0 2.6.2 2.6.2v2.9h-1.5c-1.5 0-2 .9-2 1.9V12h3.4l-.5 3.5h-2.9v8.4A12 12 0 0 0 24 12Z"/>
-    </Svg>
-  );
-  return null;
-}
-
 export function SocialRow({ onGoogle, onSoon, disabled }) {
   return (
     <>
@@ -102,8 +79,8 @@ export function SocialRow({ onGoogle, onSoon, disabled }) {
       </View>
       <View style={styles.socials}>
         {[['Google', onGoogle], ['Apple', onSoon], ['Facebook', onSoon]].map(([name, action]) => (
-          <TouchableOpacity key={name} style={styles.social} onPress={action} disabled={disabled} accessibilityLabel={name}>
-            <SocialLogo name={name} />
+          <TouchableOpacity key={name} style={styles.social} onPress={action} disabled={disabled}>
+            <Text style={styles.socialText} translate={false}>{name}</Text>
           </TouchableOpacity>
         ))}
       </View>
