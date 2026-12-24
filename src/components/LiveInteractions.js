@@ -1,29 +1,59 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Platform, Pressable, Share, StyleSheet, TextInput, View } from 'react-native';
+import { Animated, Image, Platform, Pressable, Share, StyleSheet, TextInput, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RoomEvent } from 'livekit-client';
 import { requestRecordingPermissionsAsync } from 'expo-audio';
 import { I18nText as Text } from './I18nText';
 import { supabase } from '../lib/supabase';
 import { backendPost } from '../services/backendApi';
 import { sendReport } from '../services/report';
+import { resolveMediaReference } from '../services/privateMedia';
+import { getAvatarUri } from '../constants/assets';
+import { categoryLabel } from './liveCategories';
 import { MAX_TEXT, createLimiter, decodeLiveEvent, encodeLiveEvent } from '../utils/liveEvents';
 
 const TOPIC = 'meetly.live';
 const VISIBLE_COMMENTS = 4;
 const WEB_URL = 'https://meetly-lilac.vercel.app';
 
-function Heart({ offset, onDone }) {
+const EMOJIS = ['❤️', '❤️', '❤️', '😍', '👏', '⭐'];
+const ICONS = {
+  gift: 'M4 11h16v9H4z M3 7h18v4H3z M12 7v13 M12 7C9 7 7 6 8 4.5S12 5 12 7c0-2 3-4 4-2.5S15 7 12 7',
+  question: 'M4 4h16v12H9l-5 4z M10 8.5a2 2 0 1 1 2.5 2c-.5.2-.5.6-.5 1 M12 14h.01',
+  join: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z M3 20c0-3.5 3-5 6-5s6 1.500 6 5 M18 8v6 M15 11h6',
+  share: 'M14 5l7 6-7 6v-4C8 13 5 15 3 19c0-6 4-10 11-10z',
+  heart: 'M12 20S3 14.500 3 8.500A4.500 4.500 0 0 1 12 6a4.500 4.500 0 0 1 9 2.500C21 14.500 12 20 12 20z',
+  mic: 'M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0z M5 11a7 7 0 0 0 14 0 M12 18v3',
+  camera: 'M3 7h12v10H3z M15 10l6-3v10l-6-3',
+};
+
+function Action({ icon, label, color, fill = 'none', onPress }) {
+  return (
+    <Pressable style={styles.action} onPress={onPress} accessibilityLabel={label}>
+      <View style={[styles.circle, color && { backgroundColor: color }]}>
+        <Svg width={22} height={22} viewBox="0 0 24 24"><Path d={ICONS[icon]} stroke={fill === 'none' ? '#fff' : fill} fill={fill} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" /></Svg>
+      </View>
+      <Text style={styles.actionLabel} numberOfLines={1}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function Heart({ offset, emoji, onDone }) {
   const progress = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     Animated.timing(progress, { toValue: 1, duration: 1600, useNativeDriver: true }).start(onDone);
   }, [onDone, progress]);
   const translateY = progress.interpolate({ inputRange: [0, 1], outputRange: [0, -220] });
   const opacity = progress.interpolate({ inputRange: [0, 0.6, 1], outputRange: [1, 0.9, 0] });
-  return <Animated.Text style={[styles.heart, { right: offset, opacity, transform: [{ translateY }] }]}>❤️</Animated.Text>;
+  return <Animated.Text style={[styles.heart, { right: offset, opacity, transform: [{ translateY }] }]}>{emoji}</Animated.Text>;
 }
 
 // Couche transparente posée sur la vidéo : toucher = like, commentaires en bas, invités.
-export default function LiveInteractions({ room, roomName, isHost, onEnded }) {
+export default function LiveInteractions({ room, roomName, isHost, onEnded, onClose, hostControls }) {
+  const insets = useSafeAreaInsets();
+  const [live, setLive] = useState(null);
+  const [host, setHost] = useState(null);
   const [messages, setMessages] = useState([]);
   const [hearts, setHearts] = useState([]);
   const [likes, setLikes] = useState(0);
@@ -47,32 +77,38 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded }) {
 
   useEffect(() => { likesRef.current = likes; }, [likes]);
 
+  // Nom et photo viennent du profil lié à l'identité signée, jamais du message reçu.
+  const personOf = useCallback(async (identity) => {
+    if (!names.current.has(identity)) {
+      const { data } = await supabase.from('profiles').select('name, username, avatar_url').eq('id', identity).maybeSingle();
+      const avatar = await resolveMediaReference(data?.avatar_url || null).catch(() => null);
+      names.current.set(identity, { name: data?.name || data?.username || 'Invité', avatar });
+    }
+    return names.current.get(identity);
+  }, []);
+  const nameOf = useCallback(async (identity) => (await personOf(identity)).name, [personOf]);
+
   useEffect(() => {
     if (!roomName) return;
-    supabase.from('call_sessions').select('initiated_by').eq('room_name', roomName).eq('call_type', 'live')
+    supabase.from('call_sessions').select('initiated_by, title, category').eq('room_name', roomName).eq('call_type', 'live')
       .order('started_at', { ascending: false }).limit(1).maybeSingle()
-      .then(({ data }) => { hostId.current = data?.initiated_by || null; });
-  }, [roomName]);
+      .then(async ({ data }) => {
+        hostId.current = data?.initiated_by || null;
+        setLive(data);
+        if (data?.initiated_by) setHost(await personOf(data.initiated_by));
+      });
+  }, [roomName, personOf]);
 
   const addHearts = useCallback((count) => {
     setLikes((value) => value + count);
     setHearts((list) => {
-      const added = Array.from({ length: Math.min(count, 4) }, () => ({ id: ++nextId.current, offset: 6 + Math.random() * 60 }));
+      const added = Array.from({ length: Math.min(count, 4) }, () => ({ id: ++nextId.current, offset: 6 + Math.random() * 60, emoji: EMOJIS[Math.floor(Math.random() * EMOJIS.length)] }));
       return [...list, ...added].slice(-18);
     });
   }, []);
 
-  const addMessage = useCallback((identity, name, body) => {
-    setMessages((list) => [...list, { id: ++nextId.current, identity, name, body }].slice(-VISIBLE_COMMENTS));
-  }, []);
-
-  // Le nom vient du profil lié à l'identité signée, jamais du message reçu.
-  const nameOf = useCallback(async (identity) => {
-    if (!names.current.has(identity)) {
-      const { data } = await supabase.from('profiles').select('name, username').eq('id', identity).maybeSingle();
-      names.current.set(identity, data?.name || data?.username || 'Invité');
-    }
-    return names.current.get(identity);
+  const addMessage = useCallback((identity, person, body) => {
+    setMessages((list) => [...list, { id: ++nextId.current, identity, ...person, body }].slice(-VISIBLE_COMMENTS));
   }, []);
 
   const publish = useCallback((event, reliable, to) => room.localParticipant.publishData(
@@ -114,7 +150,7 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded }) {
       if (!event) return;
       if (event.type === 'hearts' && allowHearts(id)) addHearts(event.count);
       else if (event.type === 'total' && id === hostId.current) setLikes((value) => Math.max(value, event.likes));
-      else if (event.type === 'chat' && !muted.current.has(id) && allowChat(id)) addMessage(id, await nameOf(id), event.text);
+      else if (event.type === 'chat' && !muted.current.has(id) && allowChat(id)) addMessage(id, await personOf(id), event.text);
       else if (event.type === 'join-request' && isHost && allowSignal(id)) {
         const name = await nameOf(id);
         setRequests((list) => [...list.filter((r) => r.identity !== id), { identity: id, name }].slice(-5));
@@ -151,7 +187,7 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded }) {
       room.off(RoomEvent.ParticipantDisconnected, onLeft);
       room.off(RoomEvent.ParticipantPermissionsChanged, onPermissions);
     };
-  }, [room, isHost, onEnded, addHearts, addMessage, nameOf, setGuest, enableStage, allowChat, allowHearts, allowSignal]);
+  }, [room, isHost, onEnded, addHearts, addMessage, nameOf, personOf, setGuest, enableStage, allowChat, allowHearts, allowSignal]);
 
   // Cœurs regroupés (un envoi toutes les 700 ms) ; l'hôte rediffuse le total aux nouveaux venus.
   useEffect(() => {
@@ -176,13 +212,13 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded }) {
     if (!body || !allowSend('me')) return;
     try {
       await publish({ type: 'chat', text: body }, true);
-      addMessage('me', 'Moi', body);
+      addMessage('me', await personOf(room.localParticipant.identity), body);
       setText('');
       setNotice(null);
     } catch {
       setNotice('Message non envoyé. Réessayez.');
     }
-  }, [text, allowSend, publish, addMessage]);
+  }, [text, allowSend, publish, addMessage, personOf, room]);
 
   const share = useCallback(async () => {
     const url = `${WEB_URL}/?live=${encodeURIComponent(roomName)}`;
@@ -224,77 +260,123 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded }) {
     setMessages((list) => list.filter((m) => m.identity !== identity));
   }, []);
 
-  const action = (label, onPress, key) => (
-    <Pressable key={key} style={styles.pill} onPress={onPress}><Text style={styles.pillText}>{label}</Text></Pressable>
+  const pill = (label, onPress) => (
+    <Pressable style={styles.pill} onPress={onPress}><Text style={styles.pillText}>{label}</Text></Pressable>
   );
+
+  const soon = () => setNotice('Bientôt disponible.');
 
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
       <Pressable style={StyleSheet.absoluteFill} onPress={like} accessibilityLabel="Aimer le live" />
-      <View style={styles.top} pointerEvents="box-none">
-        <View style={styles.topLeft} pointerEvents="box-none">
-          {requests.map((r) => (
-            <View key={r.identity} style={styles.request}>
-              <Text style={styles.pillText} translate={false}>🙋 {r.name}</Text>
-              {action('Accepter', () => setGuest(r.identity, true))}
-              {action('Refuser', () => { setRequests((list) => list.filter((x) => x.identity !== r.identity)); publish({ type: 'join-refused' }, true, r.identity).catch(() => {}); })}
+      <View style={[styles.top, { paddingTop: insets.top + 8 }]} pointerEvents="box-none">
+        <View style={styles.hostCard}>
+          <View>
+            <Image source={{ uri: getAvatarUri(host?.avatar, host?.name) }} style={styles.hostAvatar} />
+            <View style={styles.dot} />
+          </View>
+          <View style={styles.hostInfo}>
+            <Text style={styles.hostName} numberOfLines={1} translate={false}>{host?.name || ' '}</Text>
+            <View style={styles.liveLine}>
+              <Text style={styles.liveTag} translate={false}>LIVE</Text>
+              <Text style={styles.spectators} numberOfLines={1}>{`${viewers} spectateurs`}</Text>
             </View>
-          ))}
-          {guests.map((g) => (
-            <View key={g.identity} style={styles.request}>
-              <Text style={styles.pillText} translate={false}>🎤 {g.name}</Text>
-              {action('Retirer', () => setGuest(g.identity, false))}
-            </View>
-          ))}
+          </View>
+          <Text style={styles.eye} translate={false}>👁 {viewers}</Text>
+          {!isHost ? <Pressable style={styles.close} onPress={report} accessibilityLabel="Signaler"><Text style={styles.closeText} translate={false}>⚑</Text></Pressable> : null}
+          <Pressable style={styles.close} onPress={onClose} accessibilityLabel="Quitter le live"><Text style={styles.closeText} translate={false}>✕</Text></Pressable>
         </View>
-        <View style={styles.stats} pointerEvents="box-none">
-          <Text style={styles.stat} translate={false}>👁 {viewers}   ❤️ {likes}</Text>
-          {action('Partager', share)}
+        <View style={styles.chips} pointerEvents="none">
+          {categoryLabel(live?.category) ? <Text style={styles.chip}>{categoryLabel(live.category)}</Text> : <View />}
+          {live?.title ? <Text style={[styles.chip, styles.titleChip]} numberOfLines={1} translate={false}>{live.title}</Text> : null}
         </View>
+        {requests.map((r) => (
+          <View key={r.identity} style={styles.request}>
+            <Text style={styles.pillText} translate={false}>🙋 {r.name}</Text>
+            {pill('Accepter', () => setGuest(r.identity, true))}
+            {pill('Refuser', () => { setRequests((list) => list.filter((x) => x.identity !== r.identity)); publish({ type: 'join-refused' }, true, r.identity).catch(() => {}); })}
+          </View>
+        ))}
+        {guests.map((g) => (
+          <View key={g.identity} style={styles.request}>
+            <Text style={styles.pillText} translate={false}>🎤 {g.name}</Text>
+            {pill('Retirer', () => setGuest(g.identity, false))}
+          </View>
+        ))}
       </View>
-      <View style={styles.hearts} pointerEvents="none">
-        {hearts.map((h) => <Heart key={h.id} offset={h.offset} onDone={() => removeHeart(h.id)} />)}
-      </View>
-      <View style={styles.bottom} pointerEvents="box-none">
+
+      <View style={[styles.bottom, { paddingBottom: insets.bottom + 8 }]} pointerEvents="box-none">
+        <View style={styles.hearts} pointerEvents="none">
+          {hearts.map((h) => <Heart key={h.id} offset={h.offset} emoji={h.emoji} onDone={() => removeHeart(h.id)} />)}
+        </View>
         <View style={styles.comments} pointerEvents="box-none">
           {messages.map((m) => (
-            <Pressable key={m.id} style={styles.bubble} onPress={like} onLongPress={() => mute(m.identity)}>
-              <Text style={styles.message} translate={false} numberOfLines={2}><Text style={styles.author} translate={false}>{m.name} </Text>{m.body}</Text>
+            <Pressable key={m.id} style={styles.bubble} onPress={like} onLongPress={() => mute(m.identity === room.localParticipant.identity ? 'me' : m.identity)}>
+              <Image source={{ uri: getAvatarUri(m.avatar, m.name) }} style={styles.commentAvatar} />
+              <View style={styles.commentBody}>
+                <Text style={styles.author} numberOfLines={1} translate={false}>{m.name}</Text>
+                <Text style={styles.message} numberOfLines={2} translate={false}>{m.body}</Text>
+              </View>
             </Pressable>
           ))}
         </View>
         {notice ? <Text style={styles.notice}>{notice}</Text> : null}
-        <View style={styles.row}>
+        <View style={styles.bar}>
           <TextInput style={styles.input} value={text} onChangeText={setText} onSubmitEditing={send}
-            maxLength={MAX_TEXT} placeholder="Commenter…" placeholderTextColor="#ddd" returnKeyType="send" />
-          <Pressable style={styles.button} onPress={send} accessibilityLabel="Envoyer"><Text style={styles.icon}>➤</Text></Pressable>
-          {!isHost ? action(onStage ? 'Descendre' : asked ? 'En attente…' : '🙋 Monter', onStage ? leaveStage : asked ? undefined : askToJoin) : null}
-          {!isHost ? <Pressable style={styles.button} onPress={report} accessibilityLabel="Signaler"><Text style={styles.icon}>⚑</Text></Pressable> : null}
+            maxLength={MAX_TEXT} placeholder="Ajouter un commentaire…" placeholderTextColor="#cfd2de" returnKeyType="send" />
+          {isHost ? (
+            <>
+              <Action icon="mic" label={hostControls?.muted ? 'Coupé' : 'Micro'} color={hostControls?.muted ? '#b91c1c' : undefined} onPress={hostControls?.toggleMic} />
+              <Action icon="camera" label="Caméra" color={hostControls?.cameraEnabled ? undefined : '#b91c1c'} onPress={hostControls?.toggleCamera} />
+            </>
+          ) : (
+            <>
+              <Action icon="gift" label="Cadeaux" color="#8b5cf6" onPress={soon} />
+              <Action icon="question" label="Questions" onPress={soon} />
+              <Action icon="join" label={onStage ? 'Descendre' : asked ? 'Attente' : 'Rejoindre'} color="#1f7a8c" onPress={onStage ? leaveStage : asked ? undefined : askToJoin} />
+            </>
+          )}
+          <Action icon="share" label="Partager" onPress={share} />
+          <Action icon="heart" fill="#ff4d6d" label={String(likes)} onPress={like} />
         </View>
       </View>
     </View>
   );
 }
 
-const glass = 'rgba(0,0,0,0.4)';
+const glass = 'rgba(14,16,26,0.55)';
 const styles = StyleSheet.create({
-  top: { flexDirection: 'row', justifyContent: 'space-between', padding: 8 },
-  topLeft: { flex: 1, gap: 6, alignItems: 'flex-start' },
-  stats: { alignItems: 'flex-end', gap: 6 },
-  stat: { color: '#fff', fontWeight: '800', backgroundColor: glass, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 5 },
-  request: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: glass, borderRadius: 16, padding: 6 },
-  pill: { backgroundColor: 'rgba(147,51,234,0.85)', borderRadius: 16, paddingHorizontal: 10, paddingVertical: 7 },
+  top: { paddingHorizontal: 10, gap: 8 },
+  hostCard: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 8, borderRadius: 14, borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)', backgroundColor: glass },
+  hostAvatar: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#222a45' },
+  dot: { position: 'absolute', right: 0, bottom: 0, width: 12, height: 12, borderRadius: 6, borderWidth: 2, borderColor: '#0e101a', backgroundColor: '#22c55e' },
+  hostInfo: { flex: 1, minWidth: 0 },
+  hostName: { color: '#fff', fontWeight: '800', fontSize: 15 },
+  liveLine: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 },
+  liveTag: { color: '#fff', fontSize: 10, fontWeight: '900', backgroundColor: '#ef4444', borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2 },
+  spectators: { color: '#cfd2de', fontSize: 11, flexShrink: 1 },
+  eye: { color: '#fff', fontWeight: '700', fontSize: 13, backgroundColor: 'rgba(255,255,255,0.14)', borderRadius: 14, paddingHorizontal: 10, paddingVertical: 6 },
+  close: { width: 32, height: 36, alignItems: 'center', justifyContent: 'center' },
+  closeText: { color: '#fff', fontSize: 18 },
+  chips: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
+  chip: { color: '#fff', fontSize: 12, backgroundColor: glass, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 6 },
+  titleChip: { flexShrink: 1 },
+  request: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: glass, borderRadius: 16, padding: 6 },
+  pill: { backgroundColor: 'rgba(139,92,246,0.9)', borderRadius: 16, paddingHorizontal: 10, paddingVertical: 7 },
   pillText: { color: '#fff', fontWeight: '700', fontSize: 13 },
-  hearts: { position: 'absolute', right: 0, bottom: 70, width: 100, height: 1 },
-  heart: { position: 'absolute', bottom: 0, fontSize: 28 },
-  bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: 8 },
-  comments: { alignItems: 'flex-start', gap: 4, maxWidth: '80%' },
-  bubble: { backgroundColor: glass, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 5 },
-  message: { color: '#fff' },
-  author: { color: '#e9b8ff', fontWeight: '700' },
-  notice: { color: '#fbbf24', fontSize: 12, marginTop: 4 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
-  input: { flex: 1, minWidth: 0, color: '#fff', backgroundColor: glass, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 9 },
-  button: { width: 38, height: 38, borderRadius: 19, backgroundColor: glass, alignItems: 'center', justifyContent: 'center' },
-  icon: { color: '#fff', fontSize: 16 },
+  bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 8 },
+  hearts: { position: 'absolute', right: 0, bottom: 90, width: 90, height: 1 },
+  heart: { position: 'absolute', bottom: 0, fontSize: 26 },
+  comments: { alignItems: 'flex-start', gap: 6, maxWidth: '82%' },
+  bubble: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: glass, borderRadius: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)', paddingHorizontal: 8, paddingVertical: 6 },
+  commentAvatar: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#222a45' },
+  commentBody: { flexShrink: 1 },
+  author: { color: '#b8bccd', fontSize: 11 },
+  message: { color: '#fff', fontSize: 14 },
+  notice: { color: '#fbbf24', fontSize: 12, marginTop: 6 },
+  bar: { flexDirection: 'row', alignItems: 'flex-start', gap: 4, marginTop: 10 },
+  input: { flex: 1, minWidth: 0, height: 46, color: '#fff', backgroundColor: glass, borderRadius: 14, borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', paddingHorizontal: 12, outlineStyle: 'none' },
+  action: { width: 46, alignItems: 'center' },
+  circle: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: glass },
+  actionLabel: { color: '#fff', fontSize: 9, marginTop: 3 },
 });
