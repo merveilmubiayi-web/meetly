@@ -28,6 +28,32 @@ function Icon({ name }) {
   );
 }
 
+function SocialLogo({ provider }) {
+  if (provider === 'google') {
+    return (
+      <Svg width={21} height={21} viewBox="0 0 48 48">
+        <Path fill="#FFC107" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2l6.5 5C41.2 35.8 43.6 30.7 43.6 24.5Z" />
+        <Path fill="#FF3D00" d="M24 44c5.5 0 10.1-1.8 13.4-4.9l-6.5-5c-1.8 1.2-4.1 2-6.9 2-5.3 0-9.8-3.6-11.4-8.4l-6.7 5.2C9.2 39.5 16.1 44 24 44Z" />
+        <Path fill="#4CAF50" d="M12.6 27.7a12 12 0 0 1 0-7.4l-6.7-5.2a20 20 0 0 0 0 17.8l6.7-5.2Z" />
+        <Path fill="#1976D2" d="M24 11.9c3 0 5.7 1 7.8 3.1l5.8-5.8C34.1 5.9 29.5 4 24 4 16.1 4 9.2 8.5 5.9 15.1l6.7 5.2C14.2 15.5 18.7 11.9 24 11.9Z" />
+      </Svg>
+    );
+  }
+  if (provider === 'apple') {
+    return (
+      <Svg width={21} height={21} viewBox="0 0 24 24">
+        <Path fill="#fff" d="M16.7 12.8c0-2.1 1.7-3.1 1.8-3.2-1-1.5-2.6-1.7-3.2-1.7-1.4-.1-2.7.8-3.4.8-.7 0-1.8-.8-3-.8-1.5 0-2.9.9-3.7 2.2-1.6 2.7-.4 6.7 1.1 8.9.7 1.1 1.5 2.3 2.6 2.2 1-.1 1.4-.7 2.7-.7s1.7.7 2.8.7c1.2 0 1.9-1.1 2.6-2.2.8-1.2 1.1-2.4 1.1-2.5-.1 0-2.4-.9-2.4-3.7ZM14.5 6.5c.6-.8 1-1.9.9-3-.9 0-2.1.6-2.8 1.4-.6.7-1.1 1.8-1 2.8 1.1.1 2.2-.5 2.9-1.2Z" />
+      </Svg>
+    );
+  }
+  return (
+    <Svg width={21} height={21} viewBox="0 0 24 24">
+      <Path fill="#1877F2" d="M24 12a12 12 0 1 0-13.9 11.9v-8.4H7.1V12h3V9.3c0-3 1.8-4.7 4.5-4.7 1.3 0 2.6.2 2.6.2v2.9h-1.5c-1.5 0-2 .9-2 1.9V12h3.4l-.5 3.5h-2.9v8.4A12 12 0 0 0 24 12Z" />
+      <Path fill="#fff" d="M16.6 15.5 17.1 12h-3.4V9.6c0-1 .5-1.9 2-1.9h1.5V4.8s-1.3-.2-2.6-.2c-2.7 0-4.5 1.7-4.5 4.7V12h-3v3.5h3v8.4a12 12 0 0 0 3.6 0v-8.4h2.9Z" />
+    </Svg>
+  );
+}
+
 export default function LoginScreen({ navigation }) {
   const localizedAlert = useI18nAlert();
   const { t, tText, tFormat } = useI18n();
@@ -246,9 +272,18 @@ export default function LoginScreen({ navigation }) {
             <View style={styles.rule} /><Text style={styles.separatorText}>ou continuer avec</Text><View style={styles.rule} />
           </View>
           <View style={styles.socials}>
-            <TouchableOpacity style={styles.social} onPress={() => handleGoogleLogin()} disabled={loading}><Text style={styles.socialText} translate={false}>Google</Text></TouchableOpacity>
-            <TouchableOpacity style={styles.social} onPress={soon}><Text style={styles.socialText} translate={false}>Apple</Text></TouchableOpacity>
-            <TouchableOpacity style={styles.social} onPress={soon}><Text style={styles.socialText} translate={false}>Facebook</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.social} onPress={() => handleGoogleLogin()} disabled={loading}>
+              <SocialLogo provider="google" />
+              <Text style={styles.socialText} translate={false}>Google</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.social} onPress={soon}>
+              <SocialLogo provider="apple" />
+              <Text style={styles.socialText} translate={false}>Apple</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.social} onPress={soon}>
+              <SocialLogo provider="facebook" />
+              <Text style={styles.socialText} translate={false}>Facebook</Text>
+            </TouchableOpacity>
           </View>
 
           <TouchableOpacity style={styles.register} onPress={() => navigateTo('Register')}>
@@ -290,8 +325,8 @@ const styles = StyleSheet.create({
   rule: { flex: 1, height: 1, backgroundColor: '#2c3145' },
   separatorText: { color: '#8f95a8', fontSize: 14 },
   socials: { flexDirection: 'row', gap: 12 },
-  social: { flex: 1, minHeight: 50, alignItems: 'center', justifyContent: 'center', borderRadius: 12, borderWidth: 1, borderColor: '#2c3145', backgroundColor: '#181a25' },
-  socialText: { color: '#fff', fontWeight: '700' },
+  social: { flex: 1, minHeight: 50, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 12, borderWidth: 1, borderColor: '#2c3145', backgroundColor: '#181a25' },
+  socialText: { color: '#fff', fontSize: 13, fontWeight: '700' },
   register: { alignItems: 'center', paddingVertical: 20 },
   registerText: { color: '#fff', fontSize: 15 },
   terms: { color: '#8f95a8', fontSize: 12, lineHeight: 18, textAlign: 'center' },
