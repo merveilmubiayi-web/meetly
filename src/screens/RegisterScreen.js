@@ -1,16 +1,15 @@
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet } from 'react-native';
+import { ActivityIndicator } from 'react-native';
+import { AuthLayout, Field, LegalFooter, PrimaryButton, SocialRow, styles } from './authShared';
 import { useI18nAlert } from '../i18n/useI18nAlert';
 import { I18nText as Text, I18nTextInput as TextInput, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
 import { completeNativeGoogleSession, getGoogleRedirectUri } from '../config/auth';
-import { useThemeStyles } from '../constants/themeStyles';
 import { supabase } from '../lib/supabase';
 import { useI18n } from '../i18n/I18nContext';
 
 export default function RegisterScreen({ navigation }) {
   const localizedAlert = useI18nAlert();
-  const themeStyles = useThemeStyles();
   const { t } = useI18n();
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
@@ -153,54 +152,23 @@ export default function RegisterScreen({ navigation }) {
   };
 
   return (
-    <ScrollView
-      contentContainerStyle={[styles.scrollContainer, themeStyles.screen]}
-      keyboardShouldPersistTaps="handled"
-      showsVerticalScrollIndicator={false}
-      style={[styles.container, themeStyles.screen]}
-    >
-      <Text style={[styles.title, themeStyles.text]}>{t('auth.register.title')}</Text>
+    <AuthLayout title="Créer votre compte" subtitle="Rejoignez votre communauté Meetly">
+      <Field label="Nom complet" icon="user" placeholder={t('auth.register.namePlaceholder')} value={name} onChangeText={setName} autoComplete="name" />
+      <Field label="Nom d’utilisateur" icon="at" placeholder={t('auth.register.usernamePlaceholder')} value={username} onChangeText={setUsername} autoCapitalize="none" />
+      <Field label="Adresse e-mail" icon="mail" placeholder="votre@email.com" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" />
+      <Field label="Numéro de téléphone (facultatif)" icon="phone" placeholder="+243…" value={phoneNumber} onChangeText={setPhoneNumber} keyboardType="phone-pad" />
+      <Field label="Mot de passe" icon="lock" secure placeholder="••••••••" value={password} onChangeText={setPassword} autoCapitalize="none" />
+      <Text style={styles.hint}>Au moins 8 caractères, une majuscule et un symbole.</Text>
+      <Field label="Confirmer le mot de passe" icon="lock" secure placeholder="••••••••" value={confirmPassword} onChangeText={setConfirmPassword} autoCapitalize="none" />
 
-      <TextInput style={[styles.input, themeStyles.input]} placeholder={t('auth.register.namePlaceholder')} placeholderTextColor={themeStyles.theme.textSecondary} value={name} onChangeText={setName} />
-      <TextInput style={[styles.input, themeStyles.input]} placeholder={t('auth.register.usernamePlaceholder')} placeholderTextColor={themeStyles.theme.textSecondary} value={username} onChangeText={setUsername} autoCapitalize="none" />
-      <TextInput style={[styles.input, themeStyles.input]} placeholder={t('auth.register.emailPlaceholder')} placeholderTextColor={themeStyles.theme.textSecondary} value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
-      <TextInput style={[styles.input, themeStyles.input]} placeholder={t('auth.register.phonePlaceholder')} placeholderTextColor={themeStyles.theme.textSecondary} value={phoneNumber} onChangeText={setPhoneNumber} keyboardType="phone-pad" autoCapitalize="none" />
-      <TextInput style={[styles.input, themeStyles.input]} placeholder={t('auth.register.passwordPlaceholder')} placeholderTextColor={themeStyles.theme.textSecondary} value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" />
-      <TextInput style={[styles.input, themeStyles.input]} placeholder={t('auth.register.confirmPasswordPlaceholder')} placeholderTextColor={themeStyles.theme.textSecondary} value={confirmPassword} onChangeText={setConfirmPassword} secureTextEntry autoCapitalize="none" />
-
-      <TouchableOpacity style={styles.button} onPress={handleRegister} disabled={loading}>
-        {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>{t('auth.register.submit')}</Text>}
+      <PrimaryButton onPress={handleRegister} disabled={loading}>
+        {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>Créer mon compte</Text>}
+      </PrimaryButton>
+      <SocialRow onGoogle={() => handleGoogleLogin()} onSoon={() => localizedAlert('Meetly', 'Bientôt disponible.')} disabled={loading} />
+      <TouchableOpacity style={styles.bottom} onPress={() => navigation.navigate('LoginScreen')}>
+        <Text style={styles.bottomText}>Déjà inscrit ? <Text style={styles.link}>Se connecter</Text></Text>
       </TouchableOpacity>
-      <TouchableOpacity style={[styles.button, styles.googleButton]} onPress={() => handleGoogleLogin()} disabled={loading}>
-        <Text style={styles.googleButtonText}>{t('auth.register.google')}</Text>
-      </TouchableOpacity>
-      {__DEV__ && (
-        <TouchableOpacity style={[styles.button, styles.testButton]} onPress={() => handleGoogleLogin({ testMode: true })} disabled={loading}>
-          <Text style={styles.testButtonText}>{t('auth.register.googleTest')}</Text>
-        </TouchableOpacity>
-      )}
-    </ScrollView>
+      <LegalFooter />
+    </AuthLayout>
   );
 }
-
-const styles = StyleSheet.create({
-  scrollContainer: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    paddingVertical: 32,
-    paddingHorizontal: 24,
-  },
-  container: {
-    backgroundColor: '#0a0a0c',
-    flex: 1,
-  },
-  title: { fontSize: 28, fontWeight: 'bold', color: '#f0f0f2', marginBottom: 32, textAlign: 'center' },
-  input: { backgroundColor: '#141418', color: '#f0f0f2', padding: 16, borderRadius: 12, marginBottom: 16, borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.07)' },
-  codeInput: { width: 220, letterSpacing: 12, fontSize: 22, paddingVertical: 12 },
-  button: { backgroundColor: '#a613c4', padding: 16, borderRadius: 12, alignItems: 'center', marginTop: 10 },
-  buttonText: { color: '#fff', fontWeight: 'bold', fontSize: 16 },
-  googleButton: { backgroundColor: '#fff', marginTop: 12 },
-  googleButtonText: { color: '#111', fontWeight: 'bold', fontSize: 16 },
-  testButton: { backgroundColor: '#1f2937', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)', marginTop: 12 },
-  testButtonText: { color: '#fff', fontWeight: '700', fontSize: 15 },
-});
