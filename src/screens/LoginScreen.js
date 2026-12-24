@@ -28,6 +28,23 @@ function Icon({ name }) {
   );
 }
 
+function SocialLogo({ name }) {
+  if (name === 'google') {
+    return (
+      <Svg width={21} height={21} viewBox="0 0 48 48">
+        <Path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.7c3.9-3.6 6-8.8 6-15Z"/>
+        <Path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.9l-6.7-5.1c-1.9 1.3-4.2 2.1-6.8 2.1-5.2 0-9.6-3.5-11.2-8.2H5.9v5.2A20 20 0 0 0 24 44Z"/>
+        <Path fill="#FBBC05" d="M12.8 27.9a12 12 0 0 1 0-7.8v-5.2H5.9a20 20 0 0 0 0 18.2l6.9-5.2Z"/>
+        <Path fill="#EA4335" d="M24 11.9c3 0 5.7 1 7.8 3.1l5.8-5.8C34.1 5.8 29.5 4 24 4A20 20 0 0 0 5.9 14.9l6.9 5.2c1.6-4.7 6-8.2 11.2-8.2Z"/>
+      </Svg>
+    );
+  }
+  if (name === 'apple') {
+    return <Svg width={21} height={21} viewBox="0 0 24 24"><Path fill="#fff" d="M16.7 12.8c0-2.1 1.7-3.1 1.8-3.2-1-1.5-2.6-1.7-3.2-1.7-1.4-.1-2.7.8-3.4.8-.7 0-1.8-.8-3-.8-1.5 0-2.9.9-3.7 2.2-1.6 2.7-.4 6.7 1.1 8.9.7 1.1 1.5 2.2 2.6 2.1 1-.1 1.4-.7 2.7-.7s1.7.7 2.8.7c1.2 0 1.9-1.1 2.6-2.2.8-1.2 1.1-2.4 1.1-2.4s-2.4-.9-2.4-3.7ZM14.5 6.5c.6-.8 1.1-1.9 1-3-.9 0-2.1.6-2.8 1.4-.6.7-1.1 1.8-1 2.9 1.1.1 2.1-.5 2.8-1.3Z"/></Svg>;
+  }
+  return <Svg width={21} height={21} viewBox="0 0 24 24"><Circle cx="12" cy="12" r="11" fill="#1877F2"/><Path fill="#fff" d="M13.4 20v-7h2.4l.4-2.8h-2.8V8.4c0-.8.2-1.3 1.4-1.3h1.5V4.6c-.3 0-1.2-.1-2.2-.1-2.2 0-3.7 1.3-3.7 3.8v1.9H8V13h2.4v7h3Z"/></Svg>;
+}
+
 export default function LoginScreen({ navigation }) {
   const localizedAlert = useI18nAlert();
   const { t, tText, tFormat } = useI18n();
@@ -246,9 +263,15 @@ export default function LoginScreen({ navigation }) {
             <View style={styles.rule} /><Text style={styles.separatorText}>ou continuer avec</Text><View style={styles.rule} />
           </View>
           <View style={styles.socials}>
-            <TouchableOpacity style={styles.social} onPress={() => handleGoogleLogin()} disabled={loading}><Text style={styles.socialText} translate={false}>Google</Text></TouchableOpacity>
-            <TouchableOpacity style={styles.social} onPress={soon}><Text style={styles.socialText} translate={false}>Apple</Text></TouchableOpacity>
-            <TouchableOpacity style={styles.social} onPress={soon}><Text style={styles.socialText} translate={false}>Facebook</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.social} onPress={() => handleGoogleLogin()} disabled={loading}>
+              <View style={styles.socialInner}><SocialLogo name="google" /><Text style={styles.socialText} translate={false}>Google</Text></View>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.social} onPress={soon}>
+              <View style={styles.socialInner}><SocialLogo name="apple" /><Text style={styles.socialText} translate={false}>Apple</Text></View>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.social} onPress={soon}>
+              <View style={styles.socialInner}><SocialLogo name="facebook" /><Text style={styles.socialText} translate={false}>Facebook</Text></View>
+            </TouchableOpacity>
           </View>
 
           <TouchableOpacity style={styles.register} onPress={() => navigateTo('Register')}>
@@ -291,7 +314,8 @@ const styles = StyleSheet.create({
   separatorText: { color: '#8f95a8', fontSize: 14 },
   socials: { flexDirection: 'row', gap: 12 },
   social: { flex: 1, minHeight: 50, alignItems: 'center', justifyContent: 'center', borderRadius: 12, borderWidth: 1, borderColor: '#2c3145', backgroundColor: '#181a25' },
-  socialText: { color: '#fff', fontWeight: '700' },
+  socialInner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
+  socialText: { color: '#fff', fontWeight: '700', fontSize: 12 },
   register: { alignItems: 'center', paddingVertical: 20 },
   registerText: { color: '#fff', fontSize: 15 },
   terms: { color: '#8f95a8', fontSize: 12, lineHeight: 18, textAlign: 'center' },
