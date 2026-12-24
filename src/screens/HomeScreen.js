@@ -26,6 +26,7 @@ import {
   SearchIcon,
   HeartIcon,
   CommentIcon,
+  SendIcon,
   ShareIcon,
   BookmarkIcon,
   CloseIcon,
@@ -857,55 +858,22 @@ export default function HomeScreen({ navigation, route }) {
 
         <View style={styles.postActions}>
           <View style={styles.leftActions}>
-            <GlassIconButton
-              icon={reactionIcon}
-              label={String(item.likesCount || 0)}
-              active={isReactionActive}
-              style={styles.actionButton}
-              onPress={() => handleLike(item)}
-              onLongPress={() => setActiveReactionPostId(activeReactionPostId === item.id ? null : item.id)}
-              accessibilityLabel="Aimer la publication"
-            />
-            <GlassIconButton
-              icon={<CommentIcon size={20} color="#ffffff" />}
-              label={String(item.commentsCount || (commentsByPost[item.id] || []).length || 0)}
-              style={styles.actionButton}
-              onPress={() => openComments(item)}
-              accessibilityLabel="Afficher les commentaires"
-            />
-            <GlassIconButton
-              icon={<ShareIcon size={20} color="#ffffff" />}
-              label="Partager"
-              style={styles.actionButton}
-              onPress={() => handleShare(item)}
-              accessibilityLabel="Partager la publication"
-            />
+            <TouchableOpacity style={styles.feedAction} onPress={() => handleLike(item)}
+              onLongPress={() => setActiveReactionPostId(activeReactionPostId === item.id ? null : item.id)} accessibilityLabel="Aimer la publication">
+              {reactionIcon}
+              <Text style={styles.feedCount} translate={false}>{item.likesCount || 0}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.feedAction} onPress={() => openComments(item)} accessibilityLabel="Afficher les commentaires">
+              <CommentIcon size={22} color="#ffffff" />
+              <Text style={styles.feedCount} translate={false}>{item.commentsCount || (commentsByPost[item.id] || []).length || 0}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.feedAction} onPress={() => handleShare(item)} accessibilityLabel="Partager la publication">
+              <SendIcon size={22} color="#ffffff" />
+            </TouchableOpacity>
           </View>
-          <GlassIconButton
-            icon={<BookmarkIcon size={20} color={isSaved ? '#a613c4' : '#ffffff'} filled={isSaved} />}
-            active={isSaved}
-            style={styles.saveActionButton}
-            onPress={() => toggleSavePost(item)}
-            accessibilityLabel={isSaved ? 'Retirer des favoris' : 'Ajouter aux favoris'}
-          />
-        </View>
-        {(commentsByPost[item.id] || []).length > 0 && (
-          <View style={styles.commentsSection}>
-            {(commentsByPost[item.id] || []).slice(0, 3).map((comment) => (
-              <Text key={comment.id} translate={false} style={styles.commentText}><Text translate={false} style={styles.commentAuthor}>{comment.authorName}:</Text> {comment.text}</Text>
-            ))}
-          </View>
-        )}
-        <View style={styles.commentInputRow}>
-          <TextInput
-            style={styles.commentInput}
-            placeholder="Ajouter un commentaire..."
-            placeholderTextColor="#8a8a9a"
-            value={commentInputs[item.id] || ''}
-            onChangeText={(text) => setCommentInputs((prev) => ({ ...prev, [item.id]: text }))}
-          />
-          <TouchableOpacity style={styles.commentButton} onPress={() => handleAddComment(item.id)}>
-            <Text style={styles.commentButtonText}>Envoyer</Text>
+          <TouchableOpacity style={styles.feedAction} onPress={() => toggleSavePost(item)}
+            accessibilityLabel={isSaved ? 'Retirer des favoris' : 'Ajouter aux favoris'}>
+            <BookmarkIcon size={22} color={isSaved ? '#a873f8' : '#ffffff'} filled={isSaved} />
           </TouchableOpacity>
         </View>
       </View>
@@ -951,12 +919,12 @@ export default function HomeScreen({ navigation, route }) {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#0a0a0c" />
+      <StatusBar barStyle="light-content" backgroundColor="#0d1224" />
       {error && (
         <View style={{ backgroundColor: '#3b0000', padding: 10, alignItems: 'center' }}>
           <Text style={{ color: '#fff' }}>{error}</Text>
           <TouchableOpacity onPress={retryFetch} style={{ marginTop: 8 }}>
-            <Text style={{ color: '#a613c4', fontWeight: '700' }}>Réessayer</Text>
+            <Text style={{ color: '#7c5ce8', fontWeight: '700' }}>Réessayer</Text>
           </TouchableOpacity>
         </View>
       )}
@@ -971,25 +939,22 @@ export default function HomeScreen({ navigation, route }) {
       ) : null}
 
       <View style={[styles.appHeader, { paddingTop: 12 + insets.top }]}>
-        <TouchableOpacity style={styles.headerMenuButton} onPress={openDrawer}>
-          <MenuIcon size={22} color="#ffffff" />
-        </TouchableOpacity>
-
-        <Text style={styles.logoText}>MEETLY</Text>
-
-        <TouchableOpacity
-          style={styles.profileHeaderButton}
-          onPress={() => navigation.navigate('ProfileScreen')}
-        >
-          <Image source={{ uri: getAvatarUri(currentUserProfile?.photoURL, currentUserProfile?.displayName) }} style={styles.headerProfileAvatar} accessibilityLabel={tText('Ta photo de profil')} />
-        </TouchableOpacity>
+        <Text style={styles.logoText} translate={false}>MEETLY</Text>
+        <View style={styles.headerActions}>
+          <TouchableOpacity style={styles.headerIcon} onPress={() => navigation.navigate('ChatListScreen')} accessibilityLabel="Messages">
+            <SendIcon size={24} color="#ffffff" />
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.headerIcon} onPress={openDrawer} accessibilityLabel="Menu">
+            <Image source={{ uri: getAvatarUri(currentUserProfile?.photoURL, currentUserProfile?.displayName) }} style={styles.headerProfileAvatar} />
+          </TouchableOpacity>
+        </View>
       </View>
 
       {postPublishProgress ? (
         <View style={styles.publishProgressBanner}>
           <View style={styles.publishProgressRing}>
             <Svg width={44} height={44} viewBox="0 0 44 44">
-              <Circle cx="22" cy="22" r="18" stroke="#393943" strokeWidth="4" fill="none" />
+              <Circle cx="22" cy="22" r="18" stroke="#2f3858" strokeWidth="4" fill="none" />
               <Circle
                 cx="22" cy="22" r="18"
                 stroke="#ffffff"
@@ -1045,7 +1010,7 @@ export default function HomeScreen({ navigation, route }) {
             ListFooterComponent={
               loadingMore ? (
                 <View style={{ paddingVertical: 20, alignItems: 'center' }}>
-                  <Text style={{ color: '#8a8a9a', fontSize: 13 }}>Chargement...</Text>
+                  <Text style={{ color: '#9aa0b4', fontSize: 13 }}>Chargement...</Text>
                 </View>
               ) : null
             }
@@ -1068,7 +1033,7 @@ export default function HomeScreen({ navigation, route }) {
                       onPress={() => navigation.navigate('StudioPostScreen', { type: 'story' })}
                     >
                       <View style={styles.addStoryCircle}>
-                        <PlusButtonIcon size={20} variant="outline" color="#a613c4" />
+                        <PlusButtonIcon size={20} variant="outline" color="#a873f8" />
                       </View>
                       <Text style={styles.storyUsername} numberOfLines={1}>Ajouter</Text>
                     </TouchableOpacity>
@@ -1093,12 +1058,12 @@ export default function HomeScreen({ navigation, route }) {
                 {/* ─── BARRE DE RECHERCHE ─── */}
                 <View style={styles.searchBarContainer}>
                   <View style={{ marginRight: 8 }}>
-                    <SearchIcon size={18} color="#8a8a9a" />
+                    <SearchIcon size={18} color="#9aa0b4" />
                   </View>
                   <TextInput
                     style={styles.searchInput} 
-                    placeholder="Rechercher une personne, vidéo ou hashtag..."
-                    placeholderTextColor="#8a8a9a"
+                    placeholder="Rechercher une personne, une vidéo…"
+                    placeholderTextColor="#9aa0b4"
                     value={searchQuery}
                     onChangeText={setSearchQuery}
                     returnKeyType="search"
@@ -1106,7 +1071,7 @@ export default function HomeScreen({ navigation, route }) {
                   />
                   {searchQuery.length > 0 && (
                     <TouchableOpacity onPress={() => setSearchQuery('')}>
-                      <CloseIcon size={16} color="#8a8a9a" />
+                      <CloseIcon size={16} color="#9aa0b4" />
                     </TouchableOpacity>
                   )}
                 </View>
@@ -1191,7 +1156,7 @@ export default function HomeScreen({ navigation, route }) {
                   <TextInput
                     style={styles.commentModalInput} 
                     placeholder="Écrire un commentaire..."
-                    placeholderTextColor="#8a8a9a"
+                    placeholderTextColor="#9aa0b4"
                     value={modalCommentInput}
                     onChangeText={setModalCommentInput}
                   />
@@ -1240,10 +1205,10 @@ export default function HomeScreen({ navigation, route }) {
   );
 }
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0a0a0c',
+    backgroundColor: '#0d1224',
   },
   appHeader: {
     flexDirection: 'row',
@@ -1252,7 +1217,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 12,
     paddingBottom: 10,
-    backgroundColor: '#0a0a0c',
+    backgroundColor: '#0d1224',
     borderBottomWidth: 1,
     borderColor: 'rgba(255,255,255,0.05)',
   },
@@ -1261,7 +1226,7 @@ const styles = StyleSheet.create({
     height: 16,
     borderRadius: 10,
     marginBottom: 16,
-    backgroundColor: '#141418',
+    backgroundColor: '#171d33',
   },
   skeletonStoriesRow: {
     flexDirection: 'row',
@@ -1274,7 +1239,7 @@ const styles = StyleSheet.create({
     width: 72,
     height: 92,
     borderRadius: 18,
-    backgroundColor: '#141418',
+    backgroundColor: '#171d33',
   },
   skeletonLine: {
     width: '90%',
@@ -1282,7 +1247,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     marginBottom: 20,
     alignSelf: 'center',
-    backgroundColor: '#141418',
+    backgroundColor: '#171d33',
   },
   skeletonPost: {
     width: '90%',
@@ -1290,7 +1255,7 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     marginBottom: 16,
     alignSelf: 'center',
-    backgroundColor: '#141418',
+    backgroundColor: '#171d33',
   },
   headerMenuButton: {
     padding: 4,
@@ -1313,7 +1278,7 @@ const styles = StyleSheet.create({
     height: 34,
     borderRadius: 17,
     borderWidth: 1,
-    borderColor: '#a613c4',
+    borderColor: '#7c5ce8',
   },
   publishProgressBanner: {
     flexDirection: 'row',
@@ -1323,7 +1288,7 @@ const styles = StyleSheet.create({
     marginBottom: 6,
     padding: 12,
     borderRadius: 16,
-    backgroundColor: '#17171d',
+    backgroundColor: '#171d33',
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.09)',
   },
@@ -1349,7 +1314,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   publishProgressSubtitle: {
-    color: '#9b9ba7',
+    color: '#9aa0b4',
     fontSize: 11,
     marginTop: 3,
   },
@@ -1373,7 +1338,7 @@ const styles = StyleSheet.create({
     height: 68,
     borderRadius: 34,
     borderWidth: 2,
-    borderColor: '#a613c4',
+    borderColor: '#7c5ce8',
     padding: 2,
     justifyContent: 'center',
     alignItems: 'center',
@@ -1382,17 +1347,17 @@ const styles = StyleSheet.create({
     width: 58,
     height: 58,
     borderRadius: 29,
-    backgroundColor: '#141418',
+    backgroundColor: '#171d33',
   },
   storyUsername: {
-    color: '#8a8a9a',
+    color: '#9aa0b4',
     fontSize: 11,
     marginTop: 6,
     maxWidth: 68,
     textAlign: 'center',
   },
   postContainer: {
-    backgroundColor: '#141418',
+    backgroundColor: '#171d33',
     marginBottom: 10,
     borderRadius: 16,
     marginHorizontal: 12,
@@ -1410,7 +1375,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: '#0a0a0c',
+    backgroundColor: '#0d1224',
   },
   postHeaderInfo: {
     flex: 1,
@@ -1422,7 +1387,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   postTime: {
-    color: '#6a6a7a',
+    color: '#6f7691',
     fontSize: 11,
     marginTop: 2,
   },
@@ -1430,7 +1395,7 @@ const styles = StyleSheet.create({
     padding: 4,
   },
   moreButtonText: {
-    color: '#6a6a7a',
+    color: '#6f7691',
     fontSize: 14,
   },
   postCaption: {
@@ -1443,7 +1408,7 @@ const styles = StyleSheet.create({
   postMedia: {
     width: '100%',
     height: 300,
-    backgroundColor: '#0a0a0c',
+    backgroundColor: '#0d1224',
     marginBottom: 12,
   },
   videoPreview: {
@@ -1451,7 +1416,7 @@ const styles = StyleSheet.create({
     height: 300,
     marginBottom: 12,
     justifyContent: 'center',
-    backgroundColor: '#141418',
+    backgroundColor: '#171d33',
   },
   videoPreviewMedia: {
     width: '100%',
@@ -1491,7 +1456,7 @@ const styles = StyleSheet.create({
     height: 44,
   },
   actionText: {
-    color: '#8a8a9a',
+    color: '#9aa0b4',
     fontSize: 13,
     fontWeight: '600',
     marginLeft: 6,
@@ -1517,14 +1482,14 @@ const styles = StyleSheet.create({
   },
   commentInput: {
     flex: 1,
-    backgroundColor: '#0a0a0c',
+    backgroundColor: '#0d1224',
     borderRadius: 10,
     color: '#fff',
     paddingHorizontal: 10,
     paddingVertical: 8,
   },
   commentButton: {
-    backgroundColor: '#a613c4',
+    backgroundColor: '#7c5ce8',
     borderRadius: 10,
     paddingHorizontal: 12,
     justifyContent: 'center',
@@ -1560,7 +1525,7 @@ const styles = StyleSheet.create({
   drawerPanel: {
     width: 300,
     height: '100%',
-    backgroundColor: '#0a0a0c',
+    backgroundColor: '#0d1224',
   },
   bottomTabBar: {
     flexDirection: 'row',
@@ -1610,10 +1575,10 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: '#a613c4',
+    backgroundColor: '#7c5ce8',
     justifyContent: 'center',
     alignItems: 'center',
-    boxShadow: '0px 4px 6px rgba(166, 19, 196, 0.3)',
+    boxShadow: '0px 4px 6px rgba(124, 92, 232, 0.3)',
     elevation: 5,
   },
   plusIconText: {
@@ -1664,7 +1629,7 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
   },
   commentModalSheet: {
-    backgroundColor: '#141418',
+    backgroundColor: '#171d33',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     paddingTop: 10,
@@ -1675,7 +1640,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 4,
     borderRadius: 2,
-    backgroundColor: '#6a6a7a',
+    backgroundColor: '#6f7691',
     alignSelf: 'center',
     marginBottom: 10,
   },
@@ -1699,7 +1664,7 @@ const styles = StyleSheet.create({
     fontSize: 18,
   },
   commentModalSubtitle: {
-    color: '#8a8a9a',
+    color: '#9aa0b4',
     fontSize: 12,
     paddingHorizontal: 16,
     marginBottom: 10,
@@ -1717,14 +1682,14 @@ const styles = StyleSheet.create({
   commentReplyItem: {
     marginLeft: 20,
     borderLeftWidth: 2,
-    borderLeftColor: '#a613c4',
+    borderLeftColor: '#7c5ce8',
   },
   replyCommentButton: {
     alignSelf: 'flex-start',
     marginTop: 7,
   },
   replyCommentText: {
-    color: '#c56be0',
+    color: '#b7a2f5',
     fontSize: 11,
     fontWeight: '700',
   },
@@ -1736,10 +1701,10 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     padding: 8,
     borderRadius: 8,
-    backgroundColor: '#20202a',
+    backgroundColor: '#222a45',
   },
   replyingBannerText: {
-    color: '#c56be0',
+    color: '#b7a2f5',
     fontSize: 12,
   },
   replyingBannerClose: {
@@ -1762,7 +1727,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   commentEmptyText: {
-    color: '#8a8a9a',
+    color: '#9aa0b4',
     fontSize: 13,
   },
   commentModalInputRow: {
@@ -1773,7 +1738,7 @@ const styles = StyleSheet.create({
   },
   commentModalInput: {
     flex: 1,
-    backgroundColor: '#0a0a0c',
+    backgroundColor: '#0d1224',
     borderRadius: 14,
     color: '#fff',
     paddingHorizontal: 14,
@@ -1783,7 +1748,7 @@ const styles = StyleSheet.create({
     maxHeight: 100,
   },
   commentModalStatus: {
-    color: '#8a8a9a',
+    color: '#9aa0b4',
     fontSize: 12,
     paddingHorizontal: 16,
     paddingBottom: 10,
@@ -1792,7 +1757,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: '#202027',
+    backgroundColor: '#222a45',
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.14)',
     justifyContent: 'center',
@@ -1811,7 +1776,7 @@ const styles = StyleSheet.create({
     fontSize: 18,
   },
   headerExtension: {
-    backgroundColor: '#0a0a0c',
+    backgroundColor: '#0d1224',
     paddingBottom: 10,
   },
   storiesSection: {
@@ -1841,23 +1806,23 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: '#141418',
+    backgroundColor: '#171d33',
     borderWidth: 2,
-    borderColor: '#a613c4',
+    borderColor: '#7c5ce8',
     borderStyle: 'dashed',
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 6,
   },
   addStoryPlus: {
-    color: '#a613c4',
+    color: '#7c5ce8',
     fontSize: 22,
     fontWeight: 'bold',
   },
   searchBarContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#141418',
+    backgroundColor: '#171d33',
     borderRadius: 12,
     marginHorizontal: 16,
     marginTop: 14,
@@ -1878,7 +1843,7 @@ const styles = StyleSheet.create({
     height: '100%',
   },
   clearSearchIcon: {
-    color: '#8a8a9a',
+    color: '#9aa0b4',
     fontSize: 16,
     padding: 4,
   },
@@ -1893,13 +1858,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 999,
-    backgroundColor: '#141418',
+    backgroundColor: '#171d33',
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.06)',
   },
   filterChipActive: {
-    backgroundColor: '#a613c4',
-    borderColor: '#a613c4',
+    backgroundColor: '#7c5ce8',
+    borderColor: '#7c5ce8',
   },
   filterChipText: {
     color: '#c8c8d0',
@@ -1911,7 +1876,7 @@ const styles = StyleSheet.create({
   },
   searchResultsContainer: {
     flex: 1,
-    backgroundColor: '#0a0a0c',
+    backgroundColor: '#0d1224',
   },
   searchResultsHeader: {
     flexDirection: 'row',
@@ -1947,14 +1912,14 @@ const styles = StyleSheet.create({
     paddingTop: 40,
   },
   emptySearchText: {
-    color: '#8a8a9a',
+    color: '#9aa0b4',
     fontSize: 14,
     textAlign: 'center',
   },
   searchResultRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#141418',
+    backgroundColor: '#171d33',
     marginHorizontal: 12,
     marginBottom: 10,
     borderRadius: 14,
@@ -1966,7 +1931,7 @@ const styles = StyleSheet.create({
     width: 42,
     height: 42,
     borderRadius: 21,
-    backgroundColor: '#0a0a0c',
+    backgroundColor: '#0d1224',
   },
   searchResultHashtagBadge: {
     width: 42,
@@ -1991,7 +1956,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   searchResultSubtitle: {
-    color: '#8a8a9a',
+    color: '#9aa0b4',
     fontSize: 12,
     marginTop: 2,
   },
@@ -1999,7 +1964,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 999,
-    backgroundColor: '#a613c4',
+    backgroundColor: '#7c5ce8',
   },
   searchResultActionText: {
     color: '#fff',
@@ -2007,3 +1972,40 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
 });
+
+// Habillage de la refonte (maquette « Accueil ») : remplace les entrées de même nom.
+const styles = { ...baseStyles, ...StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#0e101a' },
+  appHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingBottom: 10, borderBottomWidth: 1, borderColor: '#1f2333', backgroundColor: '#0e101a' },
+  logoText: { color: '#fff', fontSize: 26, fontWeight: '900', letterSpacing: 0.5 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  headerIcon: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  headerProfileAvatar: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#222a45' },
+  headerExtension: { paddingTop: 4, paddingBottom: 8, borderBottomWidth: 1, borderColor: '#1f2333' },
+  storiesSection: { paddingTop: 8, paddingBottom: 12 },
+  sectionTitle: { color: '#fff', fontSize: 16, fontWeight: '800', paddingHorizontal: 16, marginBottom: 12 },
+  storiesListContent: { paddingHorizontal: 16, gap: 14 },
+  addStoryCard: { alignItems: 'center', width: 70 },
+  addStoryCircle: { width: 66, height: 66, borderRadius: 33, borderWidth: 2, borderStyle: 'dashed', borderColor: '#7c5cf6', alignItems: 'center', justifyContent: 'center' },
+  storyCard: { alignItems: 'center', width: 70 },
+  storyImageContainer: { width: 66, height: 66, borderRadius: 33, borderWidth: 2, borderColor: '#8b5cf6', alignItems: 'center', justifyContent: 'center' },
+  storyAvatar: { width: 56, height: 56, borderRadius: 28, backgroundColor: '#222a45' },
+  storyUsername: { color: '#e5e7f0', fontSize: 12, marginTop: 6, textAlign: 'center' },
+  searchBarContainer: { flexDirection: 'row', alignItems: 'center', minHeight: 46, marginHorizontal: 16, marginBottom: 6, paddingHorizontal: 14, borderRadius: 14, borderWidth: 1, borderColor: '#2a2f44', backgroundColor: '#171a28' },
+  searchInput: { flex: 1, minWidth: 0, color: '#fff', fontSize: 15, paddingVertical: 10, outlineStyle: 'none' },
+  postContainer: { marginBottom: 14, borderBottomWidth: 1, borderColor: '#1f2333', paddingBottom: 6 },
+  postHeader: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 10, gap: 12 },
+  postAvatar: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#222a45' },
+  postHeaderInfo: { flex: 1 },
+  postAuthorName: { color: '#fff', fontSize: 15, fontWeight: '700' },
+  postTime: { color: '#8f95a8', fontSize: 12, marginTop: 2 },
+  moreButton: { minWidth: 44, minHeight: 44, alignItems: 'flex-end', justifyContent: 'center' },
+  moreButtonText: { color: '#cfd2de', fontSize: 16, letterSpacing: 1 },
+  postCaption: { color: '#e5e7f0', fontSize: 14, lineHeight: 20, paddingHorizontal: 16, paddingBottom: 10 },
+  postMedia: { width: '100%', aspectRatio: 1, backgroundColor: '#171a28' },
+  postActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, paddingTop: 4 },
+  leftActions: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  feedAction: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minWidth: 44, minHeight: 44 },
+  feedCount: { color: '#cfd2de', fontSize: 14, fontWeight: '600' },
+}) };
+i
