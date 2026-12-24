@@ -1,3 +1,4 @@
+import { useApp } from '../contexts/AppContext';
 import VoiceNotePlayer from '../components/VoiceNotePlayer';
 import { sendReport } from '../services/report';
 import { AudioModule, createAudioPlayer, setAudioModeAsync, useAudioRecorder, RecordingPresets } from 'expo-audio';
@@ -27,6 +28,7 @@ import {
   HeartIcon,
   CommentIcon,
   SendIcon,
+  BellIcon,
   ShareIcon,
   BookmarkIcon,
   CloseIcon,
@@ -93,6 +95,7 @@ export default function HomeScreen({ navigation, route }) {
   const [stories, setStories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [currentUserProfile, setCurrentUserProfile] = useState(null);
+  const { unreadCounts } = useApp();
   const [savedPostIds, setSavedPostIds] = useState([]);
   const [userReactions, setUserReactions] = useState({});
   const [activeReactionPostId, setActiveReactionPostId] = useState(null);
@@ -941,11 +944,14 @@ export default function HomeScreen({ navigation, route }) {
       <View style={[styles.appHeader, { paddingTop: 12 + insets.top }]}>
         <Text style={styles.logoText} translate={false}>MEETLY</Text>
         <View style={styles.headerActions}>
-          <TouchableOpacity style={styles.headerIcon} onPress={() => navigation.navigate('ChatListScreen')} accessibilityLabel="Messages">
-            <SendIcon size={24} color="#ffffff" />
-          </TouchableOpacity>
           <TouchableOpacity style={styles.headerIcon} onPress={openDrawer} accessibilityLabel="Menu">
-            <Image source={{ uri: getAvatarUri(currentUserProfile?.photoURL, currentUserProfile?.displayName) }} style={styles.headerProfileAvatar} />
+            <MenuIcon size={24} color="#ffffff" />
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.headerIcon} onPress={() => navigation.navigate('NotificationScreen')} accessibilityLabel="Notifications">
+            <BellIcon size={24} color="#ffffff" />
+            {unreadCounts.notifications > 0 ? (
+              <View style={styles.bellBadge}><Text style={styles.bellBadgeText} translate={false}>{unreadCounts.notifications > 99 ? '99+' : unreadCounts.notifications}</Text></View>
+            ) : null}
           </TouchableOpacity>
         </View>
       </View>
@@ -991,8 +997,7 @@ export default function HomeScreen({ navigation, route }) {
         </View>
       ) : (
         <>
-          <FlatList
-            ref={feedListRef}
+          <FlatList            ref={feedListRef}
             data={posts}
             keyExtractor={(item) => item.id}
             renderItem={renderPostItem}
@@ -1980,7 +1985,8 @@ const styles = { ...baseStyles, ...StyleSheet.create({
   logoText: { color: '#fff', fontSize: 26, fontWeight: '900', letterSpacing: 0.5 },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   headerIcon: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  headerProfileAvatar: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#222a45' },
+  bellBadge: { position: 'absolute', top: 4, right: 2, minWidth: 17, height: 17, paddingHorizontal: 4, borderRadius: 9, backgroundColor: '#ef4444', alignItems: 'center', justifyContent: 'center' },
+  bellBadgeText: { color: '#fff', fontSize: 10, fontWeight: '800' },
   headerExtension: { paddingTop: 4, paddingBottom: 8, borderBottomWidth: 1, borderColor: '#1f2333' },
   storiesSection: { paddingTop: 8, paddingBottom: 12 },
   sectionTitle: { color: '#fff', fontSize: 16, fontWeight: '800', paddingHorizontal: 16, marginBottom: 12 },
@@ -1990,8 +1996,7 @@ const styles = { ...baseStyles, ...StyleSheet.create({
   storyCard: { alignItems: 'center', width: 70 },
   storyImageContainer: { width: 66, height: 66, borderRadius: 33, borderWidth: 2, borderColor: '#8b5cf6', alignItems: 'center', justifyContent: 'center' },
   storyAvatar: { width: 56, height: 56, borderRadius: 28, backgroundColor: '#222a45' },
-  storyUsername: { color: '#e5e7f0', fontSize: 12, marginTop: 6, textAlign: 'center' },
-  searchBarContainer: { flexDirection: 'row', alignItems: 'center', minHeight: 46, marginHorizontal: 16, marginBottom: 6, paddingHorizontal: 14, borderRadius: 14, borderWidth: 1, borderColor: '#2a2f44', backgroundColor: '#171a28' },
+  storyUsername: { color: '#e5e7f0', fontSize: 12, marginTop: 6, textAlign: 'center' },  searchBarContainer: { flexDirection: 'row', alignItems: 'center', minHeight: 46, marginHorizontal: 16, marginBottom: 6, paddingHorizontal: 14, borderRadius: 14, borderWidth: 1, borderColor: '#2a2f44', backgroundColor: '#171a28' },
   searchInput: { flex: 1, minWidth: 0, color: '#fff', fontSize: 15, paddingVertical: 10, outlineStyle: 'none' },
   postContainer: { marginBottom: 14, borderBottomWidth: 1, borderColor: '#1f2333', paddingBottom: 6 },
   postHeader: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 10, gap: 12 },
