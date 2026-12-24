@@ -1,5 +1,8 @@
-import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Image, StyleSheet, View } from 'react-native';
+import { useAuth } from '../contexts/AuthContext';
+import { resolveMediaReference } from '../services/privateMedia';
+import { getAvatarUri } from '../constants/assets';
 import { I18nTouchableOpacity as TouchableOpacity } from './I18nText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import GlassIconButton from './GlassIconButton';
@@ -8,11 +11,18 @@ import {
   FriendsIcon,
   PlusButtonIcon,
   MessagesIcon,
-  BellIcon,
 } from './icons';
 
-export default function BottomTabBar({ onTabPress, activeTab, onPlusPress, unreadMessages = 0, unreadNotifs = 0 }) {
+export default function BottomTabBar({ onTabPress, activeTab, onPlusPress, unreadMessages = 0 }) {
   const insets = useSafeAreaInsets();
+  const { profile } = useAuth();
+  const [avatar, setAvatar] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    resolveMediaReference(profile?.avatar_url || null).catch(() => null).then((uri) => { if (active) setAvatar(uri); });
+    return () => { active = false; };
+  }, [profile?.avatar_url]);
 
   const renderTab = (key, label, IconComponent, onPress, badgeCount = 0) => {
     const isActive = activeTab === key;
@@ -20,9 +30,10 @@ export default function BottomTabBar({ onTabPress, activeTab, onPlusPress, unrea
     return (
       <GlassIconButton
         key={key}
-        icon={<IconComponent size={22} color={isActive ? '#ffffff' : '#8a8a9a'} filled={isActive} />}
+        icon={<IconComponent size={22} color={isActive ? '#ffffff' : '#8f95a8'} filled={isActive} />}
         label={label}
         active={isActive}
+        style={isActive ? styles.tabActive : styles.tabIdle}
         onPress={onPress}
         badgeCount={badgeCount}
       />
@@ -35,8 +46,8 @@ export default function BottomTabBar({ onTabPress, activeTab, onPlusPress, unrea
       {
         height: 64 + insets.bottom,
         paddingBottom: 10 + insets.bottom,
-        backgroundColor: '#0a0a0c',
-        borderColor: 'rgba(255, 255, 255, 0.08)',
+        backgroundColor: '#0e101a',
+        borderColor: '#1f2333',
       }
     ]}> 
       {renderTab('HomeScreen', 'Accueil', HomeIcon, () => onTabPress('HomeScreen'))}
@@ -47,7 +58,13 @@ export default function BottomTabBar({ onTabPress, activeTab, onPlusPress, unrea
       </TouchableOpacity>
 
       {renderTab('ChatListScreen', 'Message', MessagesIcon, () => onTabPress('ChatListScreen'), unreadMessages)}
-      {renderTab('NotificationScreen', 'Notifs', BellIcon, () => onTabPress('NotificationScreen'), unreadNotifs)}
+      <GlassIconButton
+        icon={<Image source={{ uri: getAvatarUri(avatar, profile?.name) }} style={[styles.avatar, activeTab === 'ProfileScreen' && styles.avatarActive]} />}
+        label="Profil"
+        active={activeTab === 'ProfileScreen'}
+        style={activeTab === 'ProfileScreen' ? styles.tabActive : styles.tabIdle}
+        onPress={() => onTabPress('ProfileScreen')}
+      />
     </View>
   );
 }
@@ -68,6 +85,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     elevation: 10,
   },
+  tabIdle: { backgroundColor: '#171a28', borderColor: '#2a2f44' },
+  tabActive: { backgroundColor: 'rgba(139, 92, 246, 0.25)', borderColor: '#8b5cf6' },
+  avatar: { width: 24, height: 24, borderRadius: 12, backgroundColor: '#222a45' },
+  avatarActive: { borderWidth: 2, borderColor: '#a873f8' },
   tabItemPlus: {
     justifyContent: 'center',
     alignItems: 'center',
