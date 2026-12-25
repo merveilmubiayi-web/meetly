@@ -279,7 +279,7 @@ describe('TranslationsService', () => {
     const fetchSpy = jest.spyOn(global, 'fetch');
     redis.incrementRateLimit.mockResolvedValue({ isBlocked: true });
 
-    await expect(service.translateInterface('user-1', 'sw', ['Hello']))
+    await expect(service.translateInterface('user-1', 'zh', ['Hello']))
       .rejects.toBeInstanceOf(ServiceUnavailableException);
     expect(fetchSpy).not.toHaveBeenCalled();
   });
