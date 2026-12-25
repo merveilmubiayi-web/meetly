@@ -26,6 +26,13 @@ function normalizeCall(call) {
 
 export default function CallAndPushHost({ navigationRef, userId }) {
   const { tText } = useI18n();
+  const pushLabels = {
+    notifications: tText('Notifications'),
+    messages: tText('Messages'),
+    calls: tText('Appels'),
+    reply: tText('Répondre'),
+    decline: tText('Refuser'),
+  };
   const [incoming, setIncoming] = useState(null);
   const incomingRef = useRef(null);
 
@@ -41,7 +48,7 @@ export default function CallAndPushHost({ navigationRef, userId }) {
     const readyCall = { ...call, callerAvatar };
     incomingRef.current = readyCall;
     setIncoming(readyCall);
-  }, [userId]);
+  }, [userId, tText]);
 
   const accept = useCallback(async (call) => {
     if (!call?.id) return;
@@ -81,9 +88,9 @@ export default function CallAndPushHost({ navigationRef, userId }) {
 
   useEffect(() => {
     if (!pushSupported || !userId) return undefined;
-    registerForPush();
+    registerForPush(pushLabels);
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') registerForPush();
+      if (state === 'active') registerForPush(pushLabels);
     });
     return () => sub.remove();
   }, [userId]);
