@@ -112,11 +112,10 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded, onCl
   useEffect(() => { currentLanguage.current = language; }, [language]);
 
   useEffect(() => {
-    setTranslatedTitle(null);
     if (!live?.title || language === 'fr') return undefined;
     let active = true;
     translationApi.translateLiveComment({ text: live.title, targetLanguage: language })
-      .then((result) => { if (active && result?.translatedText) setTranslatedTitle(result.translatedText); })
+      .then((result) => { if (active && result?.translatedText) setTranslatedTitle({ text: result.translatedText, language }); })
       .catch(() => { /* Keep the original live title if translation is unavailable. */ });
     return () => { active = false; };
   }, [live?.title, language]);
@@ -172,12 +171,7 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded, onCl
   }, []);
 
   useEffect(() => {
-    if (language === 'fr') {
-      setMessages((list) => list.some((message) => message.translatedBody || message.translatedLanguage)
-        ? list.map((message) => ({ ...message, translatedBody: null, translatedLanguage: null }))
-        : list);
-      return;
-    }
+    if (language === 'fr') return;
     messages.forEach((message) => translateMessage(message, language));
   }, [language, messages, translateMessage]);
 
@@ -360,7 +354,7 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded, onCl
         </View>
         <View style={styles.chips} pointerEvents="none">
           {categoryLabel(live?.category) ? <Text style={styles.chip}>{categoryLabel(live.category)}</Text> : <View />}
-          {live?.title ? <Text style={[styles.chip, styles.titleChip]} numberOfLines={1} translate={false}>{translatedTitle || live.title}</Text> : null}
+          {live?.title ? <Text style={[styles.chip, styles.titleChip]} numberOfLines={1} translate={false}>{translatedTitle?.language === language ? translatedTitle.text : live.title}</Text> : null}
         </View>
         <RequestRows requests={requests} guests={guests} onGuestAction={setGuest} onRefuse={refuseGuest} />
       </View>
