@@ -1,0 +1,103 @@
+import { ServiceUnavailableException } from '@nestjs/common';
+import { createHash } from 'node:crypto';
+import { TranslationsService } from './translations.service';
+
+describe('TranslationsService', () => {
+  let service: TranslationsService;
+  const database = {
+    contentTranslation: {
+      findUnique: jest.fn(),
+      findMany: jest.fn(),
+      upsert: jest.fn(),
+      deleteMany: jest.fn(),
+    },
+  };
+  const redis = {
+    getJson: jest.fn(),
+    setJson: jest.fn(),
+    incrementRateLimit: jest.fn(),
+  };
+  const config = {
+    get: jest.fn((key: string, fallback = '') => key === 'DEEPL_AUTH_KEY' ? 'test-key:fx' : fallback),
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    redis.getJson.mockResolvedValue(null);
+    redis.setJson.mockResolvedValue(true);
+    redis.incrementRateLimit.mockResolvedValue({ isBlocked: false });
+    database.contentTranslation.findUnique.mockResolvedValue(null);
+    database.contentTranslation.findMany.mockResolvedValue([]);
+    database.contentTranslation.upsert.mockResolvedValue({});
+    service = new TranslationsService(config as never, database as never, redis as never);
+    jest.spyOn(service as never, 'getLanguages' as never).mockResolvedValue([
+      { language: 'FR', name: 'French', supportsTarget: true },
+      { language: 'SW', name: 'Swahili', supportsTarget: true },
+    ] as never);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('translates batches of interface strings and persists reusable cache entries', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => ({ translations: [{ text: 'Bonjour', detected_source_language: 'EN' }] }),
+    } as Response);
+
+    const result = await service.translateInterface('user-1', 'sw', ['Hello']);
+
+    expect(result).toEqual({ translations: ['Bonjour'], targetLanguage: 'SW' });
+    expect(database.contentTranslation.upsert).toHaveBeenCalledWith(expect.objectContaining({
+      create: expect.objectContaining({ contentType: 'interface', sourceText: 'Hello', translatedText: 'Bonjour' }),
+    }));
+    expect(redis.incrementRateLimit).toHaveBeenCalledWith('interface-translation:user-1', 60_000, 30, 60_000);
+  });
+
+  it('uses cached interface translations without calling DeepL again', async () => {
+    const sourceHash = createHash('sha256').update('interface:Hello', 'utf8').digest('hex');
+    database.contentTranslation.findMany.mockResolvedValue([{ sourceHash, translatedText: 'Bonjour' }]);
+
+    const result = await service.translateInterface('user-1', 'sw', ['Hello']);
+
+    expect(result.translations).toEqual(['Bonjour']);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it('rejects excessive interface translation requests', async () => {
+    redis.incrementRateLimit.mockResolvedValue({ isBlocked: true });
+
+    await expect(service.translateInterface('user-1', 'sw', ['Hello']))
+      .rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it('keeps mentions and links intact in protected message translations', async () => {
+    jest.spyOn(service as never, 'assertContentAccess' as never).mockResolvedValue(undefined as never);
+    jest.spyOn(global, 'fetch').mockImplementation(async (_url, init) => {
+      const request = JSON.parse(String(init?.body));
+      const protectedText = request.text[0];
+      return {
+        ok: true,
+        json: async () => ({
+          translations: [{
+            detected_source_language: 'EN',
+            text: protectedText.replace('Hello', 'Bonjour'),
+          }],
+        }),
+      } as Response;
+    });
+
+    const result = await service.translate('user-1', {
+      text: 'Hello @friend https://example.com/path',
+      targetLanguage: 'fr',
+      contentType: 'message',
+      contentId: '00000000-0000-4000-8000-000000000001',
+    });
+
+    expect(result.translatedText).toBe('Bonjour @friend https://example.com/path');
+    expect(database.contentTranslation.upsert).toHaveBeenCalled();
+    expect(redis.setJson).toHaveBeenCalled();
+  });
+});
