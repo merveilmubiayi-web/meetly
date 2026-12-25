@@ -16,6 +16,9 @@ function CountryFlag({ code }) {
   if (code === 'pt') return <Svg {...frame}><Rect width="12" height="20" fill="#046a38" /><Rect x="12" width="18" height="20" fill="#da291c" /><Circle cx="12" cy="10" r="3" fill="#ffcd00" /><Circle cx="12" cy="10" r="1.5" fill="#fff" /></Svg>;
   if (code === 'de') return <Svg {...frame}><Rect width="30" height="6.67" fill="#000" /><Rect y="6.67" width="30" height="6.66" fill="#d00" /><Rect y="13.33" width="30" height="6.67" fill="#ffce00" /></Svg>;
   if (code === 'it') return <Svg {...frame}><Rect width="10" height="20" fill="#009246" /><Rect x="10" width="10" height="20" fill="#fff" /><Rect x="20" width="10" height="20" fill="#ce2b37" /></Svg>;
+  if (code === 'sw') return <Text style={{ fontSize: 22 }}>🇹🇿</Text>;
+  if (code === 'ln') return <Text style={{ fontSize: 22 }}>🇨🇩</Text>;
+  if (code === 'zh') return <Text style={{ fontSize: 22 }}>🇨🇳</Text>;
   return <Svg {...frame}><Rect width="30" height="20" fill="#006c35" /><Line x1="7" y1="13" x2="24" y2="13" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" /><Line x1="8" y1="11" x2="8" y2="14" stroke="#fff" strokeWidth="1.2" strokeLinecap="round" /></Svg>;
 }
 
