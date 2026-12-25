@@ -19,13 +19,13 @@ if (pushSupported) {
   });
 }
 
-export async function setupNotificationChannels() {
+export async function setupNotificationChannels(labels = {}) {
   if (!pushSupported) return;
   if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync('default', { name: 'Notifications', importance: Notifications.AndroidImportance.HIGH });
-    await Notifications.setNotificationChannelAsync('messages', { name: 'Messages', importance: Notifications.AndroidImportance.HIGH, vibrationPattern: [0, 200, 100, 200] });
+    await Notifications.setNotificationChannelAsync('default', { name: labels.notifications || 'Notifications', importance: Notifications.AndroidImportance.HIGH });
+    await Notifications.setNotificationChannelAsync('messages', { name: labels.messages || 'Messages', importance: Notifications.AndroidImportance.HIGH, vibrationPattern: [0, 200, 100, 200] });
     await Notifications.setNotificationChannelAsync('calls', {
-      name: 'Appels',
+      name: labels.calls || 'Appels',
       importance: Notifications.AndroidImportance.MAX,
       sound: 'default',
       vibrationPattern: [0, 800, 400, 800, 400, 800],
@@ -34,18 +34,18 @@ export async function setupNotificationChannels() {
     });
   }
   await Notifications.setNotificationCategoryAsync('incoming_call', [
-    { identifier: 'accept', buttonTitle: 'Répondre', options: { opensAppToForeground: true } },
-    { identifier: 'decline', buttonTitle: 'Refuser', options: { opensAppToForeground: false, isDestructive: true } },
+    { identifier: 'accept', buttonTitle: labels.reply || 'Répondre', options: { opensAppToForeground: true } },
+    { identifier: 'decline', buttonTitle: labels.decline || 'Refuser', options: { opensAppToForeground: false, isDestructive: true } },
   ]);
 }
 
 let registeredToken = null;
 
-export async function registerForPush() {
+export async function registerForPush(labels = {}) {
   if (!pushSupported) return null;
   try {
     if (!Device.isDevice) return null; // simulateur : pas de push
-    await setupNotificationChannels();
+    await setupNotificationChannels(labels);
 
     let { status } = await Notifications.getPermissionsAsync();
     if (status !== 'granted') ({ status } = await Notifications.requestPermissionsAsync());

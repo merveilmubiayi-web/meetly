@@ -8,7 +8,5 @@ export const LANGUAGES = [
   { code: 'de', name: 'Deutsch', flag: '🇩🇪' },
   { code: 'it', name: 'Italiano', flag: '🇮🇹' },
   { code: 'ar', name: 'العربية', flag: '🇸🇦' },
-  { code: 'sw', name: 'Kiswahili', flag: '🇹🇿' },
-  { code: 'ln', name: 'Lingála', flag: '🇨🇩' },
   { code: 'zh', name: '中文', flag: '🇨🇳' },
 ];

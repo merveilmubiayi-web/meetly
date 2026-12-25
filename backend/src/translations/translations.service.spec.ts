@@ -1,4 +1,4 @@
-import { ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, ServiceUnavailableException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { TranslationsService } from './translations.service';
 import { TranslateTextDto } from './dto/translate-text.dto';
@@ -53,7 +53,7 @@ describe('TranslationsService', () => {
     jest.spyOn(privateService, 'getLanguages').mockResolvedValue([
       { language: 'FR', name: 'French', supportsTarget: true },
       { language: 'EN-US', name: 'English (American)', supportsTarget: true },
-      { language: 'SW', name: 'Swahili', supportsTarget: true },
+      { language: 'ZH-HANS', name: 'Chinese', supportsTarget: true },
     ]);
   });
 
@@ -62,7 +62,7 @@ describe('TranslationsService', () => {
   });
 
   it('reports only DeepL target languages available to the configured API key', async () => {
-    await expect(service.getSupportedLanguageCodes()).resolves.toEqual(['fr', 'en', 'sw']);
+    await expect(service.getSupportedLanguageCodes()).resolves.toEqual(['fr', 'en', 'zh']);
   });
 
   it('serves content translations from Redis before querying PostgreSQL', async () => {
@@ -227,6 +227,48 @@ describe('TranslationsService', () => {
     });
   });
 
+  it('authorizes poll question and option translations from the member conversation message', async () => {
+    const privateService = service as unknown as {
+      assertContentAccess: (userId: string, input: TranslateTextDto, token?: string) => Promise<void>;
+    };
+    database.message.findFirst.mockResolvedValue({
+      id: 'poll-1',
+      senderId: 'user-1',
+      body: JSON.stringify({ question: 'Where should we meet?', options: [{ id: 'a', text: 'At the park' }, { id: 'b', text: 'At home' }] }),
+    });
+
+    await expect(privateService.assertContentAccess('user-1', {
+      text: 'Where should we meet?',
+      targetLanguage: 'fr',
+      contentType: 'poll',
+      contentId: 'poll-1',
+    })).resolves.toBeUndefined();
+    await expect(privateService.assertContentAccess('user-1', {
+      text: 'At the park',
+      targetLanguage: 'fr',
+      contentType: 'poll',
+      contentId: 'poll-1',
+    })).resolves.toBeUndefined();
+  });
+
+  it('rejects poll translations for text that is not part of the stored poll', async () => {
+    const privateService = service as unknown as {
+      assertContentAccess: (userId: string, input: TranslateTextDto, token?: string) => Promise<void>;
+    };
+    database.message.findFirst.mockResolvedValue({
+      id: 'poll-1',
+      senderId: 'user-1',
+      body: JSON.stringify({ question: 'Where should we meet?', options: [{ id: 'a', text: 'At the park' }] }),
+    });
+
+    await expect(privateService.assertContentAccess('user-1', {
+      text: 'Unrelated text',
+      targetLanguage: 'fr',
+      contentType: 'poll',
+      contentId: 'poll-1',
+    })).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
   it('rejects translation when the message sender is blocked', async () => {
     const privateService = service as unknown as {
       assertContentAccess: (userId: string, input: TranslateTextDto, token?: string) => Promise<void>;
@@ -242,15 +284,70 @@ describe('TranslationsService', () => {
     })).rejects.toThrow('Message translation is not permitted');
   });
 
+  it('translates ephemeral live comments and caches them only in Redis', async () => {
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => ({ translations: [{ text: '你好 @friend https://example.com', detected_source_language: 'EN' }] }),
+    } as Response);
+
+    const result = await service.translateLiveComment('user-1', {
+      text: 'Hello @friend https://example.com',
+      targetLanguage: 'zh',
+    });
+
+    expect(result).toEqual({
+      translatedText: '你好 @friend https://example.com',
+      sourceLanguage: 'EN',
+      targetLanguage: 'ZH-HANS',
+      provider: 'deepl',
+      cached: false,
+    });
+    expect(fetchSpy).toHaveBeenCalledWith(expect.stringContaining('/v2/translate'), expect.objectContaining({
+      body: JSON.stringify({ text: ['Hello MEETLYTOKEN0X MEETLYTOKEN1X'], target_lang: 'ZH-HANS' }),
+    }));
+    expect(database.contentTranslation.upsert).not.toHaveBeenCalled();
+    expect(redis.setJson).toHaveBeenCalledWith(expect.stringContaining('meetly:live-comment:v1:'), expect.objectContaining({
+      translatedText: '你好 @friend https://example.com',
+      sourceLanguage: 'EN',
+    }), 60 * 60 * 24);
+  });
+
+  it('serves cached live comment translations without calling DeepL', async () => {
+    const fetchSpy = jest.spyOn(global, 'fetch');
+    redis.getJson.mockResolvedValue({ translatedText: '你好', sourceLanguage: 'EN' });
+
+    const result = await service.translateLiveComment('user-1', {
+      text: 'Hello',
+      targetLanguage: 'zh',
+    });
+
+    expect(result).toEqual({
+      translatedText: '你好',
+      sourceLanguage: 'EN',
+      targetLanguage: 'ZH-HANS',
+      provider: 'deepl',
+      cached: true,
+    });
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(database.contentTranslation.upsert).not.toHaveBeenCalled();
+  });
+
+  it('rejects Lingala and Swahili because they are outside the supported interface scope', async () => {
+    await expect(service.translateInterface('user-1', 'sw', ['Hello']))
+      .rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.translateInterface('user-1', 'ln', ['Hello']))
+      .rejects.toBeInstanceOf(BadRequestException);
+  });
+
   it('translates batches of interface strings and persists reusable cache entries', async () => {
     jest.spyOn(global, 'fetch').mockResolvedValue({
       ok: true,
       json: async () => ({ translations: [{ text: 'Bonjour', detected_source_language: 'EN' }] }),
     } as Response);
 
-    const result = await service.translateInterface('user-1', 'sw', ['Hello']);
+    const result = await service.translateInterface('user-1', 'zh', ['Hello']);
 
-    expect(result).toEqual({ translations: ['Bonjour'], targetLanguage: 'SW' });
+    expect(result).toEqual({ translations: ['Bonjour'], targetLanguage: 'ZH-HANS' });
     expect(database.contentTranslation.upsert).toHaveBeenCalledWith(expect.objectContaining({
       create: expect.objectContaining({ contentType: 'interface', sourceText: null, translatedText: 'Bonjour' }),
     }));
@@ -262,7 +359,7 @@ describe('TranslationsService', () => {
     const sourceHash = createHash('sha256').update('interface:Hello', 'utf8').digest('hex');
     database.contentTranslation.findMany.mockResolvedValue([{ sourceHash, translatedText: 'Bonjour' }]);
 
-    const result = await service.translateInterface('user-1', 'sw', ['Hello']);
+    const result = await service.translateInterface('user-1', 'zh', ['Hello']);
 
     expect(result.translations).toEqual(['Bonjour']);
     expect(fetchSpy).not.toHaveBeenCalled();
@@ -272,7 +369,7 @@ describe('TranslationsService', () => {
     const fetchSpy = jest.spyOn(global, 'fetch');
     redis.incrementRateLimit.mockResolvedValue({ isBlocked: true });
 
-    await expect(service.translateInterface('user-1', 'sw', ['Hello']))
+    await expect(service.translateInterface('user-1', 'zh', ['Hello']))
       .rejects.toBeInstanceOf(ServiceUnavailableException);
     expect(fetchSpy).not.toHaveBeenCalled();
   });

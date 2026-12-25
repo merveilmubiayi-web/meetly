@@ -250,7 +250,7 @@ export default function GroupChatScreen({ navigation, route }) {
             style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleOther, item.status === 'sending' && styles.bubbleSending]}
           >
             {showSender ? <Text style={[styles.senderName, { color: senderColor(item.sender_id) }]} numberOfLines={1} translate={false}>{senderName}</Text> : null}
-            {isText ? (mine || isStructuredPayload(item.body) ? <Text style={styles.bodyText} translate={false}>{item.body}</Text> : <TranslatedContent text={item.body} contentType="message" contentId={item.id} textStyle={styles.bodyText} />)
+            {isText ? (isStructuredPayload(item.body) ? <Text style={styles.bodyText} translate={false}>{item.body}</Text> : <TranslatedContent text={item.body} contentType="message" contentId={item.id} textStyle={styles.bodyText} />)
               : item.media_type === 'audio' && item.media_url
                 ? <VoiceNotePlayer uri={item.media_url} storageKey={item.storage_key} isMe={mine} messageId={item.id}
                     currentPlayingId={playingId} onPlayStart={setPlayingId} onPlayStop={() => setPlayingId(null)} />

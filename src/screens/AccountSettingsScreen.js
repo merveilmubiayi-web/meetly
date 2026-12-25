@@ -40,7 +40,7 @@ export default function AccountSettingsScreen({ navigation, route }) {
       const profile = data || {};
       setEmail(currentUser.email || '');
       setRegion(profile.region || '');
-      setLanguage(profile.language || 'fr');
+      setLanguage(LANGUAGES.some((item) => item.code === profile.language) ? profile.language : 'fr');
       setAlgorithmPreferences(profile.algorithm_preferences || {
         boostFriends: true,
         showNewPostsFirst: true,

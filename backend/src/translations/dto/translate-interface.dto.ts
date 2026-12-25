@@ -2,7 +2,7 @@ import { ArrayMaxSize, ArrayMinSize, IsArray, IsString, Matches, MaxLength, MinL
 
 export class TranslateInterfaceDto {
   @IsString()
-  @Matches(/^(en|es|pt|de|it|ar|sw|ln|zh)(-[A-Za-z0-9]+)?$/)
+  @Matches(/^(en|es|pt|de|it|ar|zh)(-[A-Za-z0-9]+)?$/)
   @MaxLength(12)
   targetLanguage!: string;
 

@@ -7,13 +7,13 @@ export class TranslateTextDto {
   text!: string;
 
   @IsString()
-  @Matches(/^(fr|en|es|pt|de|it|ar|sw|ln|zh)(-[A-Za-z0-9]+)?$/)
+  @Matches(/^(fr|en|es|pt|de|it|ar|zh)(-[A-Za-z0-9]+)?$/)
   @MaxLength(12)
   targetLanguage!: string;
 
   @IsString()
-  @IsIn(['message', 'post', 'comment', 'story', 'live_comment', 'profile', 'notification'])
-  contentType!: 'message' | 'post' | 'comment' | 'story' | 'live_comment' | 'profile' | 'notification';
+  @IsIn(['message', 'poll', 'post', 'comment', 'story', 'live_comment', 'profile', 'notification'])
+  contentType!: 'message' | 'poll' | 'post' | 'comment' | 'story' | 'live_comment' | 'profile' | 'notification';
 
   @IsOptional()
   @IsUUID()

@@ -10,7 +10,7 @@ type DeepLLanguage = { language: string; name: string; supportsTarget: boolean }
 type DeepLResponse = { translations?: Array<{ detected_source_language?: string; text?: string }> };
 const CACHE_TTL_SECONDS = 60 * 60 * 24 * 30;
 const LANGUAGES_CACHE_KEY = 'meetly:translations:deepl:languages:v1';
-const LANGUAGE_CODES: Record<string, string> = { fr: 'FR', en: 'EN-US', es: 'ES', pt: 'PT-PT', de: 'DE', it: 'IT', ar: 'AR', sw: 'SW', ln: 'LN', zh: 'ZH-HANS' };
+const LANGUAGE_CODES: Record<string, string> = { fr: 'FR', en: 'EN-US', es: 'ES', pt: 'PT-PT', de: 'DE', it: 'IT', ar: 'AR', zh: 'ZH-HANS' };
 
 @Injectable()
 export class TranslationsService {
@@ -117,17 +117,31 @@ export class TranslationsService {
       ],
     };
 
-    if (input.contentType === 'message') {
+    if (input.contentType === 'message' || input.contentType === 'poll') {
+      const isPoll = input.contentType === 'poll';
       const message = await this.database.message.findFirst({
         where: {
           id: input.contentId,
-          body: input.text,
+          ...(!isPoll ? { body: input.text } : {}),
           deletedAt: null,
           conversation: { members: { some: { userId, leftAt: null } } },
         },
-        select: { id: true, senderId: true },
+        select: { id: true, senderId: true, ...(isPoll ? { body: true } : {}) },
       });
-      if (!message) return this.assertSupabaseContentAccess(userId, input, supabaseAccessToken);
+      if (!message) {
+        if (isPoll) throw new ForbiddenException('Poll translation is not permitted');
+        return this.assertSupabaseContentAccess(userId, input, supabaseAccessToken);
+      }
+      if (isPoll) {
+        let pollData: { question?: string; options?: Array<{ text?: string }> } | null = null;
+        try {
+          pollData = JSON.parse(String((message as { body?: string }).body || '')) as { question?: string; options?: Array<{ text?: string }> };
+        } catch { pollData = null; }
+        const options = Array.isArray(pollData?.options) ? pollData.options : [];
+        const pollTexts = [pollData?.question, ...options.map((option) => option.text)]
+          .filter((value): value is string => typeof value === 'string');
+        if (!pollTexts.includes(input.text)) throw new ForbiddenException('Poll translation is not permitted');
+      }
       if (message.senderId !== userId) {
         const blocked = await this.database.userBlock.findFirst({
           where: {
@@ -258,6 +272,52 @@ export class TranslationsService {
   @Cron(CronExpression.EVERY_DAY_AT_3AM)
   async purgeExpiredTranslations(): Promise<void> {
     await this.database.contentTranslation.deleteMany({ where: { expiresAt: { lt: new Date() } } });
+  }
+
+  async translateLiveComment(userId: string, input: { text: string; targetLanguage: string }) {
+    const text = input.text.trim();
+    if (!text) throw new BadRequestException('Text cannot be empty');
+    const targetCode = LANGUAGE_CODES[input.targetLanguage.split('-')[0]];
+    if (!targetCode) throw new BadRequestException('Unsupported target language');
+    const rate = await this.redis.incrementRateLimit('live-comment-translation:' + userId, 60_000, 120, 60_000);
+    if (rate?.isBlocked) throw new ServiceUnavailableException('Translation rate limit reached');
+    const languages = await this.getLanguages();
+    const targetEntry = languages.find((item) => item.language.toUpperCase() === targetCode || item.language.toUpperCase().startsWith(targetCode + '-'));
+    if (!targetEntry?.supportsTarget) throw new BadRequestException('This language is not currently available in the configured DeepL API plan');
+    const sourceHash = this.hash('live_comment:' + text);
+    const redisKey = 'meetly:live-comment:v1:' + sourceHash + ':' + targetEntry.language;
+    const cached = await this.redis.getJson<{ translatedText: string; sourceLanguage: string | null }>(redisKey);
+    if (cached) return { ...cached, targetLanguage: targetEntry.language, provider: 'deepl', cached: true };
+    if (!this.apiKey) throw new ServiceUnavailableException('Translation service is not configured');
+    const protectedTokens: string[] = [];
+    const protectedText = text.replace(/https?:\/\/[^\s]+|www\.[^\s]+|@[A-Za-z0-9_.-]+|\{[A-Za-z0-9_]+\}/g, (token) => {
+      const marker = 'MEETLYTOKEN' + protectedTokens.length + 'X';
+      protectedTokens.push(token);
+      return marker;
+    });
+    let response: Response;
+    try {
+      response = await fetch(this.baseUrl + '/v2/translate', {
+        method: 'POST',
+        headers: { Authorization: 'DeepL-Auth-Key ' + this.apiKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: [protectedText], target_lang: targetEntry.language }),
+        signal: AbortSignal.timeout(12000),
+      });
+    } catch {
+      throw new ServiceUnavailableException('Translation provider is temporarily unreachable');
+    }
+    if (!response.ok) {
+      if (response.status === 456) throw new ServiceUnavailableException('DeepL API usage limit reached');
+      if (response.status === 429) throw new ServiceUnavailableException('DeepL API rate limit reached');
+      throw new BadGatewayException('Translation provider rejected the request');
+    }
+    const payload = await response.json() as DeepLResponse;
+    const result = payload.translations?.[0];
+    if (!result?.text) throw new BadGatewayException('Translation provider returned an empty result');
+    const translatedText = protectedTokens.reduce((value, token, index) => value.replace('MEETLYTOKEN' + index + 'X', token), result.text);
+    const value = { translatedText, sourceLanguage: result.detected_source_language ?? null };
+    await this.redis.setJson(redisKey, value, 60 * 60 * 24);
+    return { ...value, targetLanguage: targetEntry.language, provider: 'deepl', cached: false };
   }
 
   async translateInterface(userId: string, targetLanguageInput: string, texts: string[]) {
