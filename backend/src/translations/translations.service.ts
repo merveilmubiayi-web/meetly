@@ -176,7 +176,7 @@ export class TranslationsService {
     if (input.contentType !== 'message') {
       await this.database.contentTranslation.upsert({
         where: { sourceHash_targetLanguage_provider: { sourceHash, targetLanguage: targetEntry.language, provider: 'deepl' } },
-        create: { sourceHash, sourceLanguage: result.detected_source_language ?? null, targetLanguage: targetEntry.language, sourceText: text, translatedText: restoredText, contentType: input.contentType, contentId: input.contentId, provider: 'deepl', expiresAt },
+        create: { sourceHash, sourceLanguage: result.detected_source_language ?? null, targetLanguage: targetEntry.language, sourceText: null, translatedText: restoredText, contentType: input.contentType, contentId: input.contentId, provider: 'deepl', expiresAt },
         update: { sourceLanguage: result.detected_source_language ?? null, translatedText: restoredText, sourceText: text, contentType: input.contentType, contentId: input.contentId, expiresAt },
       });
     }
@@ -257,8 +257,8 @@ export class TranslationsService {
         return Promise.all([
           this.database.contentTranslation.upsert({
             where: { sourceHash_targetLanguage_provider: { sourceHash, targetLanguage: targetEntry.language, provider: 'deepl' } },
-            create: { sourceHash, sourceLanguage: result.detected_source_language ?? null, targetLanguage: targetEntry.language, sourceText, translatedText: restoredText, contentType: 'interface', provider: 'deepl', expiresAt },
-            update: { sourceLanguage: result.detected_source_language ?? null, sourceText, translatedText: restoredText, contentType: 'interface', expiresAt },
+            create: { sourceHash, sourceLanguage: result.detected_source_language ?? null, targetLanguage: targetEntry.language, sourceText: null, translatedText: restoredText, contentType: 'interface', provider: 'deepl', expiresAt },
+            update: { sourceLanguage: result.detected_source_language ?? null, sourceText: null, translatedText: restoredText, contentType: 'interface', expiresAt },
           }),
           this.redis.setJson('meetly:interface:v1:' + sourceHash + ':' + targetEntry.language, { translatedText: restoredText }, CACHE_TTL_SECONDS),
         ]);
