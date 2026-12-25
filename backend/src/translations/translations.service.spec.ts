@@ -52,6 +52,7 @@ describe('TranslationsService', () => {
     };
     jest.spyOn(privateService, 'getLanguages').mockResolvedValue([
       { language: 'FR', name: 'French', supportsTarget: true },
+      { language: 'EN-US', name: 'English (American)', supportsTarget: true },
       { language: 'SW', name: 'Swahili', supportsTarget: true },
     ]);
   });
@@ -61,7 +62,7 @@ describe('TranslationsService', () => {
   });
 
   it('reports only DeepL target languages available to the configured API key', async () => {
-    await expect(service.getSupportedLanguageCodes()).resolves.toEqual(['fr', 'sw']);
+    await expect(service.getSupportedLanguageCodes()).resolves.toEqual(['fr', 'en', 'sw']);
   });
 
   it('serves content translations from Redis before querying PostgreSQL', async () => {
