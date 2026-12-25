@@ -1,7 +1,7 @@
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Image, ImageBackground, Modal, StatusBar, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, FlatList, Image, ImageBackground, Modal, StatusBar, StyleSheet, useWindowDimensions, View, Platform } from 'react-native';
 import { useI18nAlert } from '../i18n/useI18nAlert';
 import { I18nText as Text, I18nTextInput as TextInput, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -552,7 +552,7 @@ export default function ProfileScreen() {
                 </Text>
                 {userData?.is_verified && (
                   <View style={styles.verifiedBadgeContainer}>
-                    <VerifiedIcon size={16} color="#a613c4" />
+                    <VerifiedIcon size={16} color="#7c5ce8" />
                   </View>
                 )}
               </View>
@@ -590,7 +590,7 @@ export default function ProfileScreen() {
             <View style={styles.actionRow}>
               {isOwnProfile ? (
                 <TouchableOpacity
-                  style={styles.primaryButton}
+                  style={[styles.primaryButton, gradientStyle]}
                   onPress={() => { setBioDraft(userData?.bio || ''); setBioModalVisible(true); }}
                   disabled={uploading}
                 >
@@ -604,7 +604,7 @@ export default function ProfileScreen() {
                     style={[
                       styles.primaryButton,
                       { flex: 1, marginRight: 8 },
-                      isFollowing && styles.followingButton,
+                      isFollowing ? styles.followingButton : gradientStyle,
                     ]}
                     onPress={handleFollow}
                     disabled={followLoading}
@@ -626,7 +626,7 @@ export default function ProfileScreen() {
                   </TouchableOpacity>
                   {isFollowing ? (
                     <TouchableOpacity
-                      style={[styles.primaryButton, { backgroundColor: '#141418', width: 50 }]}
+                      style={[styles.primaryButton, { backgroundColor: '#171d33', width: 50 }]}
                       onPress={handleStartChat}
                     >
                       <MessagesIcon size={20} color="#ffffff" />
@@ -672,7 +672,7 @@ export default function ProfileScreen() {
                   <TextInput
                     style={[styles.bioInput, themeStyles.input]}
                     placeholder="Décris-toi en quelques mots..."
-                    placeholderTextColor={themeStyles.theme?.textSecondary || '#8a8a9a'}
+                    placeholderTextColor={themeStyles.theme?.textSecondary || '#9aa0b4'}
                     value={bioDraft}
                     onChangeText={setBioDraft}
                     multiline
@@ -704,19 +704,19 @@ export default function ProfileScreen() {
                 style={[styles.tabButton, activeTab === 'posts' && styles.activeTabButton]}
                 onPress={() => setActiveTab('posts')}
               >
-                <GridIcon size={22} color={activeTab === 'posts' ? '#ffffff' : '#8a8a9a'} />
+                <GridIcon size={22} color={activeTab === 'posts' ? '#ffffff' : '#9aa0b4'} />
               </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.tabButton, activeTab === 'liked' && styles.activeTabButton]}
                 onPress={() => setActiveTab('liked')}
               >
-                <HeartIcon size={22} color={activeTab === 'liked' ? '#ffffff' : '#8a8a9a'} />
+                <HeartIcon size={22} color={activeTab === 'liked' ? '#ffffff' : '#9aa0b4'} />
               </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.tabButton, activeTab === 'pinned' && styles.activeTabButton]}
                 onPress={() => setActiveTab('pinned')}
               >
-                <PinIcon size={22} color={activeTab === 'pinned' ? '#ffffff' : '#8a8a9a'} />
+                <PinIcon size={22} color={activeTab === 'pinned' ? '#ffffff' : '#9aa0b4'} />
               </TouchableOpacity>
             </View>
 
@@ -724,7 +724,7 @@ export default function ProfileScreen() {
         }
         ListEmptyComponent={
           <View style={styles.emptyGrid}>
-            <CameraIcon size={38} color="#8a8a9a" />
+            <CameraIcon size={38} color="#9aa0b4" />
             <Text style={[styles.emptyGridText, themeStyles.mutedText]}>
               {activeTab === 'liked'
                 ? 'Aucun post aimé'
@@ -739,15 +739,18 @@ export default function ProfileScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0a0a0c' },
+const gradient = 'linear-gradient(90deg, #6d5cf6, #a855f7)';
+const gradientStyle = Platform.select({ web: { backgroundImage: gradient }, default: { experimental_backgroundImage: gradient } });
+
+const baseStyles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#0d1224' },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 16,
     paddingVertical: 14,
-    backgroundColor: '#0a0a0c',
+    backgroundColor: '#0d1224',
   },
   backButton: { padding: 4 },
   backIcon: { fontSize: 18, color: '#fff' },
@@ -775,9 +778,9 @@ const styles = StyleSheet.create({
     width: 90,
     height: 90,
     borderRadius: 45,
-    backgroundColor: '#141418',
+    backgroundColor: '#171d33',
     borderWidth: 3,
-    borderColor: '#0a0a0c',
+    borderColor: '#0d1224',
   },
   avatarLoader: {
     ...StyleSheet.absoluteFillObject,
@@ -790,22 +793,22 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 2,
     right: 2,
-    backgroundColor: '#a613c4',
+    backgroundColor: '#7c5ce8',
     width: 24,
     height: 24,
     borderRadius: 12,
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1.5,
-    borderColor: '#0a0a0c',
+    borderColor: '#0d1224',
   },
 
   // Bio
   bioContainer: { paddingHorizontal: 16, marginTop: 4 },
   nameRow: { flexDirection: 'row', alignItems: 'center' },
   displayName: { color: '#f0f0f2', fontWeight: '700', fontSize: 18 },
-  verifiedBadge: { color: '#a613c4', fontSize: 13, marginLeft: 4 },
-  regionText: { color: '#8a8a9a', fontSize: 13, marginTop: 2, fontWeight: '600' },
+  verifiedBadge: { color: '#7c5ce8', fontSize: 13, marginLeft: 4 },
+  regionText: { color: '#9aa0b4', fontSize: 13, marginTop: 2, fontWeight: '600' },
   bioText: { color: '#c0c0c5', fontSize: 14, lineHeight: 19, marginTop: 6 },
 
   // Stats
@@ -817,13 +820,13 @@ const styles = StyleSheet.create({
   },
   statBox: { alignItems: 'flex-start', flex: 1 },
   statNumber: { color: '#f0f0f2', fontSize: 16, fontWeight: 'bold' },
-  statLabel: { color: '#6a6a7a', fontSize: 12, marginTop: 2 },
+  statLabel: { color: '#6f7691', fontSize: 12, marginTop: 2 },
 
   // Actions
   actionRow: { flexDirection: 'row', paddingHorizontal: 16, marginTop: 14 },
   primaryButton: {
     flex: 1,
-    backgroundColor: '#a613c4',
+    backgroundColor: '#7c5ce8',
     borderRadius: 10,
     height: 38,
     justifyContent: 'center',
@@ -834,7 +837,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
   },
-  followingButton: { backgroundColor: '#2a2a35', borderWidth: 1, borderColor: '#a613c4' },
+  followingButton: { backgroundColor: '#222a45', borderWidth: 1, borderColor: '#7c5ce8' },
   primaryButtonText: { color: '#fff', fontWeight: '700', fontSize: 14 },
 
   // Modals
@@ -849,7 +852,7 @@ const styles = StyleSheet.create({
   modalContent: {
     width: '100%',
     maxWidth: 420,
-    backgroundColor: '#0a0a0c',
+    backgroundColor: '#0d1224',
     borderRadius: 24,
     overflow: 'hidden',
     alignItems: 'center',
@@ -857,17 +860,17 @@ const styles = StyleSheet.create({
   },
   modalCloseButton: { position: 'absolute', top: 16, right: 16, zIndex: 10, padding: 10 },
   modalCloseText: { color: '#fff', fontSize: 20, fontWeight: '700' },
-  avatarPreview: { width: '100%', height: 360, borderRadius: 20, backgroundColor: '#141418' },
+  avatarPreview: { width: '100%', height: 360, borderRadius: 20, backgroundColor: '#171d33' },
   bioModalContent: {
     width: '100%',
     maxWidth: 420,
-    backgroundColor: '#141418',
+    backgroundColor: '#171d33',
     borderRadius: 24,
     padding: 20,
   },
   modalTitle: { color: '#fff', fontSize: 18, fontWeight: '800', marginBottom: 12 },
   bioInput: {
-    backgroundColor: '#0a0a0c',
+    backgroundColor: '#0d1224',
     borderRadius: 14,
     padding: 16,
     color: '#fff',
@@ -876,16 +879,16 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.08)',
     marginBottom: 4,
   },
-  charCount: { color: '#6a6a7a', fontSize: 11, textAlign: 'right', marginBottom: 12 },
+  charCount: { color: '#6f7691', fontSize: 11, textAlign: 'right', marginBottom: 12 },
   modalButtonsRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
   modalButton: {
     flex: 1,
     borderRadius: 12,
-    backgroundColor: '#0a0a0c',
+    backgroundColor: '#0d1224',
     paddingVertical: 12,
     alignItems: 'center',
   },
-  modalButtonPrimary: { backgroundColor: '#a613c4' },
+  modalButtonPrimary: { backgroundColor: '#7c5ce8' },
   modalButtonText: { color: '#fff', fontWeight: '700' },
   modalButtonPrimaryText: { color: '#fff', fontWeight: '800' },
 
@@ -898,13 +901,13 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.05)',
   },
   tabButton: { flex: 1, alignItems: 'center', paddingVertical: 12 },
-  activeTabButton: { borderBottomWidth: 2, borderBottomColor: '#a613c4' },
+  activeTabButton: { borderBottomWidth: 2, borderBottomColor: '#7c5ce8' },
 
   // Grid
-  gridItem: { margin: 1, backgroundColor: '#141418', position: 'relative' },
+  gridItem: { margin: 1, backgroundColor: '#171d33', position: 'relative' },
   gridImage: { width: '100%', height: '100%' },
   gridTextCard: { flex: 1, padding: 8, justifyContent: 'center', alignItems: 'center' },
-  gridTextCardContent: { color: '#8a8a9a', fontSize: 11, textAlign: 'center' },
+  gridTextCardContent: { color: '#9aa0b4', fontSize: 11, textAlign: 'center' },
   gridLikeBadge: {
     position: 'absolute',
     bottom: 4,
@@ -918,20 +921,47 @@ const styles = StyleSheet.create({
 
   emptyGrid: { alignItems: 'center', marginTop: 40, paddingHorizontal: 20 },
   emptyGridIcon: { fontSize: 40, marginBottom: 10 },
-  emptyGridText: { fontSize: 14, color: '#8a8a9a', textAlign: 'center' },
+  emptyGridText: { fontSize: 14, color: '#9aa0b4', textAlign: 'center' },
 
   // Skeletons
-  profileSkeletonContainer: { flex: 1, backgroundColor: '#0a0a0c', paddingHorizontal: 16, paddingTop: 16 },
-  skeletonCover: { width: '100%', height: 140, borderRadius: 20, marginBottom: 18, backgroundColor: '#141418' },
+  profileSkeletonContainer: { flex: 1, backgroundColor: '#0d1224', paddingHorizontal: 16, paddingTop: 16 },
+  skeletonCover: { width: '100%', height: 140, borderRadius: 20, marginBottom: 18, backgroundColor: '#171d33' },
   profileSkeletonHeader: { flexDirection: 'row', alignItems: 'center', gap: 16, marginBottom: 18 },
-  skeletonAvatar: { width: 92, height: 92, borderRadius: 46, backgroundColor: '#141418' },
+  skeletonAvatar: { width: 92, height: 92, borderRadius: 46, backgroundColor: '#171d33' },
   profileSkeletonTextGroup: { flex: 1 },
-  skeletonName: { width: '70%', height: 18, borderRadius: 10, marginBottom: 10, backgroundColor: '#141418' },
-  skeletonSubline: { width: '40%', height: 14, borderRadius: 10, backgroundColor: '#141418' },
+  skeletonName: { width: '70%', height: 18, borderRadius: 10, marginBottom: 10, backgroundColor: '#171d33' },
+  skeletonSubline: { width: '40%', height: 14, borderRadius: 10, backgroundColor: '#171d33' },
   skeletonStatsRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 18 },
-  skeletonStat: { flex: 1, height: 54, borderRadius: 16, backgroundColor: '#141418', marginRight: 10 },
+  skeletonStat: { flex: 1, height: 54, borderRadius: 16, backgroundColor: '#171d33', marginRight: 10 },
   profileSkeletonTabs: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 18 },
-  skeletonTab: { flex: 1, height: 36, borderRadius: 18, backgroundColor: '#141418', marginRight: 10 },
+  skeletonTab: { flex: 1, height: 36, borderRadius: 18, backgroundColor: '#171d33', marginRight: 10 },
   profileSkeletonGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
-  skeletonGridItem: { borderRadius: 16, marginBottom: 6, backgroundColor: '#141418' },
+  skeletonGridItem: { borderRadius: 16, marginBottom: 6, backgroundColor: '#171d33' },
 });
+
+// Habillage de la refonte : seules les propriétés listées changent.
+const overrides = StyleSheet.create({
+  container: { backgroundColor: '#0e101a' },
+  header: { backgroundColor: '#0e101a', borderBottomColor: '#1f2333' },
+  headerUsername: { color: '#fff', fontWeight: '800' },
+  coverBackground: { borderBottomLeftRadius: 22, borderBottomRightRadius: 22, overflow: 'hidden' },
+  changeCoverButton: { borderRadius: 999, backgroundColor: 'rgba(14,16,26,0.65)' },
+  avatar: { borderWidth: 3, borderColor: '#8b5cf6' },
+  cameraBadge: { backgroundColor: '#8b5cf6', borderColor: '#0e101a' },
+  displayName: { color: '#fff', fontSize: 23, fontWeight: '800' },
+  regionText: { color: '#8f95a8' },
+  bioText: { color: '#cfd2de', lineHeight: 20 },
+  statsContainer: { marginHorizontal: 16, paddingVertical: 14, borderRadius: 18, borderWidth: 1, borderColor: '#262b3f', backgroundColor: '#161927' },
+  statNumber: { color: '#fff', fontWeight: '800' },
+  statLabel: { color: '#8f95a8' },
+  actionRow: { paddingHorizontal: 16 },
+  primaryButton: { flexGrow: 1, minHeight: 46, alignItems: 'center', justifyContent: 'center', borderRadius: 999, backgroundColor: '#7c5cf6' },
+  followingButton: { backgroundColor: '#23273a', borderWidth: 1, borderColor: '#2f3550' },
+  primaryButtonText: { color: '#fff', fontWeight: '800' },
+  filterTabBar: { borderColor: '#1f2333' },
+  activeTabButton: { borderBottomWidth: 2, borderColor: '#8b5cf6' },
+  gridImage: { borderRadius: 8 },
+  bioModalContent: { backgroundColor: '#161927', borderColor: '#262b3f' },
+});
+const styles = { ...baseStyles };
+Object.keys(overrides).forEach((key) => { styles[key] = StyleSheet.flatten([baseStyles[key], overrides[key]]); });
