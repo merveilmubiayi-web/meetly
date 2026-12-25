@@ -508,7 +508,6 @@ const baseStyles = StyleSheet.create({
     paddingBottom: 6,
   },
   tab: {
-    flex: 1,
     alignItems: 'center',
     paddingVertical: 8,
     borderRadius: 12,
@@ -619,7 +618,7 @@ const overrides = StyleSheet.create({
   searchHeader: { paddingHorizontal: 16, paddingVertical: 6 },
   searchInput: { minHeight: 46, color: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#2a2f44', backgroundColor: '#171a28', paddingHorizontal: 16, outlineStyle: 'none' },
   tabsRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingVertical: 10, marginHorizontal: 0, backgroundColor: 'transparent', borderWidth: 0 },
-  tab: { flex: 0, flexDirection: 'row', minHeight: 38, paddingHorizontal: 16, paddingVertical: 0, alignItems: 'center', justifyContent: 'center', borderRadius: 999, borderWidth: 1, borderColor: '#2a2f44' },
+  tab: { flexGrow: 0, flexShrink: 0, flexDirection: 'row', minHeight: 38, paddingHorizontal: 16, paddingVertical: 0, alignItems: 'center', justifyContent: 'center', borderRadius: 999, borderWidth: 1, borderColor: '#2a2f44' },
   tabActive: { backgroundColor: '#7c5cf6', borderColor: 'transparent' },
   tabLabel: { color: '#b8bccd', fontSize: 14, fontWeight: '600', marginTop: 0 },
   tabTextActive: { color: '#fff', fontWeight: '800' },
