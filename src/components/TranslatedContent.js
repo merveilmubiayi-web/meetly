@@ -5,7 +5,7 @@ import { useI18n } from '../i18n/I18nContext';
 import { translationApi } from '../services/translationApi';
 
 export default function TranslatedContent({ text, contentType, contentId, textStyle }) {
-  const { language } = useI18n();
+  const { language, tText } = useI18n();
   const [translation, setTranslation] = useState(null);
   const [originalKey, setOriginalKey] = useState(null);
   const translationKey = [contentType, contentId, language, text].join(':');
@@ -32,7 +32,7 @@ export default function TranslatedContent({ text, contentType, contentId, textSt
       {translatedText ? (
         <TouchableOpacity onPress={() => setOriginalKey(showOriginal ? null : translationKey)} accessibilityRole="button">
           <Text style={{ color: '#a78bfa', fontSize: 11, marginTop: 4 }}>
-            {showOriginal ? 'Voir la traduction' : 'Traduit automatiquement · Voir l’original'}
+            {showOriginal ? tText('Voir la traduction') : tText('Traduit automatiquement · Voir l’original')}
           </Text>
         </TouchableOpacity>
       ) : null}
