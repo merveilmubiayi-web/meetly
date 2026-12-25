@@ -503,4 +503,11 @@ export const extractedUiText = [
   "Erreur de connexion au live.",
   "Activés",
   "Votre direct sera visible par vos {followers} abonnés et la communauté Meetly.",
+  "Coupé",
+  "Micro",
+  "Descendre",
+  "Attente",
+  "Rejoindre",
+  "Demande non envoyée.",
+  "Retirer",
 ];
