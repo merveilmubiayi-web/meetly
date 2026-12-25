@@ -79,7 +79,7 @@ describe('TranslationsService', () => {
 
     expect(result).toEqual({ translations: ['Bonjour'], targetLanguage: 'SW' });
     expect(database.contentTranslation.upsert).toHaveBeenCalledWith(expect.objectContaining({
-      create: expect.objectContaining({ contentType: 'interface', sourceText: 'Hello', translatedText: 'Bonjour' }),
+      create: expect.objectContaining({ contentType: 'interface', sourceText: null, translatedText: 'Bonjour' }),
     }));
     expect(redis.incrementRateLimit).toHaveBeenCalledWith('interface-translation:user-1', 60_000, 30, 60_000);
   });
