@@ -116,16 +116,12 @@ export function I18nProvider({ children }) {
   const t = useCallback((key) => {
     const dict = TRANSLATIONS[language] || TRANSLATIONS[FALLBACK_LANGUAGE];
     const value = lookup(dict, key);
-    if (value !== undefined) {
-      if (!dynamicTranslations[value] && language !== FALLBACK_LANGUAGE) requestUiTranslations([value]);
-      return dynamicTranslations[value] || value;
-    }
+    if (value !== undefined) return dynamicTranslations[value] || value;
     // Langue non traduite ou clé manquante : repli sur le français, puis sur
     // la clé elle-même pour ne jamais laisser un bouton vide.
     const fallbackValue = lookup(TRANSLATIONS[FALLBACK_LANGUAGE], key);
-    if (fallbackValue !== undefined && !dynamicTranslations[fallbackValue] && language !== FALLBACK_LANGUAGE) requestUiTranslations([fallbackValue]);
     return fallbackValue !== undefined ? (dynamicTranslations[fallbackValue] || fallbackValue) : key;
-  }, [language, dynamicTranslations, requestUiTranslations]);
+  }, [language, dynamicTranslations]);
 
   const tText = useCallback((text) => {
     if (typeof text !== 'string') return text;
