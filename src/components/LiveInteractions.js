@@ -41,7 +41,7 @@ function Action({ icon, label, color, fill = 'none', onPress }) {
 }
 
 function Heart({ offset, emoji, onDone }) {
-  const progress = useRef(new Animated.Value(0)).current;
+  const [progress] = useState(() => new Animated.Value(0));
   useEffect(() => {
     Animated.timing(progress, { toValue: 1, duration: 1600, useNativeDriver: true }).start(onDone);
   }, [onDone, progress]);
@@ -292,6 +292,8 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded, onCl
           {categoryLabel(live?.category) ? <Text style={styles.chip}>{categoryLabel(live.category)}</Text> : <View />}
           {live?.title ? <Text style={[styles.chip, styles.titleChip]} numberOfLines={1} translate={false}>{live.title}</Text> : null}
         </View>
+        {/* The callbacks below are deferred to user presses; their refs are never read during render. */}
+        {/* eslint-disable-next-line react-hooks/refs */}
         {requests.map((r) => (
           <View key={r.identity} style={styles.request}>
             <Text style={styles.pillText} translate={false}>🙋 {r.name}</Text>
@@ -299,6 +301,7 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded, onCl
             {pill('Refuser', () => { setRequests((list) => list.filter((x) => x.identity !== r.identity)); publish({ type: 'join-refused' }, true, r.identity).catch(() => {}); })}
           </View>
         ))}
+        {/* eslint-disable-next-line react-hooks/refs */}
         {guests.map((g) => (
           <View key={g.identity} style={styles.request}>
             <Text style={styles.pillText} translate={false}>🎤 {g.name}</Text>
