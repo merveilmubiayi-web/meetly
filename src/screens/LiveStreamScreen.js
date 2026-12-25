@@ -3,6 +3,7 @@ import { Platform, ScrollView, StyleSheet, View } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useI18nAlert } from '../i18n/useI18nAlert';
+import { useI18n } from '../i18n/I18nContext';
 import { I18nText as Text, I18nTextInput as TextInput, I18nTouchableOpacity as TouchableOpacity } from '../components/I18nText';
 import CameraPreview from '../components/CameraPreview';
 import { LIVE_CATEGORIES } from '../components/liveCategories';
@@ -13,6 +14,7 @@ const gradientStyle = Platform.select({ web: { backgroundImage: gradient }, defa
 
 export default function LiveStreamScreen({ navigation }) {
   const localizedAlert = useI18nAlert();
+  const { tFormat } = useI18n();
   const insets = useSafeAreaInsets();
   const [starting, setStarting] = useState(false);
   const [title, setTitle] = useState('');
@@ -113,7 +115,7 @@ export default function LiveStreamScreen({ navigation }) {
           <TouchableOpacity style={[styles.start, gradientStyle, starting && styles.disabled]} onPress={start} disabled={starting}>
             <Text style={styles.startText}>{starting ? 'Connexion…' : '◉  DÉMARRER LE DIRECT'}</Text>
           </TouchableOpacity>
-          <Text style={styles.footer}>{followers === null ? 'Votre direct sera visible par la communauté Meetly.' : `Votre direct sera visible par vos ${followers} abonnés et la communauté Meetly.`}</Text>
+          <Text style={styles.footer}>{followers === null ? 'Votre direct sera visible par la communauté Meetly.' : tFormat('Votre direct sera visible par vos {followers} abonnés et la communauté Meetly.', { followers })}</Text>
         </View>
       </ScrollView>
     </View>
