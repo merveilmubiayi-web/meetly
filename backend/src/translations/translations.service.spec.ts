@@ -19,7 +19,12 @@ describe('TranslationsService', () => {
     incrementRateLimit: jest.fn(),
   };
   const config = {
-    get: jest.fn((key: string, fallback = '') => key === 'DEEPL_AUTH_KEY' ? 'test-key:fx' : fallback),
+    get: jest.fn((key: string, fallback = '') => {
+      if (key === 'DEEPL_AUTH_KEY') return 'test-key:fx';
+      if (key === 'SUPABASE_URL') return 'https://example.supabase.co';
+      if (key === 'SUPABASE_ANON_KEY') return 'test-anon-key';
+      return fallback;
+    }),
   };
 
   beforeEach(() => {
@@ -43,6 +48,26 @@ describe('TranslationsService', () => {
 
   afterEach(() => {
     jest.restoreAllMocks();
+  });
+
+  it('checks legacy Supabase content through the authenticated user JWT and RLS', async () => {
+    const privateService = service as unknown as {
+      assertContentAccess: (userId: string, input: TranslateTextDto, token?: string) => Promise<void>;
+    };
+    database.post.findFirst.mockResolvedValue(null);
+    jest.spyOn(global, 'fetch')
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ id: 'user-1' }) } as Response)
+      .mockResolvedValueOnce({ ok: true, json: async () => [{ id: 'post-1', text: 'Hello', deleted_at: null, is_story: false }] } as Response);
+
+    await expect(privateService.assertContentAccess('user-1', {
+      text: 'Hello',
+      targetLanguage: 'fr',
+      contentType: 'post',
+      contentId: 'post-1',
+    }, 'supabase-user-token')).resolves.toBeUndefined();
+
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+    expect(String(jest.mocked(global.fetch).mock.calls[1][0])).toContain('/rest/v1/posts?');
   });
 
   it('reports only DeepL target languages available to the configured API key', async () => {
