@@ -784,8 +784,8 @@ export default function ChatScreen({ navigation, route }) {
                 })}
               </View>
             ) : (
-              !isMe && item.id ? (
-                <TranslatedContent text={item.text || ''} contentType="message" contentId={item.id} textStyle={[styles.messageText, styles.theirMessageText]} />
+              item.id ? (
+                <TranslatedContent text={item.text || ''} contentType="message" contentId={item.id} textStyle={[styles.messageText, isMe ? styles.myMessageText : styles.theirMessageText]} />
               ) : (
                 <Text translate={false} style={[styles.messageText, isMe ? styles.myMessageText : styles.theirMessageText]}>{item.text || ''}</Text>
               )
