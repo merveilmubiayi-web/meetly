@@ -67,7 +67,7 @@ describe('TranslationsService', () => {
     }, 'supabase-user-token')).resolves.toBeUndefined();
 
     expect(global.fetch).toHaveBeenCalledTimes(2);
-    expect(String(jest.mocked(global.fetch).mock.calls[1][0])).toContain('/rest/v1/posts?');
+    expect(global.fetch).toHaveBeenNthCalledWith(2, expect.stringContaining('/rest/v1/posts?'), expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer supabase-user-token' }) }));
   });
 
   it('reports only DeepL target languages available to the configured API key', async () => {
