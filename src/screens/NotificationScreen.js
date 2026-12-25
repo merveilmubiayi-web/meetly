@@ -106,7 +106,7 @@ function NotificationRow({ item, onPress, onDelete }) {
               <Text style={styles.timeText}>{formatTime(item.created_at, tText, tFormat, language)}</Text>
             </View>
             {item.message ? (
-              <Text style={styles.messageText} numberOfLines={2}>{item.message}</Text>
+              <TranslatedContent text={item.message} contentType="notification" contentId={item.id} textStyle={styles.messageText} />
             ) : null}
           </View>
 
