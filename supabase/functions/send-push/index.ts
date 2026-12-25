@@ -20,7 +20,7 @@ type Msg = Record<string, unknown>;
 async function nameOf(userId?: string | null) {
   if (!userId) return 'Meetly';
   const { data } = await admin.from('profiles').select('name, username').eq('id', userId).maybeSingle();
-  return data?.name || data?.username || 'Quelqu’un';
+  return data?.name || data?.username || 'Meetly';
 }
 
 const PUSH_COPY: Record<string, Record<string, string>> = {
@@ -140,7 +140,7 @@ Deno.serve(async (req) => {
         });
       }
     } else if (table === 'notifications') {
-      // Les messages ont leur propre webhook (avec le contenu) : on évite le doublon
+      // Les messages ont leur propre webhook : éviter le doublon de notification.
       if (record.type === 'message' || record.type === 'call') return new Response('ignored');
       const actor = await nameOf(record.sender_id);
       const recipientTokens = await tokensFor([record.recipient_id]);
