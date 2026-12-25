@@ -126,7 +126,7 @@ describe('TranslationsService', () => {
     const result = await service.translate('user-1', {
       text: 'Hello @friend https://example.com/path',
       targetLanguage: 'fr',
-      contentType: 'message',
+      contentType: 'post',
       contentId: '00000000-0000-4000-8000-000000000001',
     });
 
