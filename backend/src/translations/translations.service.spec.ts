@@ -6,6 +6,11 @@ import { TranslateTextDto } from './dto/translate-text.dto';
 describe('TranslationsService', () => {
   let service: TranslationsService;
   const database = {
+    message: { findFirst: jest.fn() },
+    post: { findFirst: jest.fn() },
+    comment: { findFirst: jest.fn() },
+    story: { findFirst: jest.fn() },
+    userBlock: { findFirst: jest.fn() },
     contentTranslation: {
       findUnique: jest.fn(),
       findMany: jest.fn(),
@@ -38,7 +43,7 @@ describe('TranslationsService', () => {
     service = new TranslationsService(config as never, database as never, redis as never);
     const privateService = service as unknown as {
       getLanguages: () => Promise<Array<{ language: string; name: string; supportsTarget: boolean }>>;
-      assertContentAccess: (userId: string, input: TranslateTextDto) => Promise<void>;
+      assertContentAccess: (userId: string, input: TranslateTextDto, token?: string) => Promise<void>;
     };
     jest.spyOn(privateService, 'getLanguages').mockResolvedValue([
       { language: 'FR', name: 'French', supportsTarget: true },
