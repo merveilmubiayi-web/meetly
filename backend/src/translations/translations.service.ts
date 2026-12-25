@@ -117,17 +117,27 @@ export class TranslationsService {
       ],
     };
 
-    if (input.contentType === 'message') {
+    if (input.contentType === 'message' || input.contentType === 'poll') {
+      const isPoll = input.contentType === 'poll';
       const message = await this.database.message.findFirst({
         where: {
           id: input.contentId,
-          body: input.text,
+          ...(!isPoll ? { body: input.text } : {}),
           deletedAt: null,
           conversation: { members: { some: { userId, leftAt: null } } },
         },
-        select: { id: true, senderId: true },
+        select: { id: true, senderId: true, ...(isPoll ? { body: true } : {}) },
       });
-      if (!message) return this.assertSupabaseContentAccess(userId, input, supabaseAccessToken);
+      if (!message) {
+        if (isPoll) throw new ForbiddenException('Poll translation is not permitted');
+        return this.assertSupabaseContentAccess(userId, input, supabaseAccessToken);
+      }
+      if (isPoll) {
+        let poll: { question?: string; options?: Array<{ text?: string }> } | null = null;
+        try { poll = JSON.parse(String((message as { body?: string }).body || '')) as typeof poll; } catch { poll = null; }
+        const pollTexts = [poll?.question, ...(poll?.options || []).map((option) => option.text)].filter(Boolean);
+        if (!pollTexts.includes(input.text)) throw new ForbiddenException('Poll translation is not permitted');
+      }
       if (message.senderId !== userId) {
         const blocked = await this.database.userBlock.findFirst({
           where: {
