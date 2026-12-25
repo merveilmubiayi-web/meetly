@@ -309,6 +309,8 @@ const rows = [
   ['Activés', 'Enabled', 'Activados', 'Ativados', 'Aktiviert', 'Attivati', 'مفعّلة'],
   ['Coupé', 'Muted', 'Silenciado', 'Desligado', 'Stummgeschaltet', 'Disattivato', 'مكتوم'],
   ['Audience', 'Audience', 'Audiencia', 'Público', 'Publikum', 'Pubblico', 'الجمهور'],
+  ['Vous envoyez trop de commentaires. Réessayez dans quelques secondes.', 'You are sending comments too quickly. Try again in a few seconds.', 'Estás enviando comentarios demasiado rápido. Inténtalo de nuevo en unos segundos.', 'Você está enviando comentários muito rápido. Tente novamente em alguns segundos.', 'Du sendest Kommentare zu schnell. Versuche es in einigen Sekunden erneut.', 'Stai inviando commenti troppo velocemente. Riprova tra qualche secondo.', 'أنت ترسل التعليقات بسرعة كبيرة. حاول مرة أخرى بعد بضع ثوانٍ.'],
+  ['Impossible d’envoyer le commentaire. Réessayez.', 'Could not send the comment. Please try again.', 'No se pudo enviar el comentario. Inténtalo de nuevo.', 'Não foi possível enviar o comentário. Tente novamente.', 'Kommentar konnte nicht gesendet werden. Bitte versuche es erneut.', 'Impossibile inviare il commento. Riprova.', 'تعذّر إرسال التعليق. حاول مرة أخرى.'],
 ];
 
 const existingUiText = new Set([...rows, ...socialRows, ...screenRows].map((row) => row[0]));
