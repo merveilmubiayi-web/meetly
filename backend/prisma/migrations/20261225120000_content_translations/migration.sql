@@ -3,7 +3,7 @@ CREATE TABLE "content_translations" (
   "source_hash" CHAR(64) NOT NULL,
   "source_language" VARCHAR(35),
   "target_language" VARCHAR(35) NOT NULL,
-  "source_text" TEXT NOT NULL,
+  "source_text" TEXT,
   "translated_text" TEXT NOT NULL,
   "content_type" VARCHAR(20) NOT NULL,
   "content_id" UUID,
