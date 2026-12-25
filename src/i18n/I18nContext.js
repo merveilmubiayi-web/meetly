@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { I18nManager } from 'react-native';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../lib/supabase';
@@ -25,6 +25,9 @@ export function I18nProvider({ children }) {
   const [languageOverride, setLanguageOverride] = useState(null);
   const [savedLanguage, setSavedLanguage] = useState(null);
   const [dynamicTranslations, setDynamicTranslations] = useState({});
+  const pendingUiTranslationsRef = useRef(new Set());
+  const uiTranslationTimerRef = useRef(null);
+  const flushUiTranslationsRef = useRef(null);
   const userId = user?.id;
 
   useEffect(() => {
@@ -83,9 +86,48 @@ export function I18nProvider({ children }) {
           break;
         }
       }
-      if (active) setDynamicTranslations(translatedMap);
+      if (active) setDynamicTranslations((previous) => ({ ...previous, ...translatedMap }));
     })();
     return () => { active = false; };
+  }, [userId, language]);
+
+
+  const requestUiTranslations = useCallback((texts) => {
+    if (!userId || language === FALLBACK_LANGUAGE) return;
+    [...new Set((texts || []).filter((value) => typeof value === 'string' && value.trim()))]
+      .forEach((value) => {
+        if (!dynamicTranslations[value]) pendingUiTranslationsRef.current.add(value);
+      });
+    if (!pendingUiTranslationsRef.current.size || uiTranslationTimerRef.current) return;
+    uiTranslationTimerRef.current = setTimeout(() => {
+      uiTranslationTimerRef.current = null;
+      flushUiTranslationsRef.current?.();
+    }, 60);
+  }, [userId, language, dynamicTranslations]);
+
+  flushUiTranslationsRef.current = async () => {
+    const batch = [...pendingUiTranslationsRef.current].slice(0, 50);
+    batch.forEach((value) => pendingUiTranslationsRef.current.delete(value));
+    if (!batch.length || !userId || language === FALLBACK_LANGUAGE) return;
+    try {
+      const result = await translationApi.translateInterface({ targetLanguage: language, texts: batch });
+      const translatedMap = {};
+      batch.forEach((source, index) => { translatedMap[source] = result.translations?.[index] || source; });
+      setDynamicTranslations((previous) => ({ ...previous, ...translatedMap }));
+    } catch (error) {
+      console.warn('A UI text could not be translated:', error.message);
+    }
+    if (pendingUiTranslationsRef.current.size && !uiTranslationTimerRef.current) {
+      uiTranslationTimerRef.current = setTimeout(() => {
+        uiTranslationTimerRef.current = null;
+        flushUiTranslationsRef.current?.();
+      }, 80);
+    }
+  };
+
+  useEffect(() => () => {
+    if (uiTranslationTimerRef.current) clearTimeout(uiTranslationTimerRef.current);
+    pendingUiTranslationsRef.current.clear();
   }, [userId, language]);
 
   const t = useCallback((key) => {
@@ -113,7 +155,7 @@ export function I18nProvider({ children }) {
     tText(text),
   ), [tText]);
 
-  const value = useMemo(() => ({ language, setLanguage, t, tText, tFormat, isRTL: language === 'ar' }), [language, setLanguage, t, tText, tFormat]);
+  const value = useMemo(() => ({ language, setLanguage, t, tText, tFormat, isRTL: language === 'ar', requestUiTranslations }), [language, setLanguage, t, tText, tFormat, requestUiTranslations]);
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }
