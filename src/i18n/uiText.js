@@ -1,5 +1,6 @@
 import { socialRows } from './uiTextSocial';
 import { screenRows } from './uiTextScreens';
+import { extractedUiText } from './uiTextExtracted';
 
 const rows = [
   ['Accueil', 'Home', 'Inicio', 'Início', 'Startseite', 'Home', 'الرئيسية'],
@@ -309,6 +310,9 @@ const rows = [
   ['Coupé', 'Muted', 'Silenciado', 'Desligado', 'Stummgeschaltet', 'Disattivato', 'مكتوم'],
   ['Audience', 'Audience', 'Audiencia', 'Público', 'Publikum', 'Pubblico', 'الجمهور'],
 ];
+
+const existingUiText = new Set([...rows, ...socialRows, ...screenRows].map((row) => row[0]));
+rows.push(...extractedUiText.filter((text) => !existingUiText.has(text)).map((text) => [text]));
 
 rows.push(
   ['Traduit automatiquement · Voir l’original', 'Automatically translated · See original', 'Traducido automáticamente · Ver original', 'Traduzido automaticamente · Ver original', 'Automatisch übersetzt · Original anzeigen', 'Tradotto automaticamente · Vedi originale', 'ترجمة تلقائية · عرض النص الأصلي'],
