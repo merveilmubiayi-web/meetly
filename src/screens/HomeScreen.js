@@ -27,7 +27,6 @@ import {
   SearchIcon,
   HeartIcon,
   CommentIcon,
-  SendIcon,
   BellIcon,
   ShareIcon,
   BookmarkIcon,
@@ -871,7 +870,7 @@ export default function HomeScreen({ navigation, route }) {
               <Text style={styles.feedCount} translate={false}>{item.commentsCount || (commentsByPost[item.id] || []).length || 0}</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.feedAction} onPress={() => handleShare(item)} accessibilityLabel="Partager la publication">
-              <SendIcon size={22} color="#ffffff" />
+              <ShareIcon size={22} color="#ffffff" />
             </TouchableOpacity>
           </View>
           <TouchableOpacity style={styles.feedAction} onPress={() => toggleSavePost(item)}
