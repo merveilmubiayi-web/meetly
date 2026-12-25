@@ -1,5 +1,5 @@
 import React from 'react';
-import { Text as NativeText, TextInput as NativeTextInput, TouchableOpacity as NativeTouchableOpacity } from 'react-native';
+import { StyleSheet, Text as NativeText, TextInput as NativeTextInput, TouchableOpacity as NativeTouchableOpacity } from 'react-native';
 import { useI18n } from '../i18n/I18nContext';
 
 function translateChildren(children, tText) {
@@ -14,7 +14,8 @@ function translateChildren(children, tText) {
 
 export function I18nText({ children, translate = true, ...props }) {
   const { tText, language } = useI18n();
-  const directionStyle = language === 'ar' ? { writingDirection: 'rtl', textAlign: 'right' } : null;
+  const resolvedStyle = StyleSheet.flatten(props.style) || {};
+  const directionStyle = language === 'ar' ? { writingDirection: 'rtl', textAlign: resolvedStyle.textAlign || 'right' } : null;
   return <NativeText {...props} style={[props.style, directionStyle]}>{translate ? translateChildren(children, tText) : children}</NativeText>;
 }
 
@@ -23,7 +24,8 @@ export const I18nTextInput = React.forwardRef(function I18nTextInput(
   ref
 ) {
   const { tText, language } = useI18n();
-  const directionStyle = language === 'ar' ? { writingDirection: 'rtl', textAlign: 'right' } : null;
+  const resolvedStyle = StyleSheet.flatten(props.style) || {};
+  const directionStyle = language === 'ar' ? { writingDirection: 'rtl', textAlign: resolvedStyle.textAlign || 'right' } : null;
   return (
     <NativeTextInput
       {...props}
