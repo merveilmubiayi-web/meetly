@@ -97,6 +97,44 @@ describe('TranslationsService', () => {
     expect(global.fetch).toHaveBeenNthCalledWith(2, expect.stringContaining('/rest/v1/live_comments?'), expect.anything());
   });
 
+  it('checks only the sender block relationship for group message translations', async () => {
+    const privateService = service as unknown as {
+      assertContentAccess: (userId: string, input: TranslateTextDto, token?: string) => Promise<void>;
+    };
+    database.message.findFirst.mockResolvedValue({ id: 'message-1', senderId: 'sender-1' });
+    database.userBlock.findFirst.mockResolvedValue(null);
+
+    await expect(privateService.assertContentAccess('user-1', {
+      text: 'Hello group',
+      targetLanguage: 'fr',
+      contentType: 'message',
+      contentId: '00000000-0000-4000-8000-000000000001',
+    })).resolves.toBeUndefined();
+
+    expect(database.userBlock.findFirst).toHaveBeenCalledWith({
+      where: { OR: [
+        { blockerId: 'user-1', blockedId: 'sender-1' },
+        { blockerId: 'sender-1', blockedId: 'user-1' },
+      ] },
+      select: { blockerId: true },
+    });
+  });
+
+  it('rejects translation when the message sender is blocked', async () => {
+    const privateService = service as unknown as {
+      assertContentAccess: (userId: string, input: TranslateTextDto, token?: string) => Promise<void>;
+    };
+    database.message.findFirst.mockResolvedValue({ id: 'message-1', senderId: 'sender-1' });
+    database.userBlock.findFirst.mockResolvedValue({ blockerId: 'user-1' });
+
+    await expect(privateService.assertContentAccess('user-1', {
+      text: 'Blocked sender message',
+      targetLanguage: 'fr',
+      contentType: 'message',
+      contentId: '00000000-0000-4000-8000-000000000001',
+    })).rejects.toThrow('Message translation is not permitted');
+  });
+
   it('serves content translations from Redis before querying PostgreSQL', async () => {
     const privateService = service as unknown as {
       assertContentAccess: (userId: string, input: TranslateTextDto) => Promise<void>;
