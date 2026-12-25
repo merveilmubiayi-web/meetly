@@ -176,6 +176,9 @@ export default function AccountSettingsScreen({ navigation, route }) {
         await backendPatch('/profiles/me', { language: previous }).catch(() => undefined);
         throw error;
       }
+      if ((previous === 'ar') !== (code === 'ar')) {
+        localizedAlert('Redémarrage nécessaire', 'Fermez puis relancez Meetly pour appliquer la direction de l’interface.');
+      }
     } catch (error) {
       console.error('Erreur sauvegarde langue :', error);
       setLanguage(previous);
