@@ -817,6 +817,7 @@ export default function HomeScreen({ navigation, route }) {
     const isReactionActive = Boolean(userReactionObj || isLiked);
     const reactionColor = userReactionObj ? userReactionObj.color : isLiked ? '#fe2c55' : '#ffffff';
     const reactionIcon = <HeartIcon size={20} color={reactionColor} filled={isReactionActive} />;
+    const postContent = item.text || item.caption || '';
     return (
       <View style={styles.postContainer}>
         <View style={styles.postHeader}>
@@ -829,7 +830,7 @@ export default function HomeScreen({ navigation, route }) {
             <Text style={styles.moreButtonText}>•••</Text>
           </TouchableOpacity>
         </View>
-        {item.caption ? <TranslatedContent text={item.caption} contentType="post" contentId={item.id} textStyle={styles.postCaption} /> : null}
+        {postContent ? <TranslatedContent text={postContent} contentType="post" contentId={item.id} textStyle={styles.postCaption} /> : null}
         {item.type === 'image' && item.mediaUrl ? (
           <Image source={{ uri: item.mediaUrl }} style={styles.postMedia} resizeMode="cover" accessibilityLabel={tFormat('Image publiée par {name}', { name: item.authorName || tText('l’auteur') })} />
         ) : null}
