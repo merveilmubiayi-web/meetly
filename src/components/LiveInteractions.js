@@ -81,7 +81,7 @@ function RequestRows({ requests, guests, onGuestAction, onRefuse }) {
 // Couche transparente posée sur la vidéo : toucher = like, commentaires en bas, invités.
 export default function LiveInteractions({ room, roomName, isHost, onEnded, onClose, hostControls }) {
   const insets = useSafeAreaInsets();
-  const { language } = useI18n();
+  const { language, tFormat } = useI18n();
   const [live, setLive] = useState(null);
   const [translatedTitle, setTranslatedTitle] = useState(null);
   const [host, setHost] = useState(null);
@@ -293,7 +293,7 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded, onCl
     const base = Platform.OS === 'web' ? window.location.origin : WEB_URL;
     const url = `${base}/?live=${encodeURIComponent(roomName)}`;
     try {
-      if (Platform.OS !== 'web') await Share.share({ message: `Regarde ce live sur Meetly : ${url}` });
+      if (Platform.OS !== 'web') await Share.share({ message: tFormat('Regarde ce live sur Meetly : {url}', { url }) });
       else if (navigator.share) await navigator.share({ title: 'Live Meetly', url });
       else { await navigator.clipboard.writeText(url); setNotice('Lien copié.'); }
     } catch { /* partage annulé */ }
@@ -345,7 +345,7 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded, onCl
             <Text style={styles.hostName} numberOfLines={1} translate={false}>{host?.name || ' '}</Text>
             <View style={styles.liveLine}>
               <Text style={styles.liveTag} translate={false}>LIVE</Text>
-              <Text style={styles.spectators} numberOfLines={1}>{`${viewers} spectateurs`}</Text>
+              <Text style={styles.spectators} numberOfLines={1}>{tFormat('{count} spectateurs', { count: viewers })}</Text>
             </View>
           </View>
           <Text style={styles.eye} translate={false}>👁 {viewers}</Text>
