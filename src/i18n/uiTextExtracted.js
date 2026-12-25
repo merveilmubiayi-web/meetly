@@ -581,4 +581,7 @@ export const extractedUiText = [
   "Merci beaucoup 🙏",
   "Je suis occupé pour le moment ⏳",
   "Aujourd’hui",
+  "Le son est géré par votre appareil.",
+  "Impossible de retourner la caméra.",
+  "Session introuvable",
 ];
