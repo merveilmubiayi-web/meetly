@@ -101,7 +101,7 @@ function NotificationRow({ item, onPress, onDelete }) {
           <View style={styles.cardContent}>
             <View style={styles.cardHeader}>
               <Text style={styles.senderName} numberOfLines={1}>
-                <Text style={{ fontWeight: '800', color: '#f0f0f2' }}>{senderName} </Text>
+                <Text translate={false} style={{ fontWeight: '800', color: '#f0f0f2' }}>{senderName} </Text>
                 <Text style={{ color: '#b0b0bb', fontWeight: '400' }}>{meta.label}</Text>
               </Text>
               <Text style={styles.timeText}>{formatTime(item.created_at, tText, tFormat, language)}</Text>
