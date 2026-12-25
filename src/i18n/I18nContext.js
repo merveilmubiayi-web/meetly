@@ -28,6 +28,8 @@ export function I18nProvider({ children }) {
   const pendingUiTranslationsRef = useRef(new Set());
   const uiTranslationTimerRef = useRef(null);
   const flushUiTranslationsRef = useRef(null);
+  const currentLanguageRef = useRef(language);
+  currentLanguageRef.current = language;
   const userId = user?.id;
 
   useEffect(() => {
@@ -64,31 +66,12 @@ export function I18nProvider({ children }) {
   }, [language]);
 
   useEffect(() => {
-    if (!userId || !['sw', 'ln', 'zh'].includes(language)) { setDynamicTranslations({}); return undefined; }
-    let active = true;
-    const collect = (value, output = []) => {
-      if (typeof value === 'string') output.push(value);
-      else if (value && typeof value === 'object') Object.values(value).forEach((child) => collect(child, output));
-      return output;
-    };
-    const baseDictionary = TRANSLATIONS[FALLBACK_LANGUAGE] || {};
-    const uiDictionary = UI_TEXT_TRANSLATIONS[FALLBACK_LANGUAGE] || {};
-    const allTexts = [...new Set([...collect(baseDictionary), ...Object.keys(uiDictionary)])];
-    (async () => {
-      const translatedMap = {};
-      for (let index = 0; index < allTexts.length; index += 50) {
-        const chunk = allTexts.slice(index, index + 50);
-        try {
-          const result = await translationApi.translateInterface({ targetLanguage: language, texts: chunk });
-          (result.translations || []).forEach((value, offset) => { translatedMap[chunk[offset]] = value; });
-        } catch (error) {
-          if (active) console.warn('Dynamic interface translation unavailable:', error.message);
-          break;
-        }
-      }
-      if (active) setDynamicTranslations((previous) => ({ ...previous, ...translatedMap }));
-    })();
-    return () => { active = false; };
+    setDynamicTranslations({});
+    pendingUiTranslationsRef.current.clear();
+    if (uiTranslationTimerRef.current) {
+      clearTimeout(uiTranslationTimerRef.current);
+      uiTranslationTimerRef.current = null;
+    }
   }, [userId, language]);
 
 
@@ -113,7 +96,7 @@ export function I18nProvider({ children }) {
       const result = await translationApi.translateInterface({ targetLanguage: language, texts: batch });
       const translatedMap = {};
       batch.forEach((source, index) => { translatedMap[source] = result.translations?.[index] || source; });
-      setDynamicTranslations((previous) => ({ ...previous, ...translatedMap }));
+      if (currentLanguageRef.current === language) setDynamicTranslations((previous) => ({ ...previous, ...translatedMap }));
     } catch (error) {
       console.warn('A UI text could not be translated:', error.message);
     }
@@ -133,12 +116,16 @@ export function I18nProvider({ children }) {
   const t = useCallback((key) => {
     const dict = TRANSLATIONS[language] || TRANSLATIONS[FALLBACK_LANGUAGE];
     const value = lookup(dict, key);
-    if (value !== undefined) return dynamicTranslations[value] || value;
+    if (value !== undefined) {
+      if (!dynamicTranslations[value] && language !== FALLBACK_LANGUAGE) requestUiTranslations([value]);
+      return dynamicTranslations[value] || value;
+    }
     // Langue non traduite ou clé manquante : repli sur le français, puis sur
     // la clé elle-même pour ne jamais laisser un bouton vide.
     const fallbackValue = lookup(TRANSLATIONS[FALLBACK_LANGUAGE], key);
+    if (fallbackValue !== undefined && !dynamicTranslations[fallbackValue] && language !== FALLBACK_LANGUAGE) requestUiTranslations([fallbackValue]);
     return fallbackValue !== undefined ? (dynamicTranslations[fallbackValue] || fallbackValue) : key;
-  }, [language, dynamicTranslations]);
+  }, [language, dynamicTranslations, requestUiTranslations]);
 
   const tText = useCallback((text) => {
     if (typeof text !== 'string') return text;
