@@ -29,7 +29,7 @@ export default function TranslatedContent({ text, contentType, contentId, textSt
   return (
     <View style={containerStyle}>
       {prefix ? <Text translate={false} style={textStyle} numberOfLines={1}>{prefix}</Text> : null}
-      <Text translate={false} style={textStyle} numberOfLines={numberOfLines}>{displayedText}</Text>
+      <Text translate={false} style={prefix ? [textStyle, { flex: 1 }] : textStyle} numberOfLines={numberOfLines}>{displayedText}</Text>
       {translatedText && showToggle ? (
         <TouchableOpacity onPress={(event) => { event?.stopPropagation?.(); setOriginalKey(showOriginal ? null : translationKey); }} accessibilityRole="button">
           <Text style={{ color: '#a78bfa', fontSize: 11, marginTop: 4 }}>
