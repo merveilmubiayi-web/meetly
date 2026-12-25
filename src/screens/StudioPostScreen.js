@@ -1,6 +1,6 @@
 import * as ImagePicker from 'expo-image-picker';
 import { useState } from 'react';
-import { Image, SafeAreaView, StatusBar, StyleSheet, View } from 'react-native';
+import { Image, SafeAreaView, StatusBar, StyleSheet, View, Platform } from 'react-native';
 import { useI18nAlert } from '../i18n/useI18nAlert';
 import { I18nText as Text, I18nTextInput as TextInput, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
 import GlassIconBadge from '../components/GlassIconBadge';
@@ -139,19 +139,19 @@ export default function StudioPostScreen({ navigation, route }) {
   };
 
   return (
-    <SafeAreaView style={[styles.container, themeStyles.screen]}>
-      <StatusBar barStyle={themeStyles.statusBar} backgroundColor={themeStyles.theme.background} />
+    <SafeAreaView style={[styles.container]}>
+      <StatusBar barStyle={themeStyles.statusBar} backgroundColor="#0e101a" />
       
-      <View style={[styles.header, themeStyles.header]}>
+      <View style={[styles.header]}>
         <TouchableOpacity onPress={() => navigation.goBack()}>
-          <Text style={[styles.backIcon, themeStyles.text]}>◁</Text>
+          <Text style={[styles.backIcon, themeStyles.text]}>‹</Text>
         </TouchableOpacity>
         <Text style={[styles.headerTitle, themeStyles.text]}>{isStory ? 'Créer une story' : contentType ? 'Créer une publication' : 'Nouveau contenu'}</Text>
         <View style={{ width: 24 }} />
       </View>
 
       {!contentType ? (
-        <View style={[styles.card, themeStyles.card]}>
+        <View style={[styles.card]}>
           <Text style={[styles.label, themeStyles.text]}>Choisir le type</Text>
           {[['image', '▧', 'Image'], ['text', 'T', 'Texte'], ['video', '▶', 'Vidéo'], ['story', '○', 'Story'], ['live', '●', 'Live']].map(([type, icon, label]) => (
             <TouchableOpacity key={type} style={styles.optionButton} onPress={() => selectType(type)}>
@@ -159,10 +159,10 @@ export default function StudioPostScreen({ navigation, route }) {
             </TouchableOpacity>
           ))}
         </View>
-      ) : <View style={[styles.card, themeStyles.card]}>
+      ) : <View style={[styles.card]}>
         <Text style={[styles.label, themeStyles.text]}>{isStory ? 'Image de la story' : isVideo ? 'Vidéo' : 'Légende'}</Text>
         <TextInput
-          style={[styles.input, themeStyles.input]}
+          style={[styles.input]}
           placeholder={isVideo ? 'Légende de la vidéo...' : isStory ? 'Ajoute une légende (optionnel)...' : 'Exprime ton moment...'}
           placeholderTextColor={themeStyles.theme.textSecondary}
           value={caption}
@@ -205,26 +205,48 @@ export default function StudioPostScreen({ navigation, route }) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0a0a0c' },
+const gradient = 'linear-gradient(90deg, #6d5cf6, #a855f7)';
+const gradientStyle = Platform.select({ web: { backgroundImage: gradient }, default: { experimental_backgroundImage: gradient } });
+
+const baseStyles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#0d1224' },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: 1, borderColor: 'rgba(255,255,255,0.05)' },
   backIcon: { color: '#fff', fontSize: 20 },
   headerTitle: { color: '#fff', fontWeight: '700', fontSize: 16 },
-  card: { margin: 16, backgroundColor: '#141418', borderRadius: 16, padding: 16 },
+  card: { margin: 16, backgroundColor: '#171d33', borderRadius: 16, padding: 16 },
   label: { color: '#f0f0f2', fontWeight: '700', marginBottom: 8 },
-  input: { minHeight: 120, backgroundColor: '#0a0a0c', borderRadius: 12, color: '#fff', padding: 12, textAlignVertical: 'top' },
-  helper: { color: '#8a8a9a', marginTop: 10, lineHeight: 18 },
-  uploadButton: { marginTop: 12, backgroundColor: '#141418', borderWidth: 1, borderColor: '#a613c4', borderRadius: 12, paddingVertical: 10, alignItems: 'center' },
+  input: { minHeight: 120, backgroundColor: '#0d1224', borderRadius: 12, color: '#fff', padding: 12, textAlignVertical: 'top' },
+  helper: { color: '#9aa0b4', marginTop: 10, lineHeight: 18 },
+  uploadButton: { marginTop: 12, backgroundColor: '#171d33', borderWidth: 1, borderColor: '#7c5ce8', borderRadius: 12, paddingVertical: 10, alignItems: 'center' },
   uploadButtonText: { color: '#fff', fontWeight: '700' },
   previewContainer: { position: 'relative', marginTop: 12 },
   previewImage: { width: '100%', height: 180, borderRadius: 12 },
-  videoPreviewBox: { width: '100%', height: 140, borderRadius: 12, backgroundColor: '#1f1f28', justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
-  videoIcon: { fontSize: 32, color: '#a613c4', marginBottom: 6 },
+  videoPreviewBox: { width: '100%', height: 140, borderRadius: 12, backgroundColor: '#222a45', justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
+  videoIcon: { fontSize: 32, color: '#7c5ce8', marginBottom: 6 },
   videoSelectedText: { color: '#fff', fontWeight: '600', fontSize: 13 },
   removeMediaButton: { position: 'absolute', top: 8, right: 8, backgroundColor: 'rgba(0,0,0,0.7)', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4 },
   removeMediaText: { color: '#ef4444', fontWeight: '700', fontSize: 12 },
   publishButton: { marginTop: 16, backgroundColor: '#000000', borderWidth: 1, borderColor: '#ffffff', borderRadius: 12, paddingVertical: 12, alignItems: 'center' },
   publishButtonText: { color: '#fff', fontWeight: '700' },
-  optionButton: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#0a0a0c', borderRadius: 12, padding: 16, marginTop: 10 },
+  optionButton: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#0d1224', borderRadius: 12, padding: 16, marginTop: 10 },
   optionText: { color: '#fff', fontWeight: '700', marginLeft: 12, fontSize: 16 },
 });
+
+// Habillage de la refonte : seules les propriétés listées changent.
+const overrides = StyleSheet.create({
+  container: { backgroundColor: '#0e101a' },
+  header: { backgroundColor: '#0e101a', borderBottomColor: '#1f2333' },
+  backIcon: { color: '#fff', fontSize: 34 },
+  headerTitle: { color: '#fff', fontSize: 20, fontWeight: '800' },
+  card: { borderRadius: 18, borderWidth: 1, borderColor: '#262b3f', backgroundColor: '#161927', padding: 16 },
+  label: { color: '#fff', fontWeight: '800', fontSize: 16 },
+  input: { color: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#2a2f44', backgroundColor: '#0e101a', outlineStyle: 'none' },
+  optionButton: { borderRadius: 14, borderWidth: 1, borderColor: '#2a2f44', backgroundColor: '#1b1f30' },
+  optionText: { color: '#fff', fontWeight: '700' },
+  uploadButton: { borderRadius: 14, borderWidth: 1, borderStyle: 'dashed', borderColor: '#7c5cf6', backgroundColor: 'transparent' },
+  uploadButtonText: { color: '#c4b5fd', fontWeight: '700' },
+  publishButton: { ...gradientStyle, minHeight: 52, borderRadius: 14, backgroundColor: '#8b5cf6' },
+  publishButtonText: { color: '#fff', fontWeight: '800' },
+});
+const styles = { ...baseStyles };
+Object.keys(overrides).forEach((key) => { styles[key] = StyleSheet.flatten([baseStyles[key], overrides[key]]); });
