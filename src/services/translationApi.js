@@ -6,4 +6,6 @@ export const translationApi = {
     backendPost('/translations/translate', { text, targetLanguage, contentType, contentId }),
   translateInterface: ({ targetLanguage, texts }) =>
     backendPost('/translations/interface', { targetLanguage, texts }),
+  translateLiveComment: ({ text, targetLanguage }) =>
+    backendPost('/translations/live-comment', { text, targetLanguage }),
 };
