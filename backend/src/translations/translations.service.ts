@@ -260,6 +260,52 @@ export class TranslationsService {
     await this.database.contentTranslation.deleteMany({ where: { expiresAt: { lt: new Date() } } });
   }
 
+  async translateLiveComment(userId: string, input: { text: string; targetLanguage: string }) {
+    const text = input.text.trim();
+    if (!text) throw new BadRequestException('Text cannot be empty');
+    const targetCode = LANGUAGE_CODES[input.targetLanguage.split('-')[0]];
+    if (!targetCode) throw new BadRequestException('Unsupported target language');
+    const rate = await this.redis.incrementRateLimit('live-comment-translation:' + userId, 60_000, 120, 60_000);
+    if (rate?.isBlocked) throw new ServiceUnavailableException('Translation rate limit reached');
+    const languages = await this.getLanguages();
+    const targetEntry = languages.find((item) => item.language.toUpperCase() === targetCode || item.language.toUpperCase().startsWith(targetCode + '-'));
+    if (!targetEntry?.supportsTarget) throw new BadRequestException('This language is not currently available in the configured DeepL API plan');
+    const sourceHash = this.hash('live_comment:' + text);
+    const redisKey = 'meetly:live-comment:v1:' + sourceHash + ':' + targetEntry.language;
+    const cached = await this.redis.getJson<{ translatedText: string; sourceLanguage: string | null }>(redisKey);
+    if (cached) return { ...cached, targetLanguage: targetEntry.language, provider: 'deepl', cached: true };
+    if (!this.apiKey) throw new ServiceUnavailableException('Translation service is not configured');
+    const protectedTokens: string[] = [];
+    const protectedText = text.replace(/https?:\/\/[^\s]+|www\.[^\s]+|@[A-Za-z0-9_.-]+|\{[A-Za-z0-9_]+\}/g, (token) => {
+      const marker = 'MEETLYTOKEN' + protectedTokens.length + 'X';
+      protectedTokens.push(token);
+      return marker;
+    });
+    let response: Response;
+    try {
+      response = await fetch(this.baseUrl + '/v2/translate', {
+        method: 'POST',
+        headers: { Authorization: 'DeepL-Auth-Key ' + this.apiKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: [protectedText], target_lang: targetEntry.language }),
+        signal: AbortSignal.timeout(12000),
+      });
+    } catch {
+      throw new ServiceUnavailableException('Translation provider is temporarily unreachable');
+    }
+    if (!response.ok) {
+      if (response.status === 456) throw new ServiceUnavailableException('DeepL API usage limit reached');
+      if (response.status === 429) throw new ServiceUnavailableException('DeepL API rate limit reached');
+      throw new BadGatewayException('Translation provider rejected the request');
+    }
+    const payload = await response.json() as DeepLResponse;
+    const result = payload.translations?.[0];
+    if (!result?.text) throw new BadGatewayException('Translation provider returned an empty result');
+    const translatedText = protectedTokens.reduce((value, token, index) => value.replace('MEETLYTOKEN' + index + 'X', token), result.text);
+    const value = { translatedText, sourceLanguage: result.detected_source_language ?? null };
+    await this.redis.setJson(redisKey, value, 60 * 60 * 24);
+    return { ...value, targetLanguage: targetEntry.language, provider: 'deepl', cached: false };
+  }
+
   async translateInterface(userId: string, targetLanguageInput: string, texts: string[]) {
     const targetCode = LANGUAGE_CODES[targetLanguageInput.split('-')[0]];
     if (!targetCode) throw new BadRequestException('Unsupported interface language');
