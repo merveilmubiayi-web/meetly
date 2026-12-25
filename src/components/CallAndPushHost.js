@@ -26,13 +26,6 @@ function normalizeCall(call) {
 
 export default function CallAndPushHost({ navigationRef, userId }) {
   const { tText } = useI18n();
-  const pushLabels = {
-    notifications: tText('Notifications'),
-    messages: tText('Messages'),
-    calls: tText('Appels'),
-    reply: tText('Répondre'),
-    decline: tText('Refuser'),
-  };
   const [incoming, setIncoming] = useState(null);
   const incomingRef = useRef(null);
 
@@ -88,9 +81,16 @@ export default function CallAndPushHost({ navigationRef, userId }) {
 
   useEffect(() => {
     if (!pushSupported || !userId) return undefined;
-    registerForPush(pushLabels);
+    const labels = {
+      notifications: tText('Notifications'),
+      messages: tText('Messages'),
+      calls: tText('Appels'),
+      reply: tText('Répondre'),
+      decline: tText('Refuser'),
+    };
+    registerForPush(labels);
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') registerForPush(pushLabels);
+      if (state === 'active') registerForPush(labels);
     });
     return () => sub.remove();
   }, [userId, tText]);
