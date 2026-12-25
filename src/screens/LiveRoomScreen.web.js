@@ -4,7 +4,6 @@ import { Room, RoomEvent, Track } from 'livekit-client';
 import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from '../components/I18nText';
 import { backendPost } from '../services/backendApi';
 import LiveInteractions from '../components/LiveInteractions';
-import LiveCommentsOverlay from '../components/LiveCommentsOverlay';
 import { livekitConfig } from '../config/livekit';
 import { supabase } from '../lib/supabase';
 
@@ -157,11 +156,8 @@ export default function LiveRoomScreen({ navigation, route }) {
         {!videos.length && <Text style={styles.waiting}>En attente du flux vidéo…</Text>}
       </View>
       {liveRoom ? (
-        <>
-          <LiveInteractions room={liveRoom} roomName={roomName} isHost={isHost} onEnded={onEnded} onClose={leave}
-            hostControls={isHost ? { muted, cameraEnabled, toggleMic, toggleCamera } : null} />
-          <LiveCommentsOverlay callSessionId={callSessionId} />
-        </>
+        <LiveInteractions room={liveRoom} roomName={roomName} isHost={isHost} onEnded={onEnded} onClose={leave}
+          hostControls={isHost ? { muted, cameraEnabled, toggleMic, toggleCamera } : null} />
       ) : null}
       <View style={styles.audio}>
         {tracks.filter(({ track }) => track.kind === Track.Kind.Audio).map(({ track }, index) => (
