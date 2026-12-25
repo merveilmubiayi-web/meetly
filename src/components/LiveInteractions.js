@@ -293,10 +293,6 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded, onCl
     setMessages((list) => list.filter((m) => m.identity !== identity));
   }, []);
 
-  const pill = (label, onPress) => (
-    <Pressable style={styles.pill} onPress={onPress}><Text style={styles.pillText}>{label}</Text></Pressable>
-  );
-
   const soon = () => setNotice('Bientôt disponible.');
 
   return (
