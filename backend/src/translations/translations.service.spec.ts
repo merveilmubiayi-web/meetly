@@ -1,4 +1,4 @@
-import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, ServiceUnavailableException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { TranslationsService } from './translations.service';
 import { TranslateTextDto } from './dto/translate-text.dto';
@@ -225,6 +225,48 @@ describe('TranslationsService', () => {
       ] },
       select: { blockerId: true },
     });
+  });
+
+  it('authorizes poll question and option translations from the member conversation message', async () => {
+    const privateService = service as unknown as {
+      assertContentAccess: (userId: string, input: TranslateTextDto, token?: string) => Promise<void>;
+    };
+    database.message.findFirst.mockResolvedValue({
+      id: 'poll-1',
+      senderId: 'user-1',
+      body: JSON.stringify({ question: 'Where should we meet?', options: [{ id: 'a', text: 'At the park' }, { id: 'b', text: 'At home' }] }),
+    });
+
+    await expect(privateService.assertContentAccess('user-1', {
+      text: 'Where should we meet?',
+      targetLanguage: 'fr',
+      contentType: 'poll',
+      contentId: 'poll-1',
+    })).resolves.toBeUndefined();
+    await expect(privateService.assertContentAccess('user-1', {
+      text: 'At the park',
+      targetLanguage: 'fr',
+      contentType: 'poll',
+      contentId: 'poll-1',
+    })).resolves.toBeUndefined();
+  });
+
+  it('rejects poll translations for text that is not part of the stored poll', async () => {
+    const privateService = service as unknown as {
+      assertContentAccess: (userId: string, input: TranslateTextDto, token?: string) => Promise<void>;
+    };
+    database.message.findFirst.mockResolvedValue({
+      id: 'poll-1',
+      senderId: 'user-1',
+      body: JSON.stringify({ question: 'Where should we meet?', options: [{ id: 'a', text: 'At the park' }] }),
+    });
+
+    await expect(privateService.assertContentAccess('user-1', {
+      text: 'Unrelated text',
+      targetLanguage: 'fr',
+      contentType: 'poll',
+      contentId: 'poll-1',
+    })).rejects.toBeInstanceOf(ForbiddenException);
   });
 
   it('rejects translation when the message sender is blocked', async () => {
