@@ -48,7 +48,7 @@ export default function CallAndPushHost({ navigationRef, userId }) {
     const readyCall = { ...call, callerAvatar };
     incomingRef.current = readyCall;
     setIncoming(readyCall);
-  }, [userId, tText]);
+  }, [userId]);
 
   const accept = useCallback(async (call) => {
     if (!call?.id) return;
@@ -93,7 +93,7 @@ export default function CallAndPushHost({ navigationRef, userId }) {
       if (state === 'active') registerForPush(pushLabels);
     });
     return () => sub.remove();
-  }, [userId]);
+  }, [userId, tText]);
 
   // Persistent Socket.IO events replace 4-second polling. A low-frequency fallback
   // reconciles state only while disconnected, and once when the app returns to foreground.
