@@ -467,7 +467,7 @@ model ContentTranslation {
   sourceHash     String   @map("source_hash") @db.Char(64)
   sourceLanguage String?  @map("source_language") @db.VarChar(35)
   targetLanguage String   @map("target_language") @db.VarChar(35)
-  sourceText     String   @map("source_text") @db.Text
+  sourceText     String?  @map("source_text") @db.Text
   translatedText String   @map("translated_text") @db.Text
   contentType    String   @map("content_type") @db.VarChar(20)
   contentId      String?  @map("content_id") @db.Uuid
