@@ -19,7 +19,8 @@ export class TranslationsService {
     this.apiKey = config.get<string>('DEEPL_AUTH_KEY', '');
     const configuredBaseUrl = config.get<string>('DEEPL_API_BASE_URL', '');
     const defaultBaseUrl = this.apiKey.endsWith(':fx') ? 'https://api-free.deepl.com' : 'https://api.deepl.com';
-    this.baseUrl = (configuredBaseUrl || defaultBaseUrl).replace(/\/$/, '');
+    const baseUrl = configuredBaseUrl || defaultBaseUrl;
+    this.baseUrl = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
   }
 
   private hash(text: string): string { return createHash('sha256').update(text, 'utf8').digest('hex'); }
