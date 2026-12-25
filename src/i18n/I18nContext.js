@@ -47,7 +47,15 @@ export function I18nProvider({ children }) {
         console.warn('Saved language could not be loaded:', error.message);
         setSavedLanguage({ userId, code: FALLBACK_LANGUAGE });
       });
-    return () => { active = false; };
+    const channel = supabase.channel('meetly-language-' + userId)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'profiles', filter: 'id=eq.' + userId }, (payload) => {
+        if (!active) return;
+        const nextLanguage = payload.new?.language || FALLBACK_LANGUAGE;
+        setSavedLanguage({ userId, code: nextLanguage });
+        setLanguageOverride(null);
+      })
+      .subscribe();
+    return () => { active = false; supabase.removeChannel(channel); };
   }, [loading, userId]);
 
   const language = userId && languageOverride?.userId === userId
