@@ -10,6 +10,7 @@ export default function LiveCommentsOverlay({ callSessionId }) {
   const [draft, setDraft] = useState('');
   const [expanded, setExpanded] = useState(false);
   const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState(null);
 
   const loadComments = useCallback(async () => {
     if (!callSessionId) return;
@@ -61,10 +62,14 @@ export default function LiveCommentsOverlay({ callSessionId }) {
       });
       if (error) throw error;
       setDraft('');
+      setSendError(null);
       setExpanded(true);
       await loadComments();
     } catch (error) {
       console.warn('Live comment could not be sent:', error?.message || error);
+      setSendError(/rate limit/i.test(error?.message || '')
+        ? 'Vous envoyez trop de commentaires. Réessayez dans quelques secondes.'
+        : 'Impossible d’envoyer le commentaire. Réessayez.');
     } finally {
       setSending(false);
     }
@@ -90,11 +95,12 @@ export default function LiveCommentsOverlay({ callSessionId }) {
             ))}
             {!comments.length ? <Text style={styles.empty}>Soyez le premier à commenter.</Text> : null}
           </ScrollView>
+          {sendError ? <Text style={styles.error}>{sendError}</Text> : null}
           <View style={styles.composer}>
             <TextInput
               style={styles.input}
               value={draft}
-              onChangeText={setDraft}
+              onChangeText={(value) => { setDraft(value); setSendError(null); }}
               placeholder="Écrire un commentaire…"
               maxLength={500}
               editable={!sending}
@@ -129,6 +135,7 @@ const styles = StyleSheet.create({
   author: { color: '#c4b5fd', fontSize: 11, fontWeight: '800', minWidth: 42 },
   body: { color: '#fff', fontSize: 12, lineHeight: 17, flex: 1 },
   empty: { color: '#cbd5e1', fontSize: 12, paddingVertical: 10 },
+  error: { color: '#fca5a5', fontSize: 11, paddingTop: 4 },
   composer: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 8 },
   input: { flex: 1, minHeight: 38, maxHeight: 60, color: '#fff', borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.1)', paddingHorizontal: 12, paddingVertical: 8, outlineStyle: 'none' },
   send: { backgroundColor: '#7c5cf6', paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12 },
