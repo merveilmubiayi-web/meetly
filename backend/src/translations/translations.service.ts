@@ -20,7 +20,8 @@ export class TranslationsService {
   private readonly supabaseAnonKey: string;
   constructor(config: ConfigService, private readonly database: DatabaseService, private readonly redis: RedisService) {
     this.apiKey = config.get<string>('DEEPL_AUTH_KEY', '');
-    this.supabaseUrl = config.get<string>('SUPABASE_URL', '').replace(/\\/+$/, '');
+    const configuredSupabaseUrl = config.get<string>('SUPABASE_URL', '');
+    this.supabaseUrl = configuredSupabaseUrl.endsWith('/') ? configuredSupabaseUrl.slice(0, -1) : configuredSupabaseUrl;
     this.supabaseAnonKey = config.get<string>('SUPABASE_ANON_KEY', '');
     const configuredBaseUrl = config.get<string>('DEEPL_API_BASE_URL', '');
     const defaultBaseUrl = this.apiKey.endsWith(':fx') ? 'https://api-free.deepl.com' : 'https://api.deepl.com';
