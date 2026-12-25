@@ -10,7 +10,7 @@ type DeepLLanguage = { language: string; name: string; supportsTarget: boolean }
 type DeepLResponse = { translations?: Array<{ detected_source_language?: string; text?: string }> };
 const CACHE_TTL_SECONDS = 60 * 60 * 24 * 30;
 const LANGUAGES_CACHE_KEY = 'meetly:translations:deepl:languages:v1';
-const LANGUAGE_CODES: Record<string, string> = { fr: 'FR', en: 'EN-US', es: 'ES', pt: 'PT-PT', de: 'DE', it: 'IT', ar: 'AR', sw: 'SW', ln: 'LN', zh: 'ZH-HANS' };
+const LANGUAGE_CODES: Record<string, string> = { fr: 'FR', en: 'EN-US', es: 'ES', pt: 'PT-PT', de: 'DE', it: 'IT', ar: 'AR', zh: 'ZH-HANS' };
 
 @Injectable()
 export class TranslationsService {
