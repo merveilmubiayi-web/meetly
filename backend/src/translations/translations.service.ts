@@ -140,7 +140,7 @@ export class TranslationsService {
     if (redisCached) return { ...redisCached, targetLanguage: targetEntry.language, provider: 'deepl', cached: true };
     if (!this.apiKey) throw new ServiceUnavailableException('Translation service is not configured');
     const protectedTokens: string[] = [];
-    const protectedText = text.replace(new RegExp('https?://[^\\\\s]+|www\\\\.[^\\\\s]+|@[A-Za-z0-9_.-]+', 'g'), (token) => {
+    const protectedText = text.replace(new RegExp('https?://[^\\s]+|www\\.[^\\s]+|@[A-Za-z0-9_.-]+|\\{[A-Za-z0-9_]+\\}', 'g'), (token) => {
       const marker = 'MEETLYTOKEN' + protectedTokens.length + 'X';
       protectedTokens.push(token);
       return marker;
