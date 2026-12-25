@@ -297,6 +297,11 @@ const rows = [
   ['Connecte-toi pour interagir avec cette publication.', 'Sign in to interact with this post.', 'Inicia sesión para interactuar con esta publicación.', 'Inicie sessão para interagir com esta publicação.', 'Melde dich an, um mit diesem Beitrag zu interagieren.', 'Accedi per interagire con questo post.', 'سجّل الدخول للتفاعل مع هذا المنشور.'],
   ['Impossible de mettre à jour l’abonnement.', 'Could not update follow status.', 'No se pudo actualizar el seguimiento.', 'Não foi possível atualizar o seguimento.', 'Follow-Status konnte nicht aktualisiert werden.', 'Impossibile aggiornare lo stato di follow.', 'تعذّر تحديث حالة المتابعة.'],
   ['Appel securise - Meetly Voice & Video', 'Secure call - Meetly Voice & Video', 'Llamada segura - Meetly Voice & Video', 'Chamada segura - Meetly Voice & Video', 'Sicherer Anruf - Meetly Voice & Video', 'Chiamata sicura - Meetly Voice & Video', 'مكالمة آمنة - Meetly Voice & Video'],
+  ['Réduire les commentaires', 'Collapse comments', 'Contraer comentarios', 'Recolher comentários', 'Kommentare einklappen', 'Riduci commenti', 'تصغير التعليقات'],
+  ['Soyez le premier à commenter.', 'Be the first to comment.', 'Sé el primero en comentar.', 'Seja o primeiro a comentar.', 'Sei der Erste, der kommentiert.', 'Sii il primo a commentare.', 'كن أول من يعلّق.'],
+  ['Écrire un commentaire…', 'Write a comment…', 'Escribe un comentario…', 'Escreva um comentário…', 'Kommentar schreiben…', 'Scrivi un commento…', 'اكتب تعليقًا…'],
+  ['Membre', 'Member', 'Miembro', 'Membro', 'Mitglied', 'Membro', 'عضو'],
+  ['Moi', 'Me', 'Yo', 'Eu', 'Ich', 'Io', 'أنا'],
 ];
 
 rows.push(
