@@ -1,12 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Image, Platform, Pressable, Share, StyleSheet, TextInput, View } from 'react-native';
+import { Animated, Image, Platform, Pressable, Share, StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RoomEvent } from 'livekit-client';
 import { requestRecordingPermissionsAsync } from 'expo-audio';
-import { I18nText as Text } from './I18nText';
+import { I18nText as Text, I18nTextInput as TextInput } from './I18nText';
 import { supabase } from '../lib/supabase';
 import { backendPost } from '../services/backendApi';
+import { translationApi } from '../services/translationApi';
+import { useI18n } from '../i18n/I18nContext';
 import { sendReport } from '../services/report';
 import { resolveMediaReference } from '../services/privateMedia';
 import { getAvatarUri } from '../constants/assets';
@@ -79,6 +81,7 @@ function RequestRows({ requests, guests, onGuestAction, onRefuse }) {
 // Couche transparente posée sur la vidéo : toucher = like, commentaires en bas, invités.
 export default function LiveInteractions({ room, roomName, isHost, onEnded, onClose, hostControls }) {
   const insets = useSafeAreaInsets();
+  const { language } = useI18n();
   const [live, setLive] = useState(null);
   const [host, setHost] = useState(null);
   const [messages, setMessages] = useState([]);
@@ -97,12 +100,15 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded, onCl
   const pendingHearts = useRef(0);
   const likesRef = useRef(0);
   const nextId = useRef(0);
+  const translatingMessages = useRef(new Set());
+  const currentLanguage = useRef(language);
   const allowChat = useMemo(() => createLimiter(3, 3000), []);
   const allowHearts = useMemo(() => createLimiter(3, 1000), []);
   const allowSignal = useMemo(() => createLimiter(2, 10000), []);
   const allowSend = useMemo(() => createLimiter(1, 800), []);
 
   useEffect(() => { likesRef.current = likes; }, [likes]);
+  useEffect(() => { currentLanguage.current = language; }, [language]);
 
   // Nom et photo viennent du profil lié à l'identité signée, jamais du message reçu.
   const personOf = useCallback(async (identity) => {
@@ -137,6 +143,32 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded, onCl
   const addMessage = useCallback((identity, person, body) => {
     setMessages((list) => [...list, { id: ++nextId.current, identity, ...person, body }].slice(-VISIBLE_COMMENTS));
   }, []);
+
+  const translateMessage = useCallback((message, targetLanguage) => {
+    if (!message.body || targetLanguage === 'fr' || message.translatedLanguage === targetLanguage) return;
+    const key = `${message.id}:${targetLanguage}`;
+    if (translatingMessages.current.has(key)) return;
+    translatingMessages.current.add(key);
+    translationApi.translateLiveComment({ text: message.body, targetLanguage })
+      .then((result) => {
+        if (currentLanguage.current !== targetLanguage || !result?.translatedText) return;
+        setMessages((list) => list.map((item) => item.id === message.id
+          ? { ...item, translatedBody: result.translatedText, translatedLanguage: targetLanguage }
+          : item));
+      })
+      .catch(() => { /* Keep the original live comment if translation is unavailable. */ })
+      .finally(() => translatingMessages.current.delete(key));
+  }, []);
+
+  useEffect(() => {
+    if (language === 'fr') {
+      setMessages((list) => list.some((message) => message.translatedBody || message.translatedLanguage)
+        ? list.map((message) => ({ ...message, translatedBody: null, translatedLanguage: null }))
+        : list);
+      return;
+    }
+    messages.forEach((message) => translateMessage(message, language));
+  }, [language, messages, translateMessage]);
 
   const publish = useCallback((event, reliable, to) => room.localParticipant.publishData(
     encodeLiveEvent(event), { reliable, topic: TOPIC, ...(to ? { destinationIdentities: [to] } : {}) },
@@ -332,7 +364,7 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded, onCl
               <Image source={{ uri: getAvatarUri(m.avatar, m.name) }} style={styles.commentAvatar} />
               <View style={styles.commentBody}>
                 <Text style={styles.author} numberOfLines={1} translate={false}>{m.name}</Text>
-                <Text style={styles.message} numberOfLines={2} translate={false}>{m.body}</Text>
+                <Text style={styles.message} numberOfLines={2} translate={false}>{m.translatedLanguage === language && m.translatedBody ? m.translatedBody : m.body}</Text>
               </View>
             </Pressable>
           ))}
