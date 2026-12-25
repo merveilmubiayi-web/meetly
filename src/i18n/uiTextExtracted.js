@@ -422,7 +422,6 @@ export const extractedUiText = [
   "Vous suit",
   "\\u2713",
   "\\u2715",
-  "audio",
   "ce membre",
   "cet utilisateur",
   "l’auteur",
