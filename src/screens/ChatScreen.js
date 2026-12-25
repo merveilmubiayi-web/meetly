@@ -765,7 +765,7 @@ export default function ChatScreen({ navigation, route }) {
               </TouchableOpacity>
             ) : mediaType === 'poll' && item.pollData ? (
               <View style={styles.pollContainer}>
-                <Text translate={false} style={styles.pollQuestion}>{item.pollData.question}</Text>
+                <TranslatedContent text={item.pollData.question} contentType="poll" contentId={item.id} textStyle={styles.pollQuestion} showToggle={false} />
                 {item.pollData.options.map((opt) => {
                   const hasVoted = opt.votes?.includes(currentUser?.id);
                   const totalVotes = item.pollData.options.reduce((acc, o) => acc + (o.votes?.length || 0), 0);
@@ -777,7 +777,7 @@ export default function ChatScreen({ navigation, route }) {
                       onPress={() => handleVotePoll(item, opt.id)}
                     >
                       <View style={[styles.pollProgressBar, { width: `${percent}%` }]} />
-                      <Text translate={false} style={styles.pollOptionText}>{opt.text}</Text>
+                      <TranslatedContent text={opt.text} contentType="poll" contentId={item.id} textStyle={styles.pollOptionText} showToggle={false} />
                       <Text style={styles.pollOptionCount}>{opt.votes?.length || 0} ({percent}%)</Text>
                     </TouchableOpacity>
                   );
