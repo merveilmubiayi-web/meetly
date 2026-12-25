@@ -359,6 +359,7 @@ export const extractedUiText = [
   "Réduire les commentaires",
   "Réduire les contenus sponsorisés",
   "Réessayer",
+  "Réessaie pour relancer l’affichage.",
   "Réessayer l’envoi",
   "Région / Pays",
   "Région sauvegardée",
