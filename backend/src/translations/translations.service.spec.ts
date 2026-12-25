@@ -45,6 +45,30 @@ describe('TranslationsService', () => {
     jest.restoreAllMocks();
   });
 
+  it('reports only DeepL target languages available to the configured API key', async () => {
+    await expect(service.getSupportedLanguageCodes()).resolves.toEqual(['fr', 'sw']);
+  });
+
+  it('serves content translations from Redis before querying PostgreSQL', async () => {
+    const privateService = service as unknown as {
+      assertContentAccess: (userId: string, input: TranslateTextDto) => Promise<void>;
+    };
+    jest.spyOn(privateService, 'assertContentAccess').mockResolvedValue(undefined);
+    redis.getJson.mockResolvedValue({ translatedText: 'Bonjour', sourceLanguage: 'EN' });
+    const fetchSpy = jest.spyOn(global, 'fetch');
+
+    const result = await service.translate('user-1', {
+      text: 'Hello',
+      targetLanguage: 'fr',
+      contentType: 'message',
+      contentId: '00000000-0000-4000-8000-000000000001',
+    });
+
+    expect(result.translatedText).toBe('Bonjour');
+    expect(database.contentTranslation.findUnique).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
   it('translates batches of interface strings and persists reusable cache entries', async () => {
     jest.spyOn(global, 'fetch').mockResolvedValue({
       ok: true,
