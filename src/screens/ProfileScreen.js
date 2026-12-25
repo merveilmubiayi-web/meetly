@@ -6,6 +6,7 @@ import { useI18nAlert } from '../i18n/useI18nAlert';
 import { I18nText as Text, I18nTextInput as TextInput, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import SkeletonLoader from '../components/SkeletonLoader';
+import TranslatedContent from '../components/TranslatedContent';
 import { getAvatarUri, getCoverColor } from '../constants/assets';
 import { useThemeStyles } from '../constants/themeStyles';
 import { supabase } from '../lib/supabase';
