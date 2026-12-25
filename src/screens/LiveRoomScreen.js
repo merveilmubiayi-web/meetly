@@ -10,7 +10,7 @@ import { supabase } from '../lib/supabase';
 import LiveInteractions from '../components/LiveInteractions';
 import LiveCommentsOverlay from '../components/LiveCommentsOverlay';
 
-function LiveStage({ isHost, onLeave, room, roomName, connecting, error, micOn = true }) {
+function LiveStage({ isHost, onLeave, room, roomName, connecting, error, callSessionId, micOn = true }) {
   const [ended, setEnded] = useState(false);
   const onEnded = useCallback(() => setEnded(true), []);
   const tracks = useTracks([Track.Source.Camera]);
@@ -155,7 +155,7 @@ export default function LiveRoomScreen({ navigation, route }) {
         }
       }}
     >
-      <LiveStage micOn={micOn} isHost={isHost} onLeave={leave} room={room} roomName={roomName} connecting={connecting} error={error} />
+      <LiveStage micOn={micOn} isHost={isHost} onLeave={leave} room={room} roomName={roomName} callSessionId={callSessionId} connecting={connecting} error={error} />
     </LiveKitRoom>
   );
 }
