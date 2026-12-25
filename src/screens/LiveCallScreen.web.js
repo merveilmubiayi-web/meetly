@@ -1,7 +1,7 @@
 import React, { createElement, useCallback, useEffect, useRef, useState } from 'react';
-import { SafeAreaView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Room, RoomEvent, Track } from 'livekit-client';
-import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from '../components/I18nText';
+import CallView from '../components/CallView';
 import { cancelCall, endCall, getCall, getCallToken } from '../services/callsApi';
 import { livekitConfig } from '../config/livekit';
 import { usePresence } from '../utils/presenceManager';
@@ -32,6 +32,7 @@ export default function LiveCallScreen({ navigation, route }) {
   const [endText, setEndText] = useState('Appel terminé');
   const [seconds, setSeconds] = useState(0);
   const [tracks, setTracks] = useState([]);
+  const [liveRoom, setLiveRoom] = useState(null);
   const [muted, setMuted] = useState(false);
   const [camera, setCamera] = useState(mode === 'video');
   const [error, setError] = useState(null);
@@ -85,6 +86,7 @@ export default function LiveCallScreen({ navigation, route }) {
         if (!token) throw new Error('Jeton LiveKit indisponible.');
         room = new Room({ adaptiveStream: true, dynacast: true });
         roomRef.current = room;
+        setLiveRoom(room);
         const refresh = () => {
           if (!active) return;
           const next = [];
@@ -95,7 +97,7 @@ export default function LiveCallScreen({ navigation, route }) {
           }
           // Jamais l'audio local : sinon on s'entend soi-même.
           for (const publication of room.localParticipant.trackPublications.values()) {
-            if (publication.track?.kind === Track.Kind.Video) next.push({ track: publication.track, local: true });
+            if (publication.track?.kind === Track.Kind.Video && !publication.isMuted) next.push({ track: publication.track, local: true });
           }
           setTracks(next);
           if (room.remoteParticipants.size > 0 && !over) { clearTimeout(aloneTimer); setPhase('connected'); }
@@ -103,6 +105,9 @@ export default function LiveCallScreen({ navigation, route }) {
         room.on(RoomEvent.TrackSubscribed, refresh);
         room.on(RoomEvent.TrackUnsubscribed, refresh);
         room.on(RoomEvent.LocalTrackPublished, refresh);
+        room.on(RoomEvent.LocalTrackUnpublished, refresh);
+        room.on(RoomEvent.TrackMuted, refresh);
+        room.on(RoomEvent.TrackUnmuted, refresh);
         room.on(RoomEvent.ParticipantConnected, refresh);
         room.on(RoomEvent.DataReceived, (payload, participant, kind, topic) => {
           if (topic === CALL_TOPIC && isHangup(payload)) { finishedRef.current = true; finish('Appel terminé'); }
@@ -189,38 +194,35 @@ export default function LiveCallScreen({ navigation, route }) {
 
   const status = error || (phase === 'waiting' ? (online ? 'Ça sonne…' : 'Appel en cours…')
     : phase === 'connecting' ? 'Connexion…'
-      : phase === 'connected' ? `En communication ${formatDuration(seconds)}`
+      : phase === 'connected' ? `Appel en cours • ${formatDuration(seconds)}`
         : `${endText}${seconds ? ` · ${formatDuration(seconds)}` : ''}`);
+  const videos = tracks.filter(({ track }) => track.kind === Track.Kind.Video);
+  const remote = videos.find((item) => !item.local);
+  const local = videos.find((item) => item.local);
+  const main = remote || local;
+  const video = main ? (
+    <View style={styles.videoFull}>
+      <BrowserTrack track={main.track} muted={main.local} />
+      {remote && local ? <View style={styles.pip}><BrowserTrack track={local.track} muted /></View> : null}
+    </View>
+  ) : null;
 
   return (
-    <SafeAreaView style={styles.container}>
-      <Text style={styles.title}>{mode === 'video' ? 'Appel vidéo Meetly' : 'Appel audio Meetly'}</Text>
-      {recipientName ? <Text style={styles.name} translate={false}>{recipientName}</Text> : null}
-      <Text style={styles.status}>{status}</Text>
-      <View style={styles.stage}>{tracks.filter(({ track }) => track.kind === Track.Kind.Video).map(({ track, local }, index) => <BrowserTrack key={track.sid || index} track={track} muted={local} />)}</View>
-      {phase !== 'ended' ? (
-        <View style={styles.controls}>
-          <TouchableOpacity style={styles.control} onPress={toggleMute}><Text style={styles.controlText}>{muted ? 'Activer micro' : 'Couper micro'}</Text></TouchableOpacity>
-          {mode === 'video' ? <TouchableOpacity style={styles.control} onPress={toggleCamera}><Text style={styles.controlText}>{camera ? 'Couper caméra' : 'Activer caméra'}</Text></TouchableOpacity> : null}
-          <TouchableOpacity style={styles.hangup} onPress={hangup}><Text style={styles.controlText}>Raccrocher</Text></TouchableOpacity>
-        </View>
-      ) : null}
+    <View style={styles.container}>
+      <CallView mode={mode} room={liveRoom} navigation={navigation} recipientId={recipientId} fallbackName={recipientName}
+        connected={phase === 'connected'} statusText={status} seconds={seconds} video={video} hasVideo={Boolean(main)}
+        muted={muted} cameraOn={Boolean(local)} speakerOn={false} ended={phase === 'ended'}
+        onMute={toggleMute} onCamera={toggleCamera} onHangup={hangup} />
       <View style={styles.audio}>{tracks.filter(({ track }) => track.kind === Track.Kind.Audio).map(({ track }, index) => <BrowserTrack key={track.sid || index} track={track} />)}</View>
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#08080b', padding: 20 },
-  title: { color: '#fff', fontSize: 22, fontWeight: '800', textAlign: 'center', marginTop: 18 },
-  name: { color: '#fff', fontSize: 18, textAlign: 'center', marginTop: 10 },
-  status: { color: '#aaa', textAlign: 'center', marginTop: 12, fontSize: 16 },
-  stage: { flex: 1, justifyContent: 'center', gap: 10, marginVertical: 20 },
-  video: { width: '100%', height: 280, backgroundColor: '#18181b', borderRadius: 14, objectFit: 'contain' },
+  container: { flex: 1, backgroundColor: '#0e101a' },
+  videoFull: { flex: 1 },
+  pip: { position: 'absolute', top: 96, right: 14, width: 96, height: 132, borderRadius: 14, overflow: 'hidden' },
+  video: { width: '100%', height: '100%', objectFit: 'cover' },
   hiddenAudio: { width: 1, height: 1, opacity: 0 },
-  controls: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: 10, paddingBottom: 20 },
-  control: { backgroundColor: '#292932', borderRadius: 24, paddingHorizontal: 16, paddingVertical: 12 },
-  hangup: { backgroundColor: '#b91c1c', borderRadius: 24, paddingHorizontal: 16, paddingVertical: 12 },
-  controlText: { color: '#fff', fontWeight: '700' },
   audio: { height: 1, overflow: 'hidden' },
 });

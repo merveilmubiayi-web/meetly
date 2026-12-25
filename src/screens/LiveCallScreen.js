@@ -1,3 +1,4 @@
+import CallView from '../components/CallView';
 import { CALL_TOPIC, encodeHangup, isHangup } from '../utils/callSignals';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Image, Platform, SafeAreaView, StatusBar, StyleSheet, View } from 'react-native';
@@ -42,19 +43,24 @@ function RingingRing({ size, color, delay = 0 }) {
   return <Animated.View style={{ position: 'absolute', width: size, height: size, borderRadius: size / 2, borderWidth: 2, borderColor: color, transform: [{ scale }], opacity }} />;
 }
 
-function CallVideoStage({ room }) {
+function CallVideoStage({ room, onHasVideo, hidden = false }) {
   // La salle est passée directement : <LiveKitRoom connect={false}> la déconnectait.
   const tracks = useTracks([Track.Source.Camera], { room });
-  const visibleTracks = tracks.filter(isTrackReference);
+  const visible = tracks.filter((item) => isTrackReference(item) && !item.publication?.isMuted);
+  const remote = visible.find((item) => !item.participant.isLocal);
+  const local = visible.find((item) => item.participant.isLocal);
+  const count = visible.length;
+  useEffect(() => { onHasVideo(count > 0); }, [count, onHasVideo]);
+  if (hidden) return null;
+  const main = remote || local;
   return (
-    <View style={styles.videoStage}>
-      {visibleTracks.length ? visibleTracks.map((track) => (
-        <VideoTrack
-          key={track.publication.trackSid || track.participant.identity}
-          trackRef={track}
-          style={styles.videoTrack}
-        />
-      )) : <Text style={styles.videoWaiting}>En attente de la vidéo…</Text>}
+    <View style={StyleSheet.absoluteFill}>
+      {main ? <VideoTrack trackRef={main} style={{ flex: 1 }} /> : null}
+      {remote && local ? (
+        <View style={{ position: 'absolute', top: 96, right: 14, width: 96, height: 132, borderRadius: 14, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,255,255,0.3)' }}>
+          <VideoTrack trackRef={local} style={{ flex: 1 }} zOrder={1} />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -76,6 +82,7 @@ export default function LiveCallScreen({ navigation, route }) {
   const [serverUrl, setServerUrl] = useState(initialServerUrl || livekitConfig.url);
   const [reconnecting, setReconnecting] = useState(false);
   const [callDuration, setCallDuration] = useState(0);
+  const [hasVideo, setHasVideo] = useState(false);
   const [recipient, setRecipient] = useState({ name: recipientName || 'Correspondant', avatar: recipientAvatar || null });
   const { online: recipientOnline } = usePresence(recipientId);
   const roomRef = useRef(null);
@@ -360,79 +367,46 @@ export default function LiveCallScreen({ navigation, route }) {
     setIsCameraEnabled((value) => !value);
   };
   const isRinging = callStatus === CALL_STATUS.RINGING && !joined;
-
-  const waitingControls = (
-    <View style={styles.inCallControls}>
-      <TouchableOpacity style={[styles.controlBtn, styles.hangupBtn]} onPress={() => handleHangup()} accessibilityLabel="Raccrocher">
-        <PhoneIcon size={24} color="#ffffff" />
-        <Text style={styles.controlLabel}>Raccrocher</Text>
-      </TouchableOpacity>
-      <TouchableOpacity style={[styles.controlBtn, isSpeaker && styles.controlBtnActive]} onPress={toggleSpeaker} accessibilityLabel="Haut-parleur">
-        <Text style={styles.speakerIcon}>HP</Text>
-        <Text style={styles.controlLabel}>Haut-parleur</Text>
-      </TouchableOpacity>
-    </View>
-  );
-
-
+  const statusText = reconnecting ? 'Reconnexion…' : joined ? `Appel en cours • ${formatTimer(callDuration)}`
+    : isRinging ? (recipientOnline ? 'Ça sonne…' : 'Appel en cours…') : connecting ? 'Connexion en cours…' : 'Appel terminé';
 
   return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#0a0a0c" />
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => handleHangup()} style={styles.backButton}><BackIcon size={20} color="#ffffff" /></TouchableOpacity>
-        <Text style={styles.headerTitle}>{mode === 'video' ? 'Appel vidéo' : 'Appel vocal'}</Text>
-        <View style={{ width: 24 }} />
-      </View>
-      <View style={styles.centerCard}>
-        {mode === 'video' && activeRoom ? (
-          <CallVideoStage room={activeRoom} />
-        ) : (
-          <View style={styles.avatarWrap}>
-            {isRinging && <RingingRing size={132} color="#a613c4" />}
-            {recipient.avatar ? <Image source={{ uri: recipient.avatar }} style={styles.avatar} /> : (mode === 'video' ? <VideoIcon size={44} color="#a613c4" /> : <PhoneIcon size={44} color="#a613c4" />)}
-          </View>
-        )}
-        <View style={styles.nameRow}><Text style={styles.recipientName}>{recipient.name}</Text><View style={[styles.onlineDot, recipientOnline && styles.onlineDotActive]} /></View>
-        <Text style={styles.roomName}>{roomName}</Text>
-        <Text style={styles.callStatus}>{reconnecting ? 'Reconnexion...' : joined ? tFormat('En communication ({time})', { time: formatTimer(callDuration) }) : isRinging ? (recipientOnline ? 'Ça sonne…' : 'Appel en cours…') : connecting ? 'Connexion en cours...' : 'Appel terminé'}</Text>
-        {!joined ? waitingControls : (
-          <View style={styles.inCallControls}>
-            <TouchableOpacity style={[styles.controlBtn, isMuted && styles.controlBtnActive]} onPress={toggleMute}><MicIcon size={24} color={isMuted ? '#ff3b30' : '#ffffff'} /><Text style={styles.controlLabel}>{isMuted ? 'Muet' : 'Micro'}</Text></TouchableOpacity>
-            {mode === 'video' && <TouchableOpacity style={[styles.controlBtn, !isCameraEnabled && styles.controlBtnActive]} onPress={toggleCamera}><VideoIcon size={24} color={isCameraEnabled ? '#ffffff' : '#ff3b30'} /><Text style={styles.controlLabel}>{isCameraEnabled ? 'Caméra' : 'Vidéo désactivée'}</Text></TouchableOpacity>}
-            <TouchableOpacity style={[styles.controlBtn, isSpeaker && styles.controlBtnActive]} onPress={toggleSpeaker}><Text style={styles.speakerIcon}>HP</Text><Text style={styles.controlLabel}>Haut-parleur</Text></TouchableOpacity>
-            <TouchableOpacity style={[styles.controlBtn, styles.hangupBtn]} onPress={() => handleHangup()}><PhoneIcon size={24} color="#ffffff" /><Text style={styles.controlLabel}>Raccrocher</Text></TouchableOpacity>
-          </View>
-        )}
-        <Text style={styles.hint}>Appel securise - Meetly Voice &amp; Video</Text>
-      </View>
-    </SafeAreaView>
+    <>
+      <StatusBar barStyle="light-content" backgroundColor="#0e101a" />
+      <CallView mode={mode} room={activeRoom} navigation={navigation} recipientId={recipientId} fallbackName={recipient.name}
+        connected={joined} statusText={statusText} seconds={callDuration}
+        video={activeRoom ? <CallVideoStage room={activeRoom} onHasVideo={setHasVideo} /> : null}
+        hasVideo={hasVideo || (mode === 'video' && joined)}
+        muted={isMuted} cameraOn={isCameraEnabled} speakerOn={isSpeaker}
+        onMute={toggleMute} onCamera={toggleCamera} onSpeaker={toggleSpeaker} onHangup={() => handleHangup()} />
+      {activeRoom && !hasVideo && mode !== 'video' ? <CallVideoStage room={activeRoom} onHasVideo={setHasVideo} hidden /> : null}
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0a0a0c' },
+  container: { flex: 1, backgroundColor: '#0d1224' },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: 1, borderColor: 'rgba(255,255,255,0.06)' },
   backButton: { padding: 6 },
   headerTitle: { color: '#ffffff', fontWeight: '700', fontSize: 16 },
   centerCard: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
-  videoStage: { width: '100%', minHeight: 260, maxHeight: 420, backgroundColor: '#15151b', borderRadius: 18, overflow: 'hidden', justifyContent: 'center', alignItems: 'center', marginBottom: 18 },
+  videoStage: { width: '100%', minHeight: 260, maxHeight: 420, backgroundColor: '#171d33', borderRadius: 18, overflow: 'hidden', justifyContent: 'center', alignItems: 'center', marginBottom: 18 },
   videoTrack: { width: '100%', height: 320 },
   videoWaiting: { color: '#aaa', padding: 24 },
   avatarWrap: { width: 132, height: 132, justifyContent: 'center', alignItems: 'center', marginBottom: 20 },
-  avatar: { width: 96, height: 96, borderRadius: 48, borderWidth: 2, borderColor: '#a613c4' },
+  avatar: { width: 96, height: 96, borderRadius: 48, borderWidth: 2, borderColor: '#7c5ce8' },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   recipientName: { color: '#ffffff', fontSize: 22, fontWeight: '700', marginBottom: 4 },
   onlineDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: '#555866', marginBottom: 4 },
   onlineDotActive: { backgroundColor: '#34d399' },
-  roomName: { color: '#8a8a9a', fontSize: 13, marginBottom: 6 },
+  roomName: { color: '#9aa0b4', fontSize: 13, marginBottom: 6 },
   callStatus: { color: '#34d399', fontSize: 14, fontWeight: '600', marginBottom: 32 },
   inCallControls: { flexDirection: 'row', alignItems: 'center', gap: 16 },
-  controlBtn: { width: 64, height: 64, borderRadius: 32, backgroundColor: '#141418', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', justifyContent: 'center', alignItems: 'center' },
+  controlBtn: { width: 64, height: 64, borderRadius: 32, backgroundColor: '#171d33', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', justifyContent: 'center', alignItems: 'center' },
   controlBtnActive: { backgroundColor: 'rgba(255, 59, 48, 0.2)', borderColor: '#ff3b30' },
   hangupBtn: { backgroundColor: '#dc2626', borderColor: '#dc2626' },
   retryBtn: { backgroundColor: '#34d399', borderColor: '#34d399' },
   speakerIcon: { color: '#ffffff', fontSize: 14, fontWeight: '800' },
-  controlLabel: { color: '#8a8a9a', fontSize: 10, position: 'absolute', bottom: -20, textAlign: 'center' },
-  hint: { color: '#6a6a7a', marginTop: 50, fontSize: 12, textAlign: 'center' },
+  controlLabel: { color: '#9aa0b4', fontSize: 10, position: 'absolute', bottom: -20, textAlign: 'center' },
+  hint: { color: '#6f7691', marginTop: 50, fontSize: 12, textAlign: 'center' },
 });
