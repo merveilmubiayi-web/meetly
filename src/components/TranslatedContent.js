@@ -12,7 +12,7 @@ export default function TranslatedContent({ text, contentType, contentId, textSt
 
   useEffect(() => {
     let active = true;
-    if (!text || !contentId || !contentType || !language) return () => { active = false; };
+    if (!text || !contentId || !contentType || !language || language === 'fr') return () => { active = false; };
     translationApi.translate({ text, targetLanguage: language, contentType, contentId })
       .then((result) => {
         if (active && result?.translatedText && result.translatedText !== text) {
