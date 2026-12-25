@@ -476,7 +476,7 @@ export default function ProfileScreen() {
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
           <BackIcon size={22} color={themeStyles.theme?.text || '#ffffff'} />
         </TouchableOpacity>
-        <Text style={[styles.headerUsername, themeStyles.text]}>
+        <Text translate={false} style={[styles.headerUsername, themeStyles.text]}>
           @{userData?.username || 'username'}
         </Text>
         <View style={{ width: 30 }} />
@@ -548,7 +548,7 @@ export default function ProfileScreen() {
             <View style={styles.bioContainer}>
               <View style={styles.nameRow}>
                 <Text style={[styles.displayName, themeStyles.text]}>
-                  {userData?.displayName || "Nom d'usage"}
+                  {userData?.displayName ? <Text translate={false}>{userData.displayName}</Text> : "Nom d'usage"}
                 </Text>
                 {userData?.is_verified && (
                   <View style={styles.verifiedBadgeContainer}>
@@ -558,7 +558,7 @@ export default function ProfileScreen() {
               </View>
               {userData?.region && (
                 <Text style={[styles.regionText, themeStyles.secondaryText]}>
-                  📍 {userData.region}
+                  📍 <Text translate={false}>{userData.region}</Text>
                 </Text>
               )}
               {userData?.bio ? (
