@@ -4,7 +4,7 @@ import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from './I1
 import { useI18n } from '../i18n/I18nContext';
 import { translationApi } from '../services/translationApi';
 
-export default function TranslatedContent({ text, contentType, contentId, textStyle }) {
+export default function TranslatedContent({ text, contentType, contentId, textStyle, showToggle = true }) {
   const { language, tText } = useI18n();
   const [translation, setTranslation] = useState(null);
   const [originalKey, setOriginalKey] = useState(null);
@@ -29,7 +29,7 @@ export default function TranslatedContent({ text, contentType, contentId, textSt
   return (
     <View>
       <Text translate={false} style={textStyle}>{displayedText}</Text>
-      {translatedText ? (
+      {translatedText && showToggle ? (
         <TouchableOpacity onPress={(event) => { event?.stopPropagation?.(); setOriginalKey(showOriginal ? null : translationKey); }} accessibilityRole="button">
           <Text style={{ color: '#a78bfa', fontSize: 11, marginTop: 4 }}>
             {showOriginal ? tText('Voir la traduction') : tText('Traduit automatiquement · Voir l’original')}
