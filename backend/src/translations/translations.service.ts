@@ -109,6 +109,13 @@ export class TranslationsService {
     if (!story) throw new ForbiddenException('Story translation is not permitted');
   }
 
+  async getSupportedLanguageCodes(): Promise<string[]> {
+    const languages = await this.getLanguages();
+    return Object.entries(LANGUAGE_CODES)
+      .filter(([, code]) => languages.some((item) => item.supportsTarget && (item.language.toUpperCase() === code || item.language.toUpperCase().startsWith(code + '-'))))
+      .map(([appCode]) => appCode);
+  }
+
   private async getLanguages(): Promise<DeepLLanguage[]> {
     const cached = await this.redis.getJson<DeepLLanguage[]>(LANGUAGES_CACHE_KEY);
     if (cached?.length) return cached;

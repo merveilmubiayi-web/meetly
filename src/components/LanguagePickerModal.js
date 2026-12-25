@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { FlatList, Modal, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Line, Rect } from 'react-native-svg';
 import { I18nText as Text, I18nTextInput as TextInput, I18nTouchableOpacity as TouchableOpacity } from "./I18nText";
@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { LANGUAGES } from '../constants/languages';
 import { useThemeStyles } from '../constants/themeStyles';
 import { useI18n } from '../i18n/I18nContext';
+import { translationApi } from '../services/translationApi';
 
 function CountryFlag({ code }) {
   const frame = { width: 30, height: 20, viewBox: '0 0 30 20' };
@@ -26,6 +27,16 @@ export default function LanguagePickerModal({ visible, currentCode, onSelect, on
   const themeStyles = useThemeStyles();
   const { t, tFormat } = useI18n();
   const [query, setQuery] = useState('');
+  const [supportedLanguages, setSupportedLanguages] = useState(null);
+
+  useEffect(() => {
+    if (!visible) return undefined;
+    let active = true;
+    translationApi.getSupportedLanguages()
+      .then((result) => { if (active) setSupportedLanguages(new Set(result.languages || [])); })
+      .catch(() => { if (active) setSupportedLanguages(null); });
+    return () => { active = false; };
+  }, [visible]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -61,9 +72,11 @@ export default function LanguagePickerModal({ visible, currentCode, onSelect, on
           keyboardShouldPersistTaps="handled"
           renderItem={({ item }) => {
             const active = item.code === currentCode;
+            const unavailable = supportedLanguages !== null && !supportedLanguages.has(item.code);
             return (
               <TouchableOpacity
-                style={[styles.row, { borderColor: themeStyles.theme.border }, active && styles.rowActive]}
+                disabled={unavailable}
+                style={[styles.row, { borderColor: themeStyles.theme.border }, active && styles.rowActive, unavailable && styles.rowUnavailable]}
                 onPress={() => onSelect(item.code)}
                 accessibilityLabel={tFormat('Choisir {name}', { name: item.name })}
               >
@@ -71,7 +84,7 @@ export default function LanguagePickerModal({ visible, currentCode, onSelect, on
                   <CountryFlag code={item.code} />
                 </View>
                 <Text style={[styles.langName, themeStyles.text]}>{item.name}</Text>
-                {active && <Text style={styles.check}>{'\u2713'}</Text>}
+                {unavailable ? <Text style={styles.unavailableText}>Indisponible avec DeepL</Text> : active && <Text style={styles.check}>{'\u2713'}</Text>}
               </TouchableOpacity>
             );
           }}
@@ -93,6 +106,8 @@ const styles = StyleSheet.create({
   searchInput: { borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, borderWidth: 1 },
   listContent: { paddingHorizontal: 16, paddingBottom: 40 },
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14, borderBottomWidth: 1 },
+  rowUnavailable: { opacity: 0.45 },
+  unavailableText: { color: '#888', fontSize: 10 },
   rowActive: { opacity: 1 },
   flag: { width: 30, height: 20, borderRadius: 3, overflow: 'hidden', marginRight: 14 },
   langName: { fontSize: 15, fontWeight: '600', flex: 1 },

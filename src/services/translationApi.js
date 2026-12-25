@@ -1,6 +1,7 @@
-import { backendPost } from './backendApi';
+import { backendGet, backendPost } from './backendApi';
 
 export const translationApi = {
+  getSupportedLanguages: () => backendGet('/translations/languages'),
   translate: ({ text, targetLanguage, contentType, contentId }) =>
     backendPost('/translations/translate', { text, targetLanguage, contentType, contentId }),
   translateInterface: ({ targetLanguage, texts }) =>
