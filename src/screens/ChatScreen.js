@@ -784,11 +784,11 @@ export default function ChatScreen({ navigation, route }) {
                 })}
               </View>
             ) : (
-              {!isMe && item.id ? (
+              !isMe && item.id ? (
                 <TranslatedContent text={item.text || ''} contentType="message" contentId={item.id} textStyle={[styles.messageText, styles.theirMessageText]} />
               ) : (
                 <Text translate={false} style={[styles.messageText, isMe ? styles.myMessageText : styles.theirMessageText]}>{item.text || ''}</Text>
-              )}
+              )
             )}
 
             <View style={[styles.metaRow, isMe ? styles.myMetaRow : styles.theirMetaRow]}>

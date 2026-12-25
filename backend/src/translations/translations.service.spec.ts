@@ -1,6 +1,7 @@
 import { ServiceUnavailableException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { TranslationsService } from './translations.service';
+import { TranslateTextDto } from './dto/translate-text.dto';
 
 describe('TranslationsService', () => {
   let service: TranslationsService;
@@ -30,7 +31,11 @@ describe('TranslationsService', () => {
     database.contentTranslation.findMany.mockResolvedValue([]);
     database.contentTranslation.upsert.mockResolvedValue({});
     service = new TranslationsService(config as never, database as never, redis as never);
-    jest.spyOn(service as any, 'getLanguages').mockResolvedValue([
+    const privateService = service as unknown as {
+      getLanguages: () => Promise<Array<{ language: string; name: string; supportsTarget: boolean }>>;
+      assertContentAccess: (userId: string, input: TranslateTextDto) => Promise<void>;
+    };
+    jest.spyOn(privateService, 'getLanguages').mockResolvedValue([
       { language: 'FR', name: 'French', supportsTarget: true },
       { language: 'SW', name: 'Swahili', supportsTarget: true },
     ]);
@@ -76,7 +81,10 @@ describe('TranslationsService', () => {
   });
 
   it('keeps mentions and links intact in protected message translations', async () => {
-    jest.spyOn(service as any, 'assertContentAccess').mockResolvedValue(undefined);
+    const privateService = service as unknown as {
+      assertContentAccess: (userId: string, input: TranslateTextDto) => Promise<void>;
+    };
+    jest.spyOn(privateService, 'assertContentAccess').mockResolvedValue(undefined);
     jest.spyOn(global, 'fetch').mockImplementation(async (_url, init) => {
       const request = JSON.parse(String(init?.body));
       const protectedText = request.text[0];
