@@ -30,10 +30,10 @@ describe('TranslationsService', () => {
     database.contentTranslation.findMany.mockResolvedValue([]);
     database.contentTranslation.upsert.mockResolvedValue({});
     service = new TranslationsService(config as never, database as never, redis as never);
-    jest.spyOn(service as never, 'getLanguages' as never).mockResolvedValue([
+    jest.spyOn(service as any, 'getLanguages').mockResolvedValue([
       { language: 'FR', name: 'French', supportsTarget: true },
       { language: 'SW', name: 'Swahili', supportsTarget: true },
-    ] as never);
+    ]);
   });
 
   afterEach(() => {
@@ -74,7 +74,7 @@ describe('TranslationsService', () => {
   });
 
   it('keeps mentions and links intact in protected message translations', async () => {
-    jest.spyOn(service as never, 'assertContentAccess' as never).mockResolvedValue(undefined as never);
+    jest.spyOn(service as any, 'assertContentAccess').mockResolvedValue(undefined);
     jest.spyOn(global, 'fetch').mockImplementation(async (_url, init) => {
       const request = JSON.parse(String(init?.body));
       const protectedText = request.text[0];
