@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Image, Platform, Pressable, Share, StyleSheet, TextInput, View } from 'react-native';
+import { Animated, Image, Platform, Pressable, Share, StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RoomEvent } from 'livekit-client';
@@ -55,7 +55,6 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded, onCl
   const insets = useSafeAreaInsets();
   const [live, setLive] = useState(null);
   const [host, setHost] = useState(null);
-  const [messages, setMessages] = useState([]);
   const [hearts, setHearts] = useState([]);
   const [likes, setLikes] = useState(0);
   const [viewers, setViewers] = useState(0);
@@ -63,18 +62,14 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded, onCl
   const [guests, setGuests] = useState([]);
   const [onStage, setOnStage] = useState(false);
   const [asked, setAsked] = useState(false);
-  const [text, setText] = useState('');
   const [notice, setNotice] = useState(null);
   const names = useRef(new Map());
-  const muted = useRef(new Set());
   const hostId = useRef(null);
   const pendingHearts = useRef(0);
   const likesRef = useRef(0);
   const nextId = useRef(0);
-  const allowChat = useMemo(() => createLimiter(3, 3000), []);
   const allowHearts = useMemo(() => createLimiter(3, 1000), []);
   const allowSignal = useMemo(() => createLimiter(2, 10000), []);
-  const allowSend = useMemo(() => createLimiter(1, 800), []);
 
   useEffect(() => { likesRef.current = likes; }, [likes]);
 
@@ -108,9 +103,6 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded, onCl
     });
   }, []);
 
-  const addMessage = useCallback((identity, person, body) => {
-    setMessages((list) => [...list, { id: ++nextId.current, identity, ...person, body }].slice(-VISIBLE_COMMENTS));
-  }, []);
 
   const publish = useCallback((event, reliable, to) => room.localParticipant.publishData(
     encodeLiveEvent(event), { reliable, topic: TOPIC, ...(to ? { destinationIdentities: [to] } : {}) },
@@ -151,7 +143,6 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded, onCl
       if (!event) return;
       if (event.type === 'hearts' && allowHearts(id)) addHearts(event.count);
       else if (event.type === 'total' && id === hostId.current) setLikes((value) => Math.max(value, event.likes));
-      else if (event.type === 'chat' && !muted.current.has(id) && allowChat(id)) addMessage(id, await personOf(id), event.text);
       else if (event.type === 'join-request' && isHost && allowSignal(id)) {
         const name = await nameOf(id);
         setRequests((list) => [...list.filter((r) => r.identity !== id), { identity: id, name }].slice(-5));
@@ -188,7 +179,7 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded, onCl
       room.off(RoomEvent.ParticipantDisconnected, onLeft);
       room.off(RoomEvent.ParticipantPermissionsChanged, onPermissions);
     };
-  }, [room, isHost, onEnded, addHearts, addMessage, nameOf, personOf, setGuest, enableStage, allowChat, allowHearts, allowSignal]);
+  }, [room, isHost, onEnded, addHearts, nameOf, personOf, setGuest, enableStage, allowHearts, allowSignal]);
 
   // Cœurs regroupés (un envoi toutes les 700 ms) ; l'hôte rediffuse le total aux nouveaux venus.
   useEffect(() => {
@@ -207,19 +198,6 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded, onCl
 
   const like = useCallback(() => { pendingHearts.current += 1; addHearts(1); }, [addHearts]);
   const removeHeart = useCallback((id) => setHearts((list) => list.filter((h) => h.id !== id)), []);
-
-  const send = useCallback(async () => {
-    const body = text.trim();
-    if (!body || !allowSend('me')) return;
-    try {
-      await publish({ type: 'chat', text: body }, true);
-      addMessage('me', await personOf(room.localParticipant.identity), body);
-      setText('');
-      setNotice(null);
-    } catch {
-      setNotice('Message non envoyé. Réessayez.');
-    }
-  }, [text, allowSend, publish, addMessage, personOf, room]);
 
   const share = useCallback(async () => {
     const base = Platform.OS === 'web' ? window.location.origin : WEB_URL;
@@ -254,13 +232,6 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded, onCl
       setNotice('Signalement non envoyé.');
     }
   }, [roomName]);
-
-  // Appui long sur un message : masquer cette personne pour soi.
-  const mute = useCallback((identity) => {
-    if (identity === 'me') return;
-    muted.current.add(identity);
-    setMessages((list) => list.filter((m) => m.identity !== identity));
-  }, []);
 
   const pill = (label, onPress) => (
     <Pressable style={styles.pill} onPress={onPress}><Text style={styles.pillText}>{label}</Text></Pressable>
@@ -314,21 +285,8 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded, onCl
         <View style={styles.hearts} pointerEvents="none">
           {hearts.map((h) => <Heart key={h.id} offset={h.offset} emoji={h.emoji} onDone={() => removeHeart(h.id)} />)}
         </View>
-        <View style={styles.comments} pointerEvents="box-none">
-          {messages.map((m) => (
-            <Pressable key={m.id} style={styles.bubble} onPress={like} onLongPress={() => mute(m.identity === room.localParticipant.identity ? 'me' : m.identity)}>
-              <Image source={{ uri: getAvatarUri(m.avatar, m.name) }} style={styles.commentAvatar} />
-              <View style={styles.commentBody}>
-                <Text style={styles.author} numberOfLines={1} translate={false}>{m.name}</Text>
-                <Text style={styles.message} numberOfLines={2} translate={false}>{m.body}</Text>
-              </View>
-            </Pressable>
-          ))}
-        </View>
         {notice ? <Text style={styles.notice}>{notice}</Text> : null}
         <View style={styles.bar}>
-          <TextInput style={styles.input} value={text} onChangeText={setText} onSubmitEditing={send}
-            maxLength={MAX_TEXT} placeholder="Ajouter un commentaire…" placeholderTextColor="#cfd2de" returnKeyType="send" />
           {isHost ? (
             <>
               <Action icon="mic" label={hostControls?.muted ? 'Coupé' : 'Micro'} color={hostControls?.muted ? '#b91c1c' : undefined} onPress={hostControls?.toggleMic} />
@@ -372,15 +330,8 @@ const styles = StyleSheet.create({
   bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 8 },
   hearts: { position: 'absolute', right: 0, bottom: 90, width: 90, height: 1 },
   heart: { position: 'absolute', bottom: 0, fontSize: 26 },
-  comments: { alignItems: 'flex-start', gap: 6, maxWidth: '82%' },
-  bubble: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: glass, borderRadius: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)', paddingHorizontal: 8, paddingVertical: 6 },
-  commentAvatar: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#222a45' },
-  commentBody: { flexShrink: 1 },
-  author: { color: '#b8bccd', fontSize: 11 },
-  message: { color: '#fff', fontSize: 14 },
   notice: { color: '#fbbf24', fontSize: 12, marginTop: 6 },
   bar: { flexDirection: 'row', alignItems: 'flex-start', gap: 4, marginTop: 10 },
-  input: { flex: 1, minWidth: 0, height: 46, color: '#fff', backgroundColor: glass, borderRadius: 14, borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', paddingHorizontal: 12, outlineStyle: 'none' },
   action: { width: 46, alignItems: 'center' },
   circle: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: glass },
   actionLabel: { color: '#fff', fontSize: 9, marginTop: 3 },
