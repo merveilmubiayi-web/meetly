@@ -3,6 +3,7 @@ import { AccessTokenGuard, AuthenticatedRequest } from '../auth/access-token.gua
 import { TranslateTextDto } from './dto/translate-text.dto';
 import { TranslationsService } from './translations.service';
 import { TranslateInterfaceDto } from './dto/translate-interface.dto';
+import { TranslateLiveCommentDto } from './dto/translate-live-comment.dto';
 
 @Controller('translations')
 @UseGuards(AccessTokenGuard)
@@ -17,6 +18,11 @@ export class TranslationsController {
   @Post('interface')
   translateInterface(@Req() req: AuthenticatedRequest, @Body() body: TranslateInterfaceDto) {
     return this.translations.translateInterface(req.authUser!.userId, body.targetLanguage, body.texts);
+  }
+
+  @Post('live-comment')
+  translateLiveComment(@Req() req: AuthenticatedRequest, @Body() body: TranslateLiveCommentDto) {
+    return this.translations.translateLiveComment(req.authUser!.userId, body);
   }
 
   @Post('translate')
