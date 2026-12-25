@@ -4,6 +4,7 @@ import { Animated, Dimensions, Image, PanResponder, Platform, StatusBar, StyleSh
 import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
 import { supabase } from '../lib/supabase';
 import { resolveMediaReference } from '../services/privateMedia';
+import TranslatedContent from '../components/TranslatedContent';
 
 const { width } = Dimensions.get('window');
 const DEFAULT_ADVANCE_MS = 5000;

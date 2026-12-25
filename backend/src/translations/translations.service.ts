@@ -24,30 +24,84 @@ export class TranslationsService {
 
   private async assertContentAccess(userId: string, input: TranslateTextDto): Promise<void> {
     if (!input.contentId) throw new BadRequestException('contentId is required for protected content');
+
+    const authorNotBlocked = {
+      NOT: [
+        { author: { blocksInitiated: { some: { blockedId: userId } } } },
+        { author: { blocksReceived: { some: { blockerId: userId } } } },
+      ],
+    };
+    const visiblePost = {
+      OR: [
+        { authorId: userId },
+        { visibility: 'PUBLIC' as const, author: { isPublic: true } },
+        { visibility: 'FOLLOWERS' as const, author: { followers: { some: { followerId: userId, status: 'ACCEPTED' as const } } } },
+      ],
+    };
+
     if (input.contentType === 'message') {
       const message = await this.database.message.findFirst({
-        where: { id: input.contentId, body: input.text, deletedAt: null, conversation: { members: { some: { userId, leftAt: null } } } },
-        select: { id: true, conversation: { select: { type: true, members: { where: { leftAt: null }, select: { userId: true } } } } },
+        where: {
+          id: input.contentId,
+          body: input.text,
+          deletedAt: null,
+          conversation: { members: { some: { userId, leftAt: null } } },
+        },
+        select: {
+          id: true,
+          conversation: { select: { members: { where: { leftAt: null }, select: { userId: true } } } },
+        },
       });
       if (!message) throw new ForbiddenException('Message translation is not permitted');
-      const others = message.conversation.members.map((m) => m.userId).filter((id) => id !== userId);
-      if (others.length) {
-        const blocked = await this.database.userBlock.findFirst({ where: { OR: others.flatMap((otherId) => [{ blockerId: userId, blockedId: otherId }, { blockerId: otherId, blockedId: userId }]) }, select: { blockerId: true } });
+      const otherIds = message.conversation.members.map((member) => member.userId).filter((id) => id !== userId);
+      if (otherIds.length) {
+        const blocked = await this.database.userBlock.findFirst({
+          where: {
+            OR: otherIds.flatMap((otherId) => [
+              { blockerId: userId, blockedId: otherId },
+              { blockerId: otherId, blockedId: userId },
+            ]),
+          },
+          select: { blockerId: true },
+        });
         if (blocked) throw new ForbiddenException('Message translation is not permitted');
       }
       return;
     }
+
     if (input.contentType === 'post') {
-      const item = await this.database.post.findFirst({ where: { id: input.contentId, text: input.text, deletedAt: null, OR: [{ authorId: userId }, { visibility: 'PUBLIC', author: { isPublic: true } }, { author: { followers: { some: { followerId: userId, status: 'ACCEPTED' } } } }], NOT: [{ author: { blocksInitiated: { some: { blockedId: userId } } } }, { author: { blocksReceived: { some: { blockerId: userId } } } }] }, select: { id: true } });
-      if (!item) throw new ForbiddenException('Post translation is not permitted');
+      const post = await this.database.post.findFirst({
+        where: { id: input.contentId, text: input.text, deletedAt: null, AND: [visiblePost, authorNotBlocked] },
+        select: { id: true },
+      });
+      if (!post) throw new ForbiddenException('Post translation is not permitted');
       return;
     }
+
     if (input.contentType === 'comment') {
-      const item = await this.database.comment.findFirst({ where: { id: input.contentId, text: input.text, deletedAt: null, post: { deletedAt: null, OR: [{ authorId: userId }, { visibility: 'PUBLIC', author: { isPublic: true } }, { author: { followers: { some: { followerId: userId, status: 'ACCEPTED' } } } }] }, author: { NOT: [{ blocksInitiated: { some: { blockedId: userId } } }, { blocksReceived: { some: { blockerId: userId } } }] } }, select: { id: true } });
-      if (!item) throw new ForbiddenException('Comment translation is not permitted');
+      const comment = await this.database.comment.findFirst({
+        where: {
+          id: input.contentId,
+          text: input.text,
+          deletedAt: null,
+          AND: [authorNotBlocked],
+          post: { deletedAt: null, AND: [visiblePost, authorNotBlocked] },
+        },
+        select: { id: true },
+      });
+      if (!comment) throw new ForbiddenException('Comment translation is not permitted');
       return;
     }
-    const story = await this.database.story.findFirst({ where: { id: input.contentId, caption: input.text, expiresAt: { gt: new Date() }, OR: [{ authorId: userId }, { visibility: 'PUBLIC', author: { isPublic: true } }, { author: { followers: { some: { followerId: userId, status: 'ACCEPTED' } } } }], NOT: [{ author: { blocksInitiated: { some: { blockedId: userId } } } }, { author: { blocksReceived: { some: { blockerId: userId } } }] }, select: { id: true } });
+
+    const story = await this.database.story.findFirst({
+      where: {
+        id: input.contentId,
+        caption: input.text,
+        expiresAt: { gt: new Date() },
+        AND: [visiblePost, authorNotBlocked],
+      },
+      select: { id: true },
+    });
     if (!story) throw new ForbiddenException('Story translation is not permitted');
   }
 
@@ -72,7 +126,7 @@ export class TranslationsService {
     const languages = await this.getLanguages();
     const targetEntry = languages.find((item) => item.language.toUpperCase() === target || item.language.toUpperCase().startsWith(target + '-'));
     if (!targetEntry?.supportsTarget) throw new BadRequestException('This language is not currently available in the configured DeepL API plan');
-    const sourceHash = this.hash(text);
+    const sourceHash = this.hash(input.contentType === 'message' ? 'message:' + input.contentId + ':' + text : input.contentType + ':' + text);
     const cached = await this.database.contentTranslation.findUnique({ where: { sourceHash_targetLanguage_provider: { sourceHash, targetLanguage: targetEntry.language, provider: 'deepl' } } });
     if (cached && cached.expiresAt > new Date()) return { translatedText: cached.translatedText, sourceLanguage: cached.sourceLanguage, targetLanguage: targetEntry.language, provider: 'deepl', cached: true };
     const redisKey = 'meetly:translation:v1:' + sourceHash + ':' + targetEntry.language;
@@ -93,13 +147,14 @@ export class TranslationsService {
     const payload = await response.json() as DeepLResponse;
     const result = payload.translations?.[0];
     if (!result?.text) throw new BadGatewayException('Translation provider returned an empty result');
-    const expiresAt = new Date(Date.now() + CACHE_TTL_SECONDS * 1000);
+    const ttlSeconds = input.contentType === 'message' ? 60 * 60 * 24 * 7 : input.contentType === 'story' ? 60 * 60 * 24 : CACHE_TTL_SECONDS;
+    const expiresAt = new Date(Date.now() + ttlSeconds * 1000);
     await this.database.contentTranslation.upsert({
       where: { sourceHash_targetLanguage_provider: { sourceHash, targetLanguage: targetEntry.language, provider: 'deepl' } },
       create: { sourceHash, sourceLanguage: result.detected_source_language ?? null, targetLanguage: targetEntry.language, sourceText: text, translatedText: result.text, contentType: input.contentType, contentId: input.contentId, provider: 'deepl', expiresAt },
       update: { sourceLanguage: result.detected_source_language ?? null, translatedText: result.text, sourceText: text, contentType: input.contentType, contentId: input.contentId, expiresAt },
     });
-    await this.redis.setJson(redisKey, { translatedText: result.text, sourceLanguage: result.detected_source_language ?? null }, CACHE_TTL_SECONDS);
+    await this.redis.setJson(redisKey, { translatedText: result.text, sourceLanguage: result.detected_source_language ?? null }, ttlSeconds);
     return { translatedText: result.text, sourceLanguage: result.detected_source_language ?? null, targetLanguage: targetEntry.language, provider: 'deepl', cached: false };
   }
   async translateInterface(userId: string, targetLanguageInput: string, texts: string[]) {
@@ -112,7 +167,7 @@ export class TranslationsService {
     const languages = await this.getLanguages();
     const targetEntry = languages.find((item) => item.language.toUpperCase() === targetCode || item.language.toUpperCase().startsWith(targetCode + '-'));
     if (!targetEntry?.supportsTarget) throw new BadRequestException('This language is not currently available in the configured DeepL API plan');
-    const hashes = uniqueTexts.map((text) => this.hash(text));
+    const hashes = uniqueTexts.map((text) => this.hash('interface:' + text));
     const existing = await this.database.contentTranslation.findMany({
       where: { sourceHash: { in: hashes }, targetLanguage: targetEntry.language, provider: 'deepl', expiresAt: { gt: new Date() } },
       select: { sourceHash: true, translatedText: true },
@@ -140,7 +195,7 @@ export class TranslationsService {
       await Promise.all(missing.map((sourceText, index) => {
         const result = results[index];
         if (!result?.text) return Promise.resolve();
-        const sourceHash = this.hash(sourceText);
+        const sourceHash = this.hash('interface:' + sourceText);
         translated.set(sourceHash, result.text);
         return this.database.contentTranslation.upsert({
           where: { sourceHash_targetLanguage_provider: { sourceHash, targetLanguage: targetEntry.language, provider: 'deepl' } },
@@ -149,7 +204,7 @@ export class TranslationsService {
         });
       }));
     }
-    return { translations: uniqueTexts.map((text) => translated.get(this.hash(text)) ?? text), targetLanguage: targetEntry.language };
+    return { translations: uniqueTexts.map((text) => translated.get(this.hash('interface:' + text)) ?? text), targetLanguage: targetEntry.language };
   }
 
 }
