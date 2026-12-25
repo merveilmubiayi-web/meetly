@@ -120,6 +120,8 @@ export class TranslationsService {
   async translate(userId: string, input: TranslateTextDto) {
     const text = input.text.trim();
     if (!text) throw new BadRequestException('Text cannot be empty');
+    const rate = await this.redis.incrementRateLimit('content-translation:' + userId, 60_000, 120, 60_000);
+    if (rate?.isBlocked) throw new ServiceUnavailableException('Translation rate limit reached');
     await this.assertContentAccess(userId, { ...input, text });
     const target = LANGUAGE_CODES[input.targetLanguage.split('-')[0]];
     if (!target) throw new BadRequestException('Unsupported target language');
@@ -133,9 +135,15 @@ export class TranslationsService {
     const redisCached = await this.redis.getJson<{ translatedText: string; sourceLanguage: string | null }>(redisKey);
     if (redisCached) return { ...redisCached, targetLanguage: targetEntry.language, provider: 'deepl', cached: true };
     if (!this.apiKey) throw new ServiceUnavailableException('Translation service is not configured');
+    const protectedTokens: string[] = [];
+    const protectedText = text.replace(/https?:\\/\\/\\S+|www\\.\\S+|@[A-Za-z0-9_.-]+/g, (token) => {
+      const marker = 'MEETLYTOKEN' + protectedTokens.length + 'X';
+      protectedTokens.push(token);
+      return marker;
+    });
     let response: Response;
     try {
-      response = await fetch(this.baseUrl + '/v2/translate', { method: 'POST', headers: { Authorization: 'DeepL-Auth-Key ' + this.apiKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ text: [text], target_lang: targetEntry.language }), signal: AbortSignal.timeout(12000) });
+      response = await fetch(this.baseUrl + '/v2/translate', { method: 'POST', headers: { Authorization: 'DeepL-Auth-Key ' + this.apiKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ text: [protectedText], target_lang: targetEntry.language }), signal: AbortSignal.timeout(12000) });
     } catch {
       throw new ServiceUnavailableException('Translation provider is temporarily unreachable');
     }
@@ -147,15 +155,16 @@ export class TranslationsService {
     const payload = await response.json() as DeepLResponse;
     const result = payload.translations?.[0];
     if (!result?.text) throw new BadGatewayException('Translation provider returned an empty result');
+    const restoredText = protectedTokens.reduce((value, token, index) => value.replace('MEETLYTOKEN' + index + 'X', token), result.text);
     const ttlSeconds = input.contentType === 'message' ? 60 * 60 * 24 * 7 : input.contentType === 'story' ? 60 * 60 * 24 : CACHE_TTL_SECONDS;
     const expiresAt = new Date(Date.now() + ttlSeconds * 1000);
     await this.database.contentTranslation.upsert({
       where: { sourceHash_targetLanguage_provider: { sourceHash, targetLanguage: targetEntry.language, provider: 'deepl' } },
-      create: { sourceHash, sourceLanguage: result.detected_source_language ?? null, targetLanguage: targetEntry.language, sourceText: text, translatedText: result.text, contentType: input.contentType, contentId: input.contentId, provider: 'deepl', expiresAt },
-      update: { sourceLanguage: result.detected_source_language ?? null, translatedText: result.text, sourceText: text, contentType: input.contentType, contentId: input.contentId, expiresAt },
+      create: { sourceHash, sourceLanguage: result.detected_source_language ?? null, targetLanguage: targetEntry.language, sourceText: text, translatedText: restoredText, contentType: input.contentType, contentId: input.contentId, provider: 'deepl', expiresAt },
+      update: { sourceLanguage: result.detected_source_language ?? null, translatedText: restoredText, sourceText: text, contentType: input.contentType, contentId: input.contentId, expiresAt },
     });
-    await this.redis.setJson(redisKey, { translatedText: result.text, sourceLanguage: result.detected_source_language ?? null }, ttlSeconds);
-    return { translatedText: result.text, sourceLanguage: result.detected_source_language ?? null, targetLanguage: targetEntry.language, provider: 'deepl', cached: false };
+    await this.redis.setJson(redisKey, { translatedText: restoredText, sourceLanguage: result.detected_source_language ?? null }, ttlSeconds);
+    return { translatedText: restoredText, sourceLanguage: result.detected_source_language ?? null, targetLanguage: targetEntry.language, provider: 'deepl', cached: false };
   }
   async translateInterface(userId: string, targetLanguageInput: string, texts: string[]) {
     const targetCode = LANGUAGE_CODES[targetLanguageInput.split('-')[0]];
