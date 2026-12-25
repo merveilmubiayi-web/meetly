@@ -76,7 +76,7 @@ export default function LiveCommentsOverlay({ callSessionId }) {
       {expanded ? (
         <View style={styles.panel}>
           <View style={styles.header}>
-            <Text style={styles.heading}>Commentaires ({comments.length})</Text>
+            <View style={styles.headingRow}><Text style={styles.heading}>Commentaires</Text><Text style={styles.count}>({comments.length})</Text></View>
             <TouchableOpacity onPress={() => setExpanded(false)} accessibilityLabel="Réduire les commentaires">
               <Text style={styles.close}>⌄</Text>
             </TouchableOpacity>
@@ -119,6 +119,8 @@ const styles = StyleSheet.create({
   anchor: { position: 'absolute', left: 12, right: 12, bottom: 112, zIndex: 100, alignItems: 'flex-start' },
   panel: { width: '100%', maxWidth: 440, maxHeight: 230, borderRadius: 16, padding: 10, backgroundColor: 'rgba(10,12,22,0.88)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)' },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
+  headingRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  count: { color: '#cbd5e1', fontSize: 12 },
   heading: { color: '#fff', fontWeight: '800', fontSize: 13 },
   close: { color: '#fff', fontSize: 22, paddingHorizontal: 8 },
   list: { maxHeight: 145 },
