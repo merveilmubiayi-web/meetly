@@ -12,8 +12,8 @@ export class TranslateTextDto {
   targetLanguage!: string;
 
   @IsString()
-  @IsIn(['message', 'post', 'comment', 'story', 'live_comment'])
-  contentType!: 'message' | 'post' | 'comment' | 'story' | 'live_comment';
+  @IsIn(['message', 'post', 'comment', 'story', 'live_comment', 'profile'])
+  contentType!: 'message' | 'post' | 'comment' | 'story' | 'live_comment' | 'profile';
 
   @IsOptional()
   @IsUUID()
