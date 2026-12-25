@@ -554,4 +554,10 @@ export const extractedUiText = [
   "Échec, réessayer",
   "En continuant, vous acceptez nos",
   "Conditions d’utilisation",
+  "Publication récente",
+  "Hashtag",
+  "Rechercher...",
+  "Top",
+  "Personne",
+  "Aucun résultat pour “{query}”.",
 ];
