@@ -208,7 +208,7 @@ export class TranslationsService {
     const targetEntry = languages.find((item) => item.language.toUpperCase() === target || item.language.toUpperCase().startsWith(target + '-'));
     if (!targetEntry?.supportsTarget) throw new BadRequestException('This language is not currently available in the configured DeepL API plan');
     const sourceHash = this.hash(input.contentType === 'message' ? 'message:' + input.contentId + ':' + text : input.contentType + ':' + text);
-    const ttlSeconds = input.contentType === 'message' ? 60 * 60 * 24 * 7 : input.contentType === 'story' ? 60 * 60 * 24 : CACHE_TTL_SECONDS;
+    const ttlSeconds = input.contentType === 'message' ? 60 * 60 * 24 * 7 : (input.contentType === 'story' || input.contentType === 'live_comment') ? 60 * 60 * 24 : CACHE_TTL_SECONDS;
     const redisKey = 'meetly:translation:v1:' + sourceHash + ':' + targetEntry.language;
     const redisCached = await this.redis.getJson<{ translatedText: string; sourceLanguage: string | null }>(redisKey);
     if (redisCached) return { ...redisCached, targetLanguage: targetEntry.language, provider: 'deepl', cached: true };
