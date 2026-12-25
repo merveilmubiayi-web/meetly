@@ -584,4 +584,12 @@ export const extractedUiText = [
   "Le son est géré par votre appareil.",
   "Impossible de retourner la caméra.",
   "Session introuvable",
+  "a aimé ta publication",
+  "a commenté ta publication",
+  "a commencé à te suivre",
+  "a accepté ta demande",
+  "t’a envoyé une demande",
+  "t'a envoyé un message",
+  "appel manqué",
+  "nouvelle activité",
 ];
