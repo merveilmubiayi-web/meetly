@@ -182,15 +182,15 @@ export default function AccountSettingsScreen({ navigation, route }) {
   };
 
   return (
-    <SafeAreaView style={[styles.safeArea, themeStyles.screen]}>
-      <StatusBar barStyle={themeStyles.statusBar} backgroundColor={themeStyles.theme.background} />
+    <SafeAreaView style={[styles.safeArea]}>
+      <StatusBar barStyle={themeStyles.statusBar} backgroundColor="#0e101a" />
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.container}
       >
         <View style={styles.header}>
           <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-            <Text style={styles.backIcon}>◁</Text>
+            <Text style={styles.backIcon}>‹</Text>
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Paramètres du compte</Text>
           <View style={{ width: 28 }} />
@@ -223,7 +223,7 @@ export default function AccountSettingsScreen({ navigation, route }) {
               <TextInput
                 style={styles.input}
                 placeholder="Nouvel e-mail"
-                placeholderTextColor="#8a8a9a"
+                placeholderTextColor="#9aa0b4"
                 value={email}
                 autoCapitalize="none"
                 keyboardType="email-address"
@@ -233,7 +233,7 @@ export default function AccountSettingsScreen({ navigation, route }) {
               <TextInput
                 style={styles.input}
                 placeholder="Mot de passe actuel"
-                placeholderTextColor="#8a8a9a"
+                placeholderTextColor="#9aa0b4"
                 secureTextEntry
                 value={currentPassword}
                 onChangeText={setCurrentPassword}
@@ -245,7 +245,7 @@ export default function AccountSettingsScreen({ navigation, route }) {
               <TextInput
                 style={styles.input}
                 placeholder="France, Maroc, Sénégal..."
-                placeholderTextColor="#8a8a9a"
+                placeholderTextColor="#9aa0b4"
                 value={region}
                 onChangeText={setRegion}
               />
@@ -263,7 +263,7 @@ export default function AccountSettingsScreen({ navigation, route }) {
               <TextInput
                 style={styles.input}
                 placeholder="Mot de passe actuel"
-                placeholderTextColor="#8a8a9a"
+                placeholderTextColor="#9aa0b4"
                 secureTextEntry
                 value={currentPassword}
                 onChangeText={setCurrentPassword}
@@ -272,7 +272,7 @@ export default function AccountSettingsScreen({ navigation, route }) {
               <TextInput
                 style={styles.input}
                 placeholder="Nouveau mot de passe"
-                placeholderTextColor="#8a8a9a"
+                placeholderTextColor="#9aa0b4"
                 secureTextEntry
                 value={newPassword}
                 onChangeText={setNewPassword}
@@ -281,7 +281,7 @@ export default function AccountSettingsScreen({ navigation, route }) {
               <TextInput
                 style={styles.input}
                 placeholder="Confirmer le mot de passe"
-                placeholderTextColor="#8a8a9a"
+                placeholderTextColor="#9aa0b4"
                 secureTextEntry
                 value={confirmPassword}
                 onChangeText={setConfirmPassword}
@@ -362,38 +362,62 @@ export default function AccountSettingsScreen({ navigation, route }) {
   );
 }
 
-const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: '#0a0a0c' },
+const gradient = 'linear-gradient(90deg, #6d5cf6, #a855f7)';
+const gradientStyle = Platform.select({ web: { backgroundImage: gradient }, default: { experimental_backgroundImage: gradient } });
+
+const baseStyles = StyleSheet.create({
+  safeArea: { flex: 1, backgroundColor: '#0d1224' },
   container: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 16, borderBottomWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
   backButton: { padding: 6 },
   backIcon: { color: '#fff', fontSize: 20 },
   headerTitle: { color: '#fff', fontWeight: '700', fontSize: 16 },
   content: { paddingHorizontal: 16, paddingBottom: 36 },
-  section: { marginTop: 18, backgroundColor: '#141418', borderRadius: 16, padding: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.05)' },
+  section: { marginTop: 18, backgroundColor: '#171d33', borderRadius: 16, padding: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.05)' },
   sectionTitle: { color: '#fff', fontSize: 15, fontWeight: '700', marginBottom: 8 },
-  sectionText: { color: '#8a8a9a', fontSize: 13, lineHeight: 20, marginBottom: 14 },
+  sectionText: { color: '#9aa0b4', fontSize: 13, lineHeight: 20, marginBottom: 14 },
   fieldLabel: { color: '#c6c6ce', fontSize: 12, marginBottom: 8, fontWeight: '600' },
-  input: { backgroundColor: '#0a0a0c', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, color: '#fff', marginBottom: 14, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
-  primaryButton: { backgroundColor: '#a613c4', borderRadius: 14, paddingVertical: 14, alignItems: 'center', marginTop: 4 },
+  input: { backgroundColor: '#0d1224', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, color: '#fff', marginBottom: 14, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  primaryButton: { backgroundColor: '#7c5ce8', borderRadius: 14, paddingVertical: 14, alignItems: 'center', marginTop: 4 },
   primaryButtonText: { color: '#fff', fontWeight: '700' },
-  secondaryButton: { backgroundColor: '#24242b', borderRadius: 14, paddingVertical: 14, alignItems: 'center' },
+  secondaryButton: { backgroundColor: '#222a45', borderRadius: 14, paddingVertical: 14, alignItems: 'center' },
   secondaryButtonText: { color: '#fff', fontWeight: '700' },
   marginBottom: { marginBottom: 10 },
   tabRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', marginBottom: 18, gap: 8 },
-  tabButton: { flex: 1, minWidth: 100, paddingVertical: 12, borderRadius: 14, backgroundColor: '#141418', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', alignItems: 'center', marginBottom: 8 },
-  activeTabButton: { backgroundColor: '#a613c4', borderColor: '#8f1ebb' },
+  tabButton: { flex: 1, minWidth: 100, paddingVertical: 12, borderRadius: 14, backgroundColor: '#171d33', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', alignItems: 'center', marginBottom: 8 },
+  activeTabButton: { backgroundColor: '#7c5ce8', borderColor: '#5b46c9' },
   tabButtonText: { color: '#fff', fontWeight: '600' },
   activeTabButtonText: { color: '#fff' },
   toggleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 12, borderBottomWidth: 1, borderColor: 'rgba(255,255,255,0.06)' },
   toggleTextGroup: { flex: 1, paddingRight: 12 },
   toggleLabel: { color: '#f0f0f2', fontSize: 14, fontWeight: '600' },
   toggleButton: { minWidth: 88, paddingVertical: 10, paddingHorizontal: 10, borderRadius: 14, alignItems: 'center' },
-  toggleOn: { backgroundColor: '#a613c4' },
-  toggleOff: { backgroundColor: '#24242b' },
+  toggleOn: { backgroundColor: '#7c5ce8' },
+  toggleOff: { backgroundColor: '#222a45' },
   toggleButtonText: { color: '#fff', fontWeight: '700' },
-  languageRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#0a0a0c', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 14, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  languageRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#0d1224', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 14, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
   languageFlag: { fontSize: 24, marginRight: 12 },
   languageName: { color: '#fff', fontSize: 15, fontWeight: '600', flex: 1 },
-  languageChevron: { color: '#8a8a9a', fontSize: 20 },
+  languageChevron: { color: '#9aa0b4', fontSize: 20 },
 });
+
+// Habillage de la refonte : seules les propriétés listées changent.
+const overrides = StyleSheet.create({
+  safeArea: { backgroundColor: '#0e101a' },
+  container: { backgroundColor: '#0e101a' },
+  backIcon: { color: '#fff', fontSize: 34 },
+  headerTitle: { color: '#fff', fontSize: 20, fontWeight: '800' },
+  section: { borderRadius: 18, borderWidth: 1, borderColor: '#262b3f', backgroundColor: '#161927' },
+  sectionTitle: { color: '#fff', fontWeight: '800' },
+  sectionText: { color: '#8f95a8' },
+  fieldLabel: { color: '#fff', fontWeight: '600' },
+  input: { color: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#2a2f44', backgroundColor: '#0e101a', outlineStyle: 'none' },
+  primaryButton: { ...gradientStyle, borderRadius: 12, backgroundColor: '#8b5cf6' },
+  secondaryButton: { borderRadius: 12, borderWidth: 1, borderColor: '#2f3550', backgroundColor: '#23273a' },
+  tabButton: { borderRadius: 999, backgroundColor: 'transparent', borderColor: '#2a2f44' },
+  activeTabButton: { ...gradientStyle, backgroundColor: '#7c5cf6', borderColor: 'transparent' },
+  toggleOn: { backgroundColor: '#7c5cf6' },
+  toggleOff: { backgroundColor: '#23273a' },
+});
+const styles = { ...baseStyles };
+Object.keys(overrides).forEach((key) => { styles[key] = StyleSheet.flatten([baseStyles[key], overrides[key]]); });
