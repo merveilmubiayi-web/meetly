@@ -177,7 +177,7 @@ export class TranslationsService {
       await this.database.contentTranslation.upsert({
         where: { sourceHash_targetLanguage_provider: { sourceHash, targetLanguage: targetEntry.language, provider: 'deepl' } },
         create: { sourceHash, sourceLanguage: result.detected_source_language ?? null, targetLanguage: targetEntry.language, sourceText: null, translatedText: restoredText, contentType: input.contentType, contentId: input.contentId, provider: 'deepl', expiresAt },
-        update: { sourceLanguage: result.detected_source_language ?? null, translatedText: restoredText, sourceText: text, contentType: input.contentType, contentId: input.contentId, expiresAt },
+        update: { sourceLanguage: result.detected_source_language ?? null, translatedText: restoredText, sourceText: null, contentType: input.contentType, contentId: input.contentId, expiresAt },
       });
     }
     await this.redis.setJson(redisKey, { translatedText: restoredText, sourceLanguage: result.detected_source_language ?? null }, ttlSeconds);
