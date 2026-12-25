@@ -29,7 +29,7 @@ import { TranslationsModule } from './translations/translations.module';
         CORS_ORIGINS: Joi.string().allow('').default(''),
         REDIS_URL: Joi.string().uri({ scheme: ['redis', 'rediss'] }).allow(''),
         DEEPL_AUTH_KEY: Joi.string().allow('').default(''),
-        DEEPL_API_BASE_URL: Joi.string().uri({ scheme: ['https'] }).default('https://api-free.deepl.com'),
+        DEEPL_API_BASE_URL: Joi.string().uri({ scheme: ['https'] }).allow('').default(''),
         SUPABASE_URL: Joi.string().uri({ scheme: ['https'] }).allow('').default(''),
         SUPABASE_ANON_KEY: Joi.string().allow('').default(''),
         JWT_SECRET: Joi.when('NODE_ENV', {

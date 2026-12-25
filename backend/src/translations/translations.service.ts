@@ -17,7 +17,9 @@ export class TranslationsService {
   private readonly baseUrl: string;
   constructor(config: ConfigService, private readonly database: DatabaseService, private readonly redis: RedisService) {
     this.apiKey = config.get<string>('DEEPL_AUTH_KEY', '');
-    this.baseUrl = config.get<string>('DEEPL_API_BASE_URL', 'https://api-free.deepl.com').replace(/\\/$/, '');
+    const configuredBaseUrl = config.get<string>('DEEPL_API_BASE_URL', '');
+    const defaultBaseUrl = this.apiKey.endsWith(':fx') ? 'https://api-free.deepl.com' : 'https://api.deepl.com';
+    this.baseUrl = (configuredBaseUrl || defaultBaseUrl).replace(/\\/$/, '');
   }
 
   private hash(text: string): string { return createHash('sha256').update(text, 'utf8').digest('hex'); }
@@ -136,7 +138,7 @@ export class TranslationsService {
     if (redisCached) return { ...redisCached, targetLanguage: targetEntry.language, provider: 'deepl', cached: true };
     if (!this.apiKey) throw new ServiceUnavailableException('Translation service is not configured');
     const protectedTokens: string[] = [];
-    const protectedText = text.replace(/https?:\\/\\/\\S+|www\\.\\S+|@[A-Za-z0-9_.-]+/g, (token) => {
+    const protectedText = text.replace(new RegExp('https?://[^\\\\s]+|www\\\\.[^\\\\s]+|@[A-Za-z0-9_.-]+', 'g'), (token) => {
       const marker = 'MEETLYTOKEN' + protectedTokens.length + 'X';
       protectedTokens.push(token);
       return marker;

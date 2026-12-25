@@ -8,6 +8,7 @@ import { getAvatarUri } from '../constants/assets';
 import { supabase } from '../lib/supabase';
 import { resolveMediaReference } from '../services/privateMedia';
 import { uniqueChannelName } from '../utils/realtime';
+import TranslatedContent from './TranslatedContent';
 
 export default function CommentsModal({ visible, post, onClose }) {
   const localizedAlert = useI18nAlert();
@@ -85,7 +86,7 @@ export default function CommentsModal({ visible, post, onClose }) {
                 messageId={comment.id} currentPlayingId={playingId}
                 onPlayStart={setPlayingId} onPlayStop={() => setPlayingId(null)}
               />
-            ) : <Text translate={false} style={styles.body}>{comment.body}</Text>}
+            ) : <TranslatedContent text={comment.text || comment.body || ''} contentType="comment" contentId={comment.id} textStyle={styles.body} />}
             <View style={styles.commentFooter}>
               <Text style={styles.date}>{new Date(comment.created_at).toLocaleString()}</Text>
               <TouchableOpacity onPress={() => setReplyTo({ id: comment.id, authorName: comment.authorName })}>

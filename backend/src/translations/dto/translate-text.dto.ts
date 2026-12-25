@@ -1,4 +1,4 @@
-import { IsIn, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
+import { IsIn, IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength } from 'class-validator';
 
 export class TranslateTextDto {
   @IsString()
@@ -16,7 +16,6 @@ export class TranslateTextDto {
   contentType!: 'message' | 'post' | 'comment' | 'story';
 
   @IsOptional()
-  @IsString()
-  @MaxLength(36)
+  @IsUUID()
   contentId?: string;
 }
