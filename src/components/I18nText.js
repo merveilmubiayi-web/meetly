@@ -5,6 +5,7 @@ import { useI18n } from '../i18n/I18nContext';
 function translateChildren(children, tText) {
   if (typeof children === 'string') return tText(children);
   if (Array.isArray(children)) return children.map((child) => translateChildren(child, tText));
+  if (React.isValidElement(children) && children.props.translate === false) return children;
   if (React.isValidElement(children) && children.props.children !== undefined) {
     return React.cloneElement(children, undefined, translateChildren(children.props.children, tText));
   }
