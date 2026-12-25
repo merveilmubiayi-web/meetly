@@ -49,6 +49,8 @@ class UniversalAudioRecorder {
 
     // AudioRecorder n'est qu'un type TypeScript : la classe native est sur AudioModule.
     const { ios, android, web, ...common } = RecordingPresets.HIGH_QUALITY;
+    // Expo SDK 57 exposes AudioRecorder through AudioModule at runtime (verified against Expo's SDK 57 implementation).
+    // eslint-disable-next-line import/namespace
     const recording = new AudioModule.AudioRecorder({ ...common, ...(Platform.OS === 'ios' ? ios : android) });
     try {
       await recording.prepareToRecordAsync();
