@@ -240,6 +240,7 @@ export const extractedUiText = [
   "Masquer cette publication",
   "Meetly",
   "Meetly protège ta vie privée 👇",
+  "Meetly ne peut pas charger cet écran.",
   "Membre",
   "Membre #{id}",
   "Membres",
