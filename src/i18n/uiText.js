@@ -302,6 +302,8 @@ const rows = [
   ['Écrire un commentaire…', 'Write a comment…', 'Escribe un comentario…', 'Escreva um comentário…', 'Kommentar schreiben…', 'Scrivi un commento…', 'اكتب تعليقًا…'],
   ['Membre', 'Member', 'Miembro', 'Membro', 'Mitglied', 'Membro', 'عضو'],
   ['Moi', 'Me', 'Yo', 'Eu', 'Ich', 'Io', 'أنا'],
+  ['Redémarrage nécessaire', 'Restart required', 'Reinicio necesario', 'Reinício necessário', 'Neustart erforderlich', 'Riavvio necessario', 'إعادة التشغيل مطلوبة'],
+  ['Fermez puis relancez Meetly pour appliquer la direction de l’interface.', 'Close and reopen Meetly to apply the interface direction.', 'Cierra y vuelve a abrir Meetly para aplicar la dirección de la interfaz.', 'Feche e abra o Meetly novamente para aplicar a direção da interface.', 'Schließe Meetly und öffne es erneut, um die Schreibrichtung anzuwenden.', 'Chiudi e riapri Meetly per applicare la direzione dell’interfaccia.', 'أغلق Meetly ثم أعد فتحه لتطبيق اتجاه الواجهة.'],
 ];
 
 rows.push(
