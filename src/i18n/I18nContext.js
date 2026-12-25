@@ -13,6 +13,7 @@ const I18nContext = createContext({
   setLanguage: () => {},
   t: (key) => key,
   tText: (text) => text,
+  requestUiTranslations: () => {},
   tFormat: (text, vars = {}) => Object.keys(vars).reduce((acc, key) => acc.split(`{${key}}`).join(String(vars[key])), text),
 });
 
