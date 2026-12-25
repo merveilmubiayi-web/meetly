@@ -64,7 +64,7 @@ export default function LiveStreamScreen({ navigation }) {
   };
 
   const option = (label, value, onPress) => (
-    <TouchableOpacity style={styles.option} onPress={onPress}>
+    <TouchableOpacity style={styles.option} onPress={onPress || undefined} disabled={!onPress}>
       <Text style={styles.optionLabel}>{label}</Text>
       <Text style={styles.optionValue}>{value}</Text>
     </TouchableOpacity>
@@ -106,7 +106,7 @@ export default function LiveStreamScreen({ navigation }) {
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.options}>
             {option('Audience', 'Public', soon)}
             {option('Micro', micOn ? 'Activé' : 'Coupé', () => setMicOn((value) => !value))}
-            {option('Commentaires', 'Activés', soon)}
+            {option('Commentaires', 'Activés', null)}
             {option('Partager sur le fil', 'Bientôt', soon)}
           </ScrollView>
 
