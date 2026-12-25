@@ -118,7 +118,7 @@ export default function CustomDrawerContent({ navigation }) {
         </TouchableOpacity>
 
         <TouchableOpacity style={[styles.menuItem, styles.badgeRequestItem]} onPress={() => navigation.navigate('Certifications')}>
-          <GlassIconBadge icon={<VerifiedIcon size={18} color="#ffffff" />} size={34} />
+          <GlassIconBadge icon={<VerifiedIcon size={18} color="#7c5ce8" />} size={34} />
           <Text style={styles.menuLabel}>Demander le Badge Bleu</Text>
         </TouchableOpacity>
 
@@ -455,7 +455,7 @@ const overrides = StyleSheet.create({
   badgeContainer: { backgroundColor: 'rgba(124,92,232,0.15)' },
   badgeText: { color: '#b7a2f5' },
   menuItem: { borderRadius: 14 },
-  badgeRequestItem: { backgroundColor: '#171d33', borderWidth: 1, borderColor: '#7c5ce8' },
+  badgeRequestItem: { borderRadius: 14, backgroundColor: '#171d33', borderWidth: 1, borderColor: '#7c5ce8' },
   dropdownHeader: { borderRadius: 14, backgroundColor: '#171d33' },
   menuLabel: { color: '#fff', fontWeight: '600' },
   subMenuLabel: { color: '#9aa0b4' },
