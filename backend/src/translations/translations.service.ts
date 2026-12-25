@@ -135,7 +135,8 @@ export class TranslationsService {
       if (isPoll) {
         let poll: { question?: string; options?: Array<{ text?: string }> } | null = null;
         try { poll = JSON.parse(String((message as { body?: string }).body || '')) as typeof poll; } catch { poll = null; }
-        const pollTexts = [poll?.question, ...(poll?.options || []).map((option) => option.text)].filter(Boolean);
+        const pollTexts = [poll?.question, ...(Array.isArray(poll?.options) ? poll.options.map((option) => option?.text) : [])]
+          .filter((value): value is string => typeof value === 'string');
         if (!pollTexts.includes(input.text)) throw new ForbiddenException('Poll translation is not permitted');
       }
       if (message.senderId !== userId) {
