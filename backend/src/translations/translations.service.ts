@@ -16,8 +16,12 @@ const LANGUAGE_CODES: Record<string, string> = { fr: 'FR', en: 'EN-US', es: 'ES'
 export class TranslationsService {
   private readonly apiKey: string;
   private readonly baseUrl: string;
+  private readonly supabaseUrl: string;
+  private readonly supabaseAnonKey: string;
   constructor(config: ConfigService, private readonly database: DatabaseService, private readonly redis: RedisService) {
     this.apiKey = config.get<string>('DEEPL_AUTH_KEY', '');
+    this.supabaseUrl = config.get<string>('SUPABASE_URL', '').replace(/\\/+$/, '');
+    this.supabaseAnonKey = config.get<string>('SUPABASE_ANON_KEY', '');
     const configuredBaseUrl = config.get<string>('DEEPL_API_BASE_URL', '');
     const defaultBaseUrl = this.apiKey.endsWith(':fx') ? 'https://api-free.deepl.com' : 'https://api.deepl.com';
     const baseUrl = configuredBaseUrl || defaultBaseUrl;
@@ -26,7 +30,66 @@ export class TranslationsService {
 
   private hash(text: string): string { return createHash('sha256').update(text, 'utf8').digest('hex'); }
 
-  private async assertContentAccess(userId: string, input: TranslateTextDto): Promise<void> {
+  private async assertSupabaseContentAccess(userId: string, input: TranslateTextDto, supabaseAccessToken?: string): Promise<void> {
+    if (!supabaseAccessToken || !this.supabaseUrl || !this.supabaseAnonKey) {
+      throw new ForbiddenException('Content translation is not permitted');
+    }
+    const headers = {
+      apikey: this.supabaseAnonKey,
+      Authorization: 'Bearer ' + supabaseAccessToken,
+      Accept: 'application/json',
+    };
+    let authResponse: Response;
+    try {
+      authResponse = await fetch(this.supabaseUrl + '/auth/v1/user', { headers, signal: AbortSignal.timeout(8000) });
+    } catch {
+      throw new ServiceUnavailableException('Content permissions could not be verified');
+    }
+    if (!authResponse.ok) throw new ForbiddenException('Content translation is not permitted');
+    const authUser = await authResponse.json() as { id?: string };
+    if (authUser.id !== userId) throw new ForbiddenException('Content translation is not permitted');
+
+    const tableByType: Record<string, string> = {
+      message: 'messages',
+      post: 'posts',
+      comment: 'comments',
+      story: 'stories',
+    };
+    const selectByType: Record<string, string> = {
+      message: 'id,body,deleted_at',
+      post: 'id,text,caption,deleted_at,is_story',
+      comment: 'id,text,body,deleted_at',
+      story: 'id,caption,expires_at',
+    };
+    const table = tableByType[input.contentType];
+    if (!table) throw new BadRequestException('Unsupported content type');
+    const query = new URLSearchParams({ id: 'eq.' + input.contentId, select: selectByType[input.contentType] });
+    let response: Response;
+    try {
+      response = await fetch(this.supabaseUrl + '/rest/v1/' + table + '?' + query.toString(), {
+        headers,
+        signal: AbortSignal.timeout(8000),
+      });
+    } catch {
+      throw new ServiceUnavailableException('Content permissions could not be verified');
+    }
+    if (!response.ok) throw new ServiceUnavailableException('Content permissions could not be verified');
+    const rows = await response.json() as Array<Record<string, unknown>>;
+    const row = rows[0];
+    if (!row || row.deleted_at) throw new ForbiddenException('Content translation is not permitted');
+    const matchesText = input.contentType === 'post'
+      ? row.text === input.text || row.caption === input.text
+      : input.contentType === 'comment'
+        ? row.text === input.text || row.body === input.text
+        : input.contentType === 'story'
+          ? row.caption === input.text && new Date(String(row.expires_at)).getTime() > Date.now()
+          : row.body === input.text;
+    if (!matchesText || (input.contentType === 'post' && row.is_story === true)) {
+      throw new ForbiddenException('Content translation is not permitted');
+    }
+  }
+
+  private async assertContentAccess(userId: string, input: TranslateTextDto, supabaseAccessToken?: string): Promise<void> {
     if (!input.contentId) throw new BadRequestException('contentId is required for protected content');
 
     const authorNotBlocked = {
@@ -56,7 +119,7 @@ export class TranslationsService {
           conversation: { select: { members: { where: { leftAt: null }, select: { userId: true } } } },
         },
       });
-      if (!message) throw new ForbiddenException('Message translation is not permitted');
+      if (!message) return this.assertSupabaseContentAccess(userId, input, supabaseAccessToken);
       const otherIds = message.conversation.members.map((member) => member.userId).filter((id) => id !== userId);
       if (otherIds.length) {
         const blocked = await this.database.userBlock.findFirst({
@@ -78,7 +141,7 @@ export class TranslationsService {
         where: { id: input.contentId, text: input.text, deletedAt: null, AND: [visiblePost, authorNotBlocked] },
         select: { id: true },
       });
-      if (!post) throw new ForbiddenException('Post translation is not permitted');
+      if (!post) return this.assertSupabaseContentAccess(userId, input, supabaseAccessToken);
       return;
     }
 
@@ -93,7 +156,7 @@ export class TranslationsService {
         },
         select: { id: true },
       });
-      if (!comment) throw new ForbiddenException('Comment translation is not permitted');
+      if (!comment) return this.assertSupabaseContentAccess(userId, input, supabaseAccessToken);
       return;
     }
 
@@ -106,7 +169,7 @@ export class TranslationsService {
       },
       select: { id: true },
     });
-    if (!story) throw new ForbiddenException('Story translation is not permitted');
+    if (!story) return this.assertSupabaseContentAccess(userId, input, supabaseAccessToken);
   }
 
   async getSupportedLanguageCodes(): Promise<string[]> {
@@ -128,12 +191,12 @@ export class TranslationsService {
     return languages;
   }
 
-  async translate(userId: string, input: TranslateTextDto) {
+  async translate(userId: string, input: TranslateTextDto, supabaseAccessToken?: string) {
     const text = input.text.trim();
     if (!text) throw new BadRequestException('Text cannot be empty');
     const rate = await this.redis.incrementRateLimit('content-translation:' + userId, 60_000, 120, 60_000);
     if (rate?.isBlocked) throw new ServiceUnavailableException('Translation rate limit reached');
-    await this.assertContentAccess(userId, { ...input, text });
+    await this.assertContentAccess(userId, { ...input, text }, supabaseAccessToken);
     const target = LANGUAGE_CODES[input.targetLanguage.split('-')[0]];
     if (!target) throw new BadRequestException('Unsupported target language');
     const languages = await this.getLanguages();
