@@ -74,6 +74,24 @@ describe('TranslationsService', () => {
     await expect(service.getSupportedLanguageCodes()).resolves.toEqual(['fr', 'sw']);
   });
 
+  it('authorizes live comment translations only while the Supabase live-comment row is visible', async () => {
+    const privateService = service as unknown as {
+      assertContentAccess: (userId: string, input: TranslateTextDto, token?: string) => Promise<void>;
+    };
+    jest.spyOn(global, 'fetch')
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ id: 'user-1' }) } as Response)
+      .mockResolvedValueOnce({ ok: true, json: async () => [{ id: 'live-comment-1', body: 'Hello live', deleted_at: null }] } as Response);
+
+    await expect(privateService.assertContentAccess('user-1', {
+      text: 'Hello live',
+      targetLanguage: 'fr',
+      contentType: 'live_comment',
+      contentId: 'live-comment-1',
+    }, 'supabase-user-token')).resolves.toBeUndefined();
+
+    expect(global.fetch).toHaveBeenNthCalledWith(2, expect.stringContaining('/rest/v1/live_comments?'), expect.anything());
+  });
+
   it('serves content translations from Redis before querying PostgreSQL', async () => {
     const privateService = service as unknown as {
       assertContentAccess: (userId: string, input: TranslateTextDto) => Promise<void>;
