@@ -83,6 +83,7 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded, onCl
   const insets = useSafeAreaInsets();
   const { language } = useI18n();
   const [live, setLive] = useState(null);
+  const [translatedTitle, setTranslatedTitle] = useState(null);
   const [host, setHost] = useState(null);
   const [messages, setMessages] = useState([]);
   const [hearts, setHearts] = useState([]);
@@ -109,6 +110,16 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded, onCl
 
   useEffect(() => { likesRef.current = likes; }, [likes]);
   useEffect(() => { currentLanguage.current = language; }, [language]);
+
+  useEffect(() => {
+    setTranslatedTitle(null);
+    if (!live?.title || language === 'fr') return undefined;
+    let active = true;
+    translationApi.translateLiveComment({ text: live.title, targetLanguage: language })
+      .then((result) => { if (active && result?.translatedText) setTranslatedTitle(result.translatedText); })
+      .catch(() => { /* Keep the original live title if translation is unavailable. */ });
+    return () => { active = false; };
+  }, [live?.title, language]);
 
   // Nom et photo viennent du profil lié à l'identité signée, jamais du message reçu.
   const personOf = useCallback(async (identity) => {
@@ -349,7 +360,7 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded, onCl
         </View>
         <View style={styles.chips} pointerEvents="none">
           {categoryLabel(live?.category) ? <Text style={styles.chip}>{categoryLabel(live.category)}</Text> : <View />}
-          {live?.title ? <Text style={[styles.chip, styles.titleChip]} numberOfLines={1} translate={false}>{live.title}</Text> : null}
+          {live?.title ? <Text style={[styles.chip, styles.titleChip]} numberOfLines={1} translate={false}>{translatedTitle || live.title}</Text> : null}
         </View>
         <RequestRows requests={requests} guests={guests} onGuestAction={setGuest} onRefuse={refuseGuest} />
       </View>
