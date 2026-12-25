@@ -304,6 +304,7 @@ const rows = [
   ['Moi', 'Me', 'Yo', 'Eu', 'Ich', 'Io', 'أنا'],
   ['Redémarrage nécessaire', 'Restart required', 'Reinicio necesario', 'Reinício necessário', 'Neustart erforderlich', 'Riavvio necessario', 'إعادة التشغيل مطلوبة'],
   ['Fermez puis relancez Meetly pour appliquer la direction de l’interface.', 'Close and reopen Meetly to apply the interface direction.', 'Cierra y vuelve a abrir Meetly para aplicar la dirección de la interfaz.', 'Feche e abra o Meetly novamente para aplicar a direção da interface.', 'Schließe Meetly und öffne es erneut, um die Schreibrichtung anzuwenden.', 'Chiudi e riapri Meetly per applicare la direzione dell’interfaccia.', 'أغلق Meetly ثم أعد فتحه لتطبيق اتجاه الواجهة.'],
+  ['Indisponible avec DeepL', 'Unavailable with DeepL', 'No disponible con DeepL', 'Indisponível com DeepL', 'Mit DeepL nicht verfügbar', 'Non disponibile con DeepL', 'غير متاح مع DeepL'],
 ];
 
 rows.push(
