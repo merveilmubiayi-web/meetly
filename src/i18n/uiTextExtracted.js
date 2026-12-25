@@ -560,4 +560,7 @@ export const extractedUiText = [
   "Top",
   "Personne",
   "Aucun résultat pour “{query}”.",
+  "Aucune demande d’abonnement en attente.",
+  "La demande n’a pas été confirmée.",
+  "La conversation privée n’a pas pu être préparée.",
 ];
