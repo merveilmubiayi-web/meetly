@@ -11,10 +11,9 @@ import { sendReport } from '../services/report';
 import { resolveMediaReference } from '../services/privateMedia';
 import { getAvatarUri } from '../constants/assets';
 import { categoryLabel } from './liveCategories';
-import { MAX_TEXT, createLimiter, decodeLiveEvent, encodeLiveEvent } from '../utils/liveEvents';
+import { createLimiter, decodeLiveEvent, encodeLiveEvent } from '../utils/liveEvents';
 
 const TOPIC = 'meetly.live';
-const VISIBLE_COMMENTS = 4;
 // Adresse de production du projet Vercel (sur le web, on garde l'adresse visitée).
 const WEB_URL = 'https://meetly-mocha.vercel.app';
 
