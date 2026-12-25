@@ -49,8 +49,7 @@ class UniversalAudioRecorder {
 
     // AudioRecorder n'est qu'un type TypeScript : la classe native est sur AudioModule.
     const { ios, android, web, ...common } = RecordingPresets.HIGH_QUALITY;
-    const NativeAudioRecorder = AudioModule['AudioRecorder'];
-    const recording = new NativeAudioRecorder({ ...common, ...(Platform.OS === 'ios' ? ios : android) });
+    const recording = new AudioModule.AudioRecorder({ ...common, ...(Platform.OS === 'ios' ? ios : android) });
     try {
       await recording.prepareToRecordAsync();
       recording.record();
