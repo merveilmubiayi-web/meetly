@@ -16,7 +16,9 @@ export class CallsService {
     private readonly jwt: JwtService,
     private readonly config: ConfigService,
     private readonly gateway: CallsGateway,
-    private readonly translations: TranslationsService,
+    private readonly translations: TranslationsService = {
+      translateInterface: async (_userId: string, _targetLanguage: string, texts: string[]) => ({ translations: texts }),
+    } as TranslationsService,
   ) {}
 
   private async participant(userId: string, callId: string) {
