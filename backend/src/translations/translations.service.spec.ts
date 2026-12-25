@@ -1,4 +1,4 @@
-import { ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { TranslationsService } from './translations.service';
 import { TranslateTextDto } from './dto/translate-text.dto';
@@ -53,7 +53,7 @@ describe('TranslationsService', () => {
     jest.spyOn(privateService, 'getLanguages').mockResolvedValue([
       { language: 'FR', name: 'French', supportsTarget: true },
       { language: 'EN-US', name: 'English (American)', supportsTarget: true },
-      { language: 'SW', name: 'Swahili', supportsTarget: true },
+      { language: 'ZH-HANS', name: 'Chinese', supportsTarget: true },
     ]);
   });
 
@@ -62,7 +62,7 @@ describe('TranslationsService', () => {
   });
 
   it('reports only DeepL target languages available to the configured API key', async () => {
-    await expect(service.getSupportedLanguageCodes()).resolves.toEqual(['fr', 'en', 'sw']);
+    await expect(service.getSupportedLanguageCodes()).resolves.toEqual(['fr', 'en', 'zh']);
   });
 
   it('serves content translations from Redis before querying PostgreSQL', async () => {
@@ -242,15 +242,22 @@ describe('TranslationsService', () => {
     })).rejects.toThrow('Message translation is not permitted');
   });
 
+  it('rejects Lingala and Swahili because they are outside the supported interface scope', async () => {
+    await expect(service.translateInterface('user-1', 'sw', ['Hello']))
+      .rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.translateInterface('user-1', 'ln', ['Hello']))
+      .rejects.toBeInstanceOf(BadRequestException);
+  });
+
   it('translates batches of interface strings and persists reusable cache entries', async () => {
     jest.spyOn(global, 'fetch').mockResolvedValue({
       ok: true,
       json: async () => ({ translations: [{ text: 'Bonjour', detected_source_language: 'EN' }] }),
     } as Response);
 
-    const result = await service.translateInterface('user-1', 'sw', ['Hello']);
+    const result = await service.translateInterface('user-1', 'zh', ['Hello']);
 
-    expect(result).toEqual({ translations: ['Bonjour'], targetLanguage: 'SW' });
+    expect(result).toEqual({ translations: ['Bonjour'], targetLanguage: 'ZH-HANS' });
     expect(database.contentTranslation.upsert).toHaveBeenCalledWith(expect.objectContaining({
       create: expect.objectContaining({ contentType: 'interface', sourceText: null, translatedText: 'Bonjour' }),
     }));
