@@ -8,6 +8,8 @@ import { useThemeStyles } from '../constants/themeStyles';
 import { useI18n } from '../i18n/I18nContext';
 import { translationApi } from '../services/translationApi';
 
+const STATIC_LANGUAGE_CODES = ['fr', 'en', 'es', 'pt', 'de', 'it', 'ar'];
+
 function CountryFlag({ code }) {
   const frame = { width: 30, height: 20, viewBox: '0 0 30 20' };
 
@@ -27,14 +29,14 @@ export default function LanguagePickerModal({ visible, currentCode, onSelect, on
   const themeStyles = useThemeStyles();
   const { t, tFormat } = useI18n();
   const [query, setQuery] = useState('');
-  const [supportedLanguages, setSupportedLanguages] = useState(null);
+  const [supportedLanguages, setSupportedLanguages] = useState(() => new Set(STATIC_LANGUAGE_CODES));
 
   useEffect(() => {
     if (!visible) return undefined;
     let active = true;
     translationApi.getSupportedLanguages()
-      .then((result) => { if (active) setSupportedLanguages(new Set(result.languages || [])); })
-      .catch(() => { if (active) setSupportedLanguages(null); });
+      .then((result) => { if (active) setSupportedLanguages(new Set([...STATIC_LANGUAGE_CODES, ...(result.languages || [])])); })
+      .catch(() => { if (active) setSupportedLanguages(new Set(STATIC_LANGUAGE_CODES)); });
     return () => { active = false; };
   }, [visible]);
 
@@ -72,7 +74,7 @@ export default function LanguagePickerModal({ visible, currentCode, onSelect, on
           keyboardShouldPersistTaps="handled"
           renderItem={({ item }) => {
             const active = item.code === currentCode;
-            const unavailable = supportedLanguages !== null && !supportedLanguages.has(item.code);
+            const unavailable = !supportedLanguages.has(item.code);
             return (
               <TouchableOpacity
                 disabled={unavailable}
