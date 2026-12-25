@@ -194,12 +194,21 @@ export class TranslationsService {
     const missing = uniqueTexts.filter((text, index) => !translated.has(hashes[index]));
     if (missing.length) {
       if (!this.apiKey) throw new ServiceUnavailableException('Translation service is not configured');
+      const protectedBatch = missing.map((sourceText) => {
+        const tokens: string[] = [];
+        const protectedText = sourceText.replace(new RegExp('https?://[^\\\\s]+|www\\\\.[^\\\\s]+|@[A-Za-z0-9_.-]+|\\\\{[A-Za-z0-9_]+\\\\}', 'g'), (token) => {
+          const marker = 'MEETLYTOKEN' + tokens.length + 'X';
+          tokens.push(token);
+          return marker;
+        });
+        return { sourceText, protectedText, tokens };
+      });
       let response: Response;
       try {
         response = await fetch(this.baseUrl + '/v2/translate', {
           method: 'POST',
           headers: { Authorization: 'DeepL-Auth-Key ' + this.apiKey, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text: missing, target_lang: targetEntry.language }),
+          body: JSON.stringify({ text: protectedBatch.map((item) => item.protectedText), target_lang: targetEntry.language }),
           signal: AbortSignal.timeout(15000),
         });
       } catch {
@@ -213,12 +222,16 @@ export class TranslationsService {
       await Promise.all(missing.map((sourceText, index) => {
         const result = results[index];
         if (!result?.text) return Promise.resolve();
+        const restoredText = protectedBatch[index].tokens.reduce(
+          (value, token, tokenIndex) => value.replace('MEETLYTOKEN' + tokenIndex + 'X', token),
+          result.text,
+        );
         const sourceHash = this.hash('interface:' + sourceText);
-        translated.set(sourceHash, result.text);
+        translated.set(sourceHash, restoredText);
         return this.database.contentTranslation.upsert({
           where: { sourceHash_targetLanguage_provider: { sourceHash, targetLanguage: targetEntry.language, provider: 'deepl' } },
-          create: { sourceHash, sourceLanguage: result.detected_source_language ?? null, targetLanguage: targetEntry.language, sourceText, translatedText: result.text, contentType: 'interface', provider: 'deepl', expiresAt },
-          update: { sourceLanguage: result.detected_source_language ?? null, sourceText, translatedText: result.text, contentType: 'interface', expiresAt },
+          create: { sourceHash, sourceLanguage: result.detected_source_language ?? null, targetLanguage: targetEntry.language, sourceText, translatedText: restoredText, contentType: 'interface', provider: 'deepl', expiresAt },
+          update: { sourceLanguage: result.detected_source_language ?? null, sourceText, translatedText: restoredText, contentType: 'interface', expiresAt },
         });
       }));
     }
