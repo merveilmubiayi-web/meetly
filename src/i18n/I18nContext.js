@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { I18nManager } from 'react-native';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../lib/supabase';
 import { TRANSLATIONS } from './translations';
@@ -53,6 +54,11 @@ export function I18nProvider({ children }) {
   const setLanguage = useCallback((code) => {
     setLanguageOverride({ userId: userId ?? null, code });
   }, [userId]);
+
+  useEffect(() => {
+    I18nManager.allowRTL(true);
+    I18nManager.forceRTL(language === 'ar');
+  }, [language]);
 
   useEffect(() => {
     if (!userId || !['sw', 'ln', 'zh'].includes(language)) { setDynamicTranslations({}); return undefined; }

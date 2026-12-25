@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { BadGatewayException, BadRequestException, ForbiddenException, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { Cron, CronExpression } from '@nestjs/schedule';
 import { DatabaseService } from '../database/database.service';
 import { RedisService } from '../redis/redis.service';
 import { TranslateTextDto } from './dto/translate-text.dto';
@@ -169,6 +170,11 @@ export class TranslationsService {
     await this.redis.setJson(redisKey, { translatedText: restoredText, sourceLanguage: result.detected_source_language ?? null }, ttlSeconds);
     return { translatedText: restoredText, sourceLanguage: result.detected_source_language ?? null, targetLanguage: targetEntry.language, provider: 'deepl', cached: false };
   }
+  @Cron(CronExpression.EVERY_DAY_AT_3AM)
+  async purgeExpiredTranslations(): Promise<void> {
+    await this.database.contentTranslation.deleteMany({ where: { expiresAt: { lt: new Date() } } });
+  }
+
   async translateInterface(userId: string, targetLanguageInput: string, texts: string[]) {
     const targetCode = LANGUAGE_CODES[targetLanguageInput.split('-')[0]];
     if (!targetCode) throw new BadRequestException('Unsupported interface language');

@@ -12,18 +12,21 @@ function translateChildren(children, tText) {
 }
 
 export function I18nText({ children, translate = true, ...props }) {
-  const { tText } = useI18n();
-  return <NativeText {...props}>{translate ? translateChildren(children, tText) : children}</NativeText>;
+  const { tText, language } = useI18n();
+  const directionStyle = language === 'ar' ? { writingDirection: 'rtl', textAlign: 'right' } : null;
+  return <NativeText {...props} style={[props.style, directionStyle]}>{translate ? translateChildren(children, tText) : children}</NativeText>;
 }
 
 export const I18nTextInput = React.forwardRef(function I18nTextInput(
   { placeholder, accessibilityLabel, ...props },
   ref
 ) {
-  const { tText } = useI18n();
+  const { tText, language } = useI18n();
+  const directionStyle = language === 'ar' ? { writingDirection: 'rtl', textAlign: 'right' } : null;
   return (
     <NativeTextInput
       {...props}
+      style={[props.style, directionStyle]}
       ref={ref}
       placeholder={tText(placeholder)}
       accessibilityLabel={tText(accessibilityLabel)}

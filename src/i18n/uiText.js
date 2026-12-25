@@ -299,6 +299,11 @@ const rows = [
   ['Appel securise - Meetly Voice & Video', 'Secure call - Meetly Voice & Video', 'Llamada segura - Meetly Voice & Video', 'Chamada segura - Meetly Voice & Video', 'Sicherer Anruf - Meetly Voice & Video', 'Chiamata sicura - Meetly Voice & Video', 'مكالمة آمنة - Meetly Voice & Video'],
 ];
 
+rows.push(
+  ['Traduit automatiquement · Voir l’original', 'Automatically translated · See original', 'Traducido automáticamente · Ver original', 'Traduzido automaticamente · Ver original', 'Automatisch übersetzt · Original anzeigen', 'Tradotto automaticamente · Vedi originale', 'ترجمة تلقائية · عرض النص الأصلي'],
+  ['Voir la traduction', 'See translation', 'Ver traducción', 'Ver tradução', 'Übersetzung anzeigen', 'Vedi traduzione', 'عرض الترجمة'],
+);
+
 const codes = ['fr', 'en', 'es', 'pt', 'de', 'it', 'ar'];
 
 export const UI_TEXT_TRANSLATIONS = Object.fromEntries(
