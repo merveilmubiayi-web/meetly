@@ -3,6 +3,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../lib/supabase';
 import { TRANSLATIONS } from './translations';
 import { UI_TEXT_TRANSLATIONS } from './uiText';
+import { translationApi } from '../services/translationApi';
 
 const FALLBACK_LANGUAGE = 'fr';
 
@@ -22,6 +23,7 @@ export function I18nProvider({ children }) {
   const { user, loading } = useAuth();
   const [languageOverride, setLanguageOverride] = useState(null);
   const [savedLanguage, setSavedLanguage] = useState(null);
+  const [dynamicTranslations, setDynamicTranslations] = useState({});
   const userId = user?.id;
 
   useEffect(() => {
@@ -52,24 +54,52 @@ export function I18nProvider({ children }) {
     setLanguageOverride({ userId: userId ?? null, code });
   }, [userId]);
 
+  useEffect(() => {
+    if (!userId || !['sw', 'ln', 'zh'].includes(language)) { setDynamicTranslations({}); return undefined; }
+    let active = true;
+    const collect = (value, output = []) => {
+      if (typeof value === 'string') output.push(value);
+      else if (value && typeof value === 'object') Object.values(value).forEach((child) => collect(child, output));
+      return output;
+    };
+    const baseDictionary = TRANSLATIONS[FALLBACK_LANGUAGE] || {};
+    const uiDictionary = UI_TEXT_TRANSLATIONS[FALLBACK_LANGUAGE] || {};
+    const allTexts = [...new Set([...collect(baseDictionary), ...Object.keys(uiDictionary)])];
+    (async () => {
+      const translatedMap = {};
+      for (let index = 0; index < allTexts.length; index += 50) {
+        const chunk = allTexts.slice(index, index + 50);
+        try {
+          const result = await translationApi.translateInterface({ targetLanguage: language, texts: chunk });
+          (result.translations || []).forEach((value, offset) => { translatedMap[chunk[offset]] = value; });
+        } catch (error) {
+          if (active) console.warn('Dynamic interface translation unavailable:', error.message);
+          break;
+        }
+      }
+      if (active) setDynamicTranslations(translatedMap);
+    })();
+    return () => { active = false; };
+  }, [userId, language]);
+
   const t = useCallback((key) => {
     const dict = TRANSLATIONS[language] || TRANSLATIONS[FALLBACK_LANGUAGE];
     const value = lookup(dict, key);
-    if (value !== undefined) return value;
+    if (value !== undefined) return dynamicTranslations[value] || value;
     // Langue non traduite ou clé manquante : repli sur le français, puis sur
     // la clé elle-même pour ne jamais laisser un bouton vide.
     const fallbackValue = lookup(TRANSLATIONS[FALLBACK_LANGUAGE], key);
-    return fallbackValue !== undefined ? fallbackValue : key;
-  }, [language]);
+    return fallbackValue !== undefined ? (dynamicTranslations[fallbackValue] || fallbackValue) : key;
+  }, [language, dynamicTranslations]);
 
   const tText = useCallback((text) => {
     if (typeof text !== 'string') return text;
     const trimmed = text.trim();
-    const translated = UI_TEXT_TRANSLATIONS[language]?.[trimmed];
+    const translated = UI_TEXT_TRANSLATIONS[language]?.[trimmed] || dynamicTranslations[trimmed];
     if (!translated) return text;
     const start = text.indexOf(trimmed);
     return `${text.slice(0, start)}${translated}${text.slice(start + trimmed.length)}`;
-  }, [language]);
+  }, [language, dynamicTranslations]);
 
   // Texte avec variables : tFormat('Ajouter ({count})', { count: 3 }) -> traduit le modèle, puis remplace {count}.
   const tFormat = useCallback((text, vars = {}) => Object.keys(vars).reduce(
@@ -77,7 +107,7 @@ export function I18nProvider({ children }) {
     tText(text),
   ), [tText]);
 
-  const value = useMemo(() => ({ language, setLanguage, t, tText, tFormat }), [language, setLanguage, t, tText, tFormat]);
+  const value = useMemo(() => ({ language, setLanguage, t, tText, tFormat, isRTL: language === 'ar' }), [language, setLanguage, t, tText, tFormat]);
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }

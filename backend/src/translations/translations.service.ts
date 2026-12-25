@@ -102,4 +102,54 @@ export class TranslationsService {
     await this.redis.setJson(redisKey, { translatedText: result.text, sourceLanguage: result.detected_source_language ?? null }, CACHE_TTL_SECONDS);
     return { translatedText: result.text, sourceLanguage: result.detected_source_language ?? null, targetLanguage: targetEntry.language, provider: 'deepl', cached: false };
   }
+  async translateInterface(userId: string, targetLanguageInput: string, texts: string[]) {
+    const targetCode = LANGUAGE_CODES[targetLanguageInput.split('-')[0]];
+    if (!targetCode) throw new BadRequestException('Unsupported interface language');
+    const uniqueTexts = [...new Set(texts.map((value) => value.trim()).filter(Boolean))].slice(0, 50);
+    if (!uniqueTexts.length) return { translations: [] as string[] };
+    const rate = await this.redis.incrementRateLimit('interface-translation:' + userId, 60_000, 30, 60_000);
+    if (rate?.isBlocked) throw new ServiceUnavailableException('Interface translation rate limit reached');
+    const languages = await this.getLanguages();
+    const targetEntry = languages.find((item) => item.language.toUpperCase() === targetCode || item.language.toUpperCase().startsWith(targetCode + '-'));
+    if (!targetEntry?.supportsTarget) throw new BadRequestException('This language is not currently available in the configured DeepL API plan');
+    const hashes = uniqueTexts.map((text) => this.hash(text));
+    const existing = await this.database.contentTranslation.findMany({
+      where: { sourceHash: { in: hashes }, targetLanguage: targetEntry.language, provider: 'deepl', expiresAt: { gt: new Date() } },
+      select: { sourceHash: true, translatedText: true },
+    });
+    const translated = new Map(existing.map((item) => [item.sourceHash, item.translatedText]));
+    const missing = uniqueTexts.filter((text, index) => !translated.has(hashes[index]));
+    if (missing.length) {
+      if (!this.apiKey) throw new ServiceUnavailableException('Translation service is not configured');
+      let response: Response;
+      try {
+        response = await fetch(this.baseUrl + '/v2/translate', {
+          method: 'POST',
+          headers: { Authorization: 'DeepL-Auth-Key ' + this.apiKey, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: missing, target_lang: targetEntry.language }),
+          signal: AbortSignal.timeout(15000),
+        });
+      } catch {
+        throw new ServiceUnavailableException('Translation provider is temporarily unreachable');
+      }
+      if (!response.ok) throw new ServiceUnavailableException('DeepL could not translate the interface strings');
+      const payload = await response.json() as DeepLResponse;
+      const results = payload.translations ?? [];
+      if (results.length !== missing.length) throw new BadGatewayException('Translation provider returned an incomplete result');
+      const expiresAt = new Date(Date.now() + CACHE_TTL_SECONDS * 1000);
+      await Promise.all(missing.map((sourceText, index) => {
+        const result = results[index];
+        if (!result?.text) return Promise.resolve();
+        const sourceHash = this.hash(sourceText);
+        translated.set(sourceHash, result.text);
+        return this.database.contentTranslation.upsert({
+          where: { sourceHash_targetLanguage_provider: { sourceHash, targetLanguage: targetEntry.language, provider: 'deepl' } },
+          create: { sourceHash, sourceLanguage: result.detected_source_language ?? null, targetLanguage: targetEntry.language, sourceText, translatedText: result.text, contentType: 'interface', provider: 'deepl', expiresAt },
+          update: { sourceLanguage: result.detected_source_language ?? null, sourceText, translatedText: result.text, contentType: 'interface', expiresAt },
+        });
+      }));
+    }
+    return { translations: uniqueTexts.map((text) => translated.get(this.hash(text)) ?? text), targetLanguage: targetEntry.language };
+  }
+
 }
