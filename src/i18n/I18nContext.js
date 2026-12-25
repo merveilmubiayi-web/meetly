@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { I18nManager } from 'react-native';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../lib/supabase';
@@ -7,6 +7,7 @@ import { UI_TEXT_TRANSLATIONS } from './uiText';
 import { translationApi } from '../services/translationApi';
 
 const FALLBACK_LANGUAGE = 'fr';
+const EMPTY_TRANSLATIONS = {};
 
 const I18nContext = createContext({
   language: FALLBACK_LANGUAGE,
@@ -24,8 +25,10 @@ export function I18nProvider({ children }) {
   const { user, loading } = useAuth();
   const [languageOverride, setLanguageOverride] = useState(null);
   const [savedLanguage, setSavedLanguage] = useState(null);
-  const [dynamicTranslations, setDynamicTranslations] = useState({});
-  const currentLanguageRef = useRef(FALLBACK_LANGUAGE);
+  const [dynamicTranslationState, setDynamicTranslationState] = useState({ userId: null, language: null, values: {} });
+  const dynamicTranslations = dynamicTranslationState.userId === userId && dynamicTranslationState.language === language
+    ? dynamicTranslationState.values
+    : EMPTY_TRANSLATIONS;
   const userId = user?.id;
 
   useEffect(() => {
@@ -56,7 +59,6 @@ export function I18nProvider({ children }) {
   const language = userId && languageOverride?.userId === userId
     ? languageOverride.code
     : userId && savedLanguage?.userId === userId ? savedLanguage.code : FALLBACK_LANGUAGE;
-  currentLanguageRef.current = language;
 
   const setLanguage = useCallback((code) => {
     setLanguageOverride({ userId: userId ?? null, code });
@@ -66,10 +68,6 @@ export function I18nProvider({ children }) {
     I18nManager.allowRTL(true);
     I18nManager.forceRTL(language === 'ar');
   }, [language]);
-
-  useEffect(() => {
-    setDynamicTranslations({});
-  }, [userId, language]);
 
   // Only static interface strings are sent to DeepL. User messages, profiles,
   // comments and other private content are translated through the protected
@@ -98,9 +96,7 @@ export function I18nProvider({ children }) {
           break;
         }
       }
-      if (active && currentLanguageRef.current === language) {
-        setDynamicTranslations((previous) => ({ ...previous, ...translatedMap }));
-      }
+      if (active) setDynamicTranslationState({ userId, language, values: translatedMap });
     })();
     return () => { active = false; };
   }, [userId, language]);
