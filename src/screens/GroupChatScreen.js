@@ -1,4 +1,5 @@
 import VoiceNotePlayer from '../components/VoiceNotePlayer';
+import TranslatedContent from '../components/TranslatedContent';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Image, KeyboardAvoidingView, Platform, StatusBar, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -240,7 +241,7 @@ export default function GroupChatScreen({ navigation, route }) {
             style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleOther, item.status === 'sending' && styles.bubbleSending]}
           >
             {showSender ? <Text style={[styles.senderName, { color: senderColor(item.sender_id) }]} numberOfLines={1} translate={false}>{senderName}</Text> : null}
-            {isText ? <Text style={styles.bodyText} translate={false}>{item.body}</Text>
+            {isText ? (mine ? <Text style={styles.bodyText} translate={false}>{item.body}</Text> : <TranslatedContent text={item.body} contentType="message" contentId={item.id} textStyle={styles.bodyText} />)
               : item.media_type === 'audio' && item.media_url
                 ? <VoiceNotePlayer uri={item.media_url} storageKey={item.storage_key} isMe={mine} messageId={item.id}
                     currentPlayingId={playingId} onPlayStart={setPlayingId} onPlayStop={() => setPlayingId(null)} />
