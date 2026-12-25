@@ -63,7 +63,7 @@ export function I18nProvider({ children }) {
     : EMPTY_TRANSLATIONS;
 
   const setLanguage = useCallback((code) => {
-    setLanguageOverride({ userId: userId ?? null, code });
+    setLanguageOverride({ userId: userId ?? null, code: isSupportedLanguage(code) ? code : FALLBACK_LANGUAGE });
   }, [userId]);
 
   useEffect(() => {
