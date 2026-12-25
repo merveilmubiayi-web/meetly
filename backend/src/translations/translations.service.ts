@@ -144,7 +144,7 @@ export class TranslationsService {
     const redisKey = 'meetly:translation:v1:' + sourceHash + ':' + targetEntry.language;
     const redisCached = await this.redis.getJson<{ translatedText: string; sourceLanguage: string | null }>(redisKey);
     if (redisCached) return { ...redisCached, targetLanguage: targetEntry.language, provider: 'deepl', cached: true };
-    const cached = await this.database.contentTranslation.findUnique({ where: { sourceHash_targetLanguage_provider: { sourceHash, targetLanguage: targetEntry.language, provider: 'deepl' } } });
+    const cached = input.contentType === 'message' ? null : await this.database.contentTranslation.findUnique({ where: { sourceHash_targetLanguage_provider: { sourceHash, targetLanguage: targetEntry.language, provider: 'deepl' } } });
     if (cached && cached.expiresAt > new Date()) {
       const value = { translatedText: cached.translatedText, sourceLanguage: cached.sourceLanguage };
       await this.redis.setJson(redisKey, value, ttlSeconds);
@@ -173,11 +173,13 @@ export class TranslationsService {
     if (!result?.text) throw new BadGatewayException('Translation provider returned an empty result');
     const restoredText = protectedTokens.reduce((value, token, index) => value.replace('MEETLYTOKEN' + index + 'X', token), result.text);
     const expiresAt = new Date(Date.now() + ttlSeconds * 1000);
-    await this.database.contentTranslation.upsert({
-      where: { sourceHash_targetLanguage_provider: { sourceHash, targetLanguage: targetEntry.language, provider: 'deepl' } },
-      create: { sourceHash, sourceLanguage: result.detected_source_language ?? null, targetLanguage: targetEntry.language, sourceText: text, translatedText: restoredText, contentType: input.contentType, contentId: input.contentId, provider: 'deepl', expiresAt },
-      update: { sourceLanguage: result.detected_source_language ?? null, translatedText: restoredText, sourceText: text, contentType: input.contentType, contentId: input.contentId, expiresAt },
-    });
+    if (input.contentType !== 'message') {
+      await this.database.contentTranslation.upsert({
+        where: { sourceHash_targetLanguage_provider: { sourceHash, targetLanguage: targetEntry.language, provider: 'deepl' } },
+        create: { sourceHash, sourceLanguage: result.detected_source_language ?? null, targetLanguage: targetEntry.language, sourceText: text, translatedText: restoredText, contentType: input.contentType, contentId: input.contentId, provider: 'deepl', expiresAt },
+        update: { sourceLanguage: result.detected_source_language ?? null, translatedText: restoredText, sourceText: text, contentType: input.contentType, contentId: input.contentId, expiresAt },
+      });
+    }
     await this.redis.setJson(redisKey, { translatedText: restoredText, sourceLanguage: result.detected_source_language ?? null }, ttlSeconds);
     return { translatedText: restoredText, sourceLanguage: result.detected_source_language ?? null, targetLanguage: targetEntry.language, provider: 'deepl', cached: false };
   }
