@@ -15,7 +15,8 @@ import { MAX_TEXT, createLimiter, decodeLiveEvent, encodeLiveEvent } from '../ut
 
 const TOPIC = 'meetly.live';
 const VISIBLE_COMMENTS = 4;
-const WEB_URL = 'https://meetly-lilac.vercel.app';
+// Adresse de production du projet Vercel (sur le web, on garde l'adresse visitée).
+const WEB_URL = 'https://meetly-mocha.vercel.app';
 
 const EMOJIS = ['❤️', '❤️', '❤️', '😍', '👏', '⭐'];
 const ICONS = {
@@ -221,7 +222,8 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded, onCl
   }, [text, allowSend, publish, addMessage, personOf, room]);
 
   const share = useCallback(async () => {
-    const url = `${WEB_URL}/?live=${encodeURIComponent(roomName)}`;
+    const base = Platform.OS === 'web' ? window.location.origin : WEB_URL;
+    const url = `${base}/?live=${encodeURIComponent(roomName)}`;
     try {
       if (Platform.OS !== 'web') await Share.share({ message: `Regarde ce live sur Meetly : ${url}` });
       else if (navigator.share) await navigator.share({ title: 'Live Meetly', url });
