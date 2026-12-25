@@ -115,7 +115,7 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded, onCl
     if (!live?.title || language === 'fr') return undefined;
     let active = true;
     translationApi.translateLiveComment({ text: live.title, targetLanguage: language })
-      .then((result) => { if (active && result?.translatedText) setTranslatedTitle({ text: result.translatedText, language }); })
+      .then((result) => { if (active && result?.translatedText) setTranslatedTitle({ text: result.translatedText, language, source: live.title }); })
       .catch(() => { /* Keep the original live title if translation is unavailable. */ });
     return () => { active = false; };
   }, [live?.title, language]);
@@ -354,7 +354,7 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded, onCl
         </View>
         <View style={styles.chips} pointerEvents="none">
           {categoryLabel(live?.category) ? <Text style={styles.chip}>{categoryLabel(live.category)}</Text> : <View />}
-          {live?.title ? <Text style={[styles.chip, styles.titleChip]} numberOfLines={1} translate={false}>{translatedTitle?.language === language ? translatedTitle.text : live.title}</Text> : null}
+          {live?.title ? <Text style={[styles.chip, styles.titleChip]} numberOfLines={1} translate={false}>{translatedTitle?.language === language && translatedTitle?.source === live.title ? translatedTitle.text : live.title}</Text> : null}
         </View>
         <RequestRows requests={requests} guests={guests} onGuestAction={setGuest} onRefuse={refuseGuest} />
       </View>
