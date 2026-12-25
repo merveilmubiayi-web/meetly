@@ -26,9 +26,6 @@ export function I18nProvider({ children }) {
   const [languageOverride, setLanguageOverride] = useState(null);
   const [savedLanguage, setSavedLanguage] = useState(null);
   const [dynamicTranslationState, setDynamicTranslationState] = useState({ userId: null, language: null, values: {} });
-  const dynamicTranslations = dynamicTranslationState.userId === userId && dynamicTranslationState.language === language
-    ? dynamicTranslationState.values
-    : EMPTY_TRANSLATIONS;
   const userId = user?.id;
 
   useEffect(() => {
@@ -59,6 +56,9 @@ export function I18nProvider({ children }) {
   const language = userId && languageOverride?.userId === userId
     ? languageOverride.code
     : userId && savedLanguage?.userId === userId ? savedLanguage.code : FALLBACK_LANGUAGE;
+  const dynamicTranslations = dynamicTranslationState.userId === userId && dynamicTranslationState.language === language
+    ? dynamicTranslationState.values
+    : EMPTY_TRANSLATIONS;
 
   const setLanguage = useCallback((code) => {
     setLanguageOverride({ userId: userId ?? null, code });
