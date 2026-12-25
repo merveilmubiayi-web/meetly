@@ -58,7 +58,7 @@ export class TranslationsService {
       live_comment: 'live_comments',
     };
     const selectByType: Record<string, string> = {
-      message: 'id,body,deleted_at',
+      message: 'id,body,deleted_at,sender_id',
       post: 'id,text,caption,deleted_at,is_story',
       comment: 'id,text,body,deleted_at',
       story: 'id,caption,expires_at',
@@ -117,20 +117,16 @@ export class TranslationsService {
           deletedAt: null,
           conversation: { members: { some: { userId, leftAt: null } } },
         },
-        select: {
-          id: true,
-          conversation: { select: { members: { where: { leftAt: null }, select: { userId: true } } } },
-        },
+        select: { id: true, senderId: true },
       });
       if (!message) return this.assertSupabaseContentAccess(userId, input, supabaseAccessToken);
-      const otherIds = message.conversation.members.map((member) => member.userId).filter((id) => id !== userId);
-      if (otherIds.length) {
+      if (message.senderId !== userId) {
         const blocked = await this.database.userBlock.findFirst({
           where: {
-            OR: otherIds.flatMap((otherId) => [
-              { blockerId: userId, blockedId: otherId },
-              { blockerId: otherId, blockedId: userId },
-            ]),
+            OR: [
+              { blockerId: userId, blockedId: message.senderId },
+              { blockerId: message.senderId, blockedId: userId },
+            ],
           },
           select: { blockerId: true },
         });
