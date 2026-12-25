@@ -1054,7 +1054,7 @@ export default function HomeScreen({ navigation, route }) {
                           />
                         </View>
                         <Text style={styles.storyUsername} numberOfLines={1}>
-                          {story.authorName ? story.authorName.split(' ')[0] : 'User'}
+                          {story.authorName ? <Text translate={false}>{story.authorName.split(' ')[0]}</Text> : 'User'}
                         </Text>
                       </TouchableOpacity>
                     ))}
