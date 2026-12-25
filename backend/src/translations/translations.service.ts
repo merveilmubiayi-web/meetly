@@ -56,6 +56,7 @@ export class TranslationsService {
       comment: 'comments',
       story: 'stories',
       live_comment: 'live_comments',
+      profile: 'profiles',
     };
     const selectByType: Record<string, string> = {
       message: 'id,body,deleted_at,sender_id',
@@ -63,6 +64,7 @@ export class TranslationsService {
       comment: 'id,text,body,deleted_at',
       story: 'id,caption,expires_at',
       live_comment: 'id,body,deleted_at',
+      profile: 'id,bio',
     };
     const table = tableByType[input.contentType];
     if (!table) throw new BadRequestException('Unsupported content type');
@@ -86,7 +88,9 @@ export class TranslationsService {
         ? row.text === input.text || row.body === input.text
         : input.contentType === 'story'
           ? row.caption === input.text && new Date(String(row.expires_at)).getTime() > Date.now()
-          : row.body === input.text;
+          : input.contentType === 'profile'
+            ? row.bio === input.text
+            : row.body === input.text;
     if (!matchesText || (input.contentType === 'post' && row.is_story === true)) {
       throw new ForbiddenException('Content translation is not permitted');
     }
@@ -135,7 +139,7 @@ export class TranslationsService {
       return;
     }
 
-    if (input.contentType === 'live_comment') return this.assertSupabaseContentAccess(userId, input, supabaseAccessToken);
+    if (input.contentType === 'live_comment' || input.contentType === 'profile') return this.assertSupabaseContentAccess(userId, input, supabaseAccessToken);
 
     if (input.contentType === 'post') {
       const post = await this.database.post.findFirst({
