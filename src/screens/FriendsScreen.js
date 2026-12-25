@@ -1,5 +1,7 @@
+import { usePresence } from '../utils/presenceManager';
+import { MessagesIcon } from '../components/icons';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Image, StatusBar, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, FlatList, Image, StatusBar, StyleSheet, View, ScrollView, Platform } from 'react-native';
 import { useI18nAlert } from '../i18n/useI18nAlert';
 import { useI18n } from '../i18n/I18nContext';
 import { I18nText as Text, I18nTextInput as TextInput, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
@@ -17,11 +19,19 @@ const PAGE_SIZE = 20;
 
 const TABS = [
   { key: 'friends', label: 'Amis' },
-  { key: 'followers', label: 'Abonnés' },
-  { key: 'following', label: 'Abonnements' },
   { key: 'requests', label: 'Demandes' },
   { key: 'suggestions', label: 'Suggestions' },
+  { key: 'followers', label: 'Abonnés' },
+  { key: 'following', label: 'Abonnements' },
 ];
+
+const gradient = 'linear-gradient(90deg, #6d5cf6, #a855f7)';
+const gradientStyle = Platform.select({ web: { backgroundImage: gradient }, default: { experimental_backgroundImage: gradient } });
+
+function PresenceLine({ userId }) {
+  const { online } = usePresence(userId);
+  return <Text style={[styles.bio, online && styles.online]}>{online ? 'En ligne' : 'Hors ligne'}</Text>;
+}
 
 const EMPTY_TEXT = {
   friends: "Pas encore d'amis. Suivez des membres : quand ils vous suivent en retour, vous devenez amis.",
@@ -31,7 +41,8 @@ const EMPTY_TEXT = {
   suggestions: 'Aucun membre à suggérer pour le moment.',
 };
 
-const withFriendFlag = (item) => ({ ...item, is_friend: Boolean(item.i_follow && item.follows_me) });
+// The database is the source of truth: both follow rows must be ACCEPTED.
+const withFriendFlag = (item) => ({ ...item, is_friend: item.is_friend === true });
 
 export default function FriendsScreen({ navigation }) {
   const localizedAlert = useI18nAlert();
@@ -356,39 +367,40 @@ export default function FriendsScreen({ navigation }) {
 
     return (
       <View style={styles.userCard}>
-        <TouchableOpacity onPress={() => openProfile(item)}>
-          <Image source={{ uri: getAvatarUri(item.avatar_url, item.name) }} style={styles.avatar} />
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.userInfo} onPress={() => openProfile(item)}>
-          <View style={styles.nameRow}>
-            <Text style={styles.displayName} numberOfLines={1} translate={false}>{item.name}</Text>
-            {item.is_verified ? <Text style={styles.verifiedBadge}>⚡</Text> : null}
-            {item.is_friend ? <Text style={styles.friendBadge}>Ami</Text> : null}
-          </View>
-          <Text style={styles.username} numberOfLines={1} translate={false}>{item.username}</Text>
-          <Text style={[styles.bio, sub.highlight && styles.relationText]} numberOfLines={1} translate={false}>{sub.text}</Text>
-        </TouchableOpacity>
+        <View style={styles.cardTop}>
+          <TouchableOpacity onPress={() => openProfile(item)}>
+            <Image source={{ uri: getAvatarUri(item.avatar_url, item.name) }} style={styles.avatar} />
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.userInfo} onPress={() => openProfile(item)}>
+            <View style={styles.nameRow}>
+              <Text style={styles.displayName} numberOfLines={1} translate={false}>{item.name}</Text>
+              {item.is_verified ? <Text style={styles.verifiedBadge}>⚡</Text> : null}
+              {item.is_friend ? <Text style={styles.friendBadge}>Ami</Text> : null}
+            </View>
+            {sub.highlight
+              ? <Text style={[styles.bio, styles.relationText]} numberOfLines={1} translate={false}>{sub.text}</Text>
+              : <PresenceLine userId={item.id} />}
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.menuButton} onPress={() => openMenu(item)} accessibilityLabel="Plus d’options">
+            <Text style={styles.menuButtonText} translate={false}>⋯</Text>
+          </TouchableOpacity>
+        </View>
 
         <View style={styles.actionsGroup}>
+          {canMessage ? (
+            <TouchableOpacity style={styles.messageButton} onPress={() => handleStartChat(item)} disabled={chatBusyId === item.id}>
+              {chatBusyId === item.id
+                ? <ActivityIndicator size="small" color="#fff" />
+                : <><MessagesIcon size={17} color="#ffffff" /><Text style={styles.messageButtonText}>Message</Text></>}
+            </TouchableOpacity>
+          ) : null}
           <TouchableOpacity
-            style={[styles.followButton, (item.i_follow) && styles.followButtonActive, busy && styles.buttonBusy]}
+            style={[styles.followButton, item.i_follow ? styles.followButtonActive : gradientStyle, busy && styles.buttonBusy]}
             onPress={() => handleFollowPress(item)}
             disabled={busy}
           >
-            <Text style={styles.followButtonText}>{followLabel(item)}</Text>
+            <Text style={styles.followButtonText}>{`${item.is_friend ? '✓' : '＋'} ${followLabel(item)}`}</Text>
           </TouchableOpacity>
-          <View style={styles.secondaryRow}>
-            {canMessage ? (
-              <TouchableOpacity style={styles.messageButton} onPress={() => handleStartChat(item)} disabled={chatBusyId === item.id}>
-                {chatBusyId === item.id
-                  ? <ActivityIndicator size="small" color="#fff" />
-                  : <Text style={styles.messageButtonText}>Msg</Text>}
-              </TouchableOpacity>
-            ) : null}
-            <TouchableOpacity style={styles.menuButton} onPress={() => openMenu(item)}>
-              <Text style={styles.menuButtonText}>⋯</Text>
-            </TouchableOpacity>
-          </View>
         </View>
       </View>
     );
@@ -399,7 +411,7 @@ export default function FriendsScreen({ navigation }) {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#0a0a0c" />
+      <StatusBar barStyle="light-content" backgroundColor="#0d1224" />
 
       <View style={styles.headerRow}>
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
@@ -409,35 +421,32 @@ export default function FriendsScreen({ navigation }) {
         <View style={{ width: 24 }} />
       </View>
 
-      <View style={styles.tabsRow}>
-        {TABS.map((entry) => {
-          const active = tab === entry.key;
-          const count = counts[entry.key];
-          return (
-            <TouchableOpacity
-              key={entry.key}
-              style={[styles.tab, active && styles.tabActive]}
-              onPress={() => setTab(entry.key)}
-            >
-              <Text style={[styles.tabCount, active && styles.tabTextActive]}>
-                {entry.key === 'suggestions' ? '✨' : count}
-              </Text>
-              <Text style={[styles.tabLabel, active && styles.tabTextActive]} numberOfLines={1}>{entry.label}</Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
-
       <View style={styles.searchHeader}>
         <TextInput
           style={styles.searchInput}
-          placeholder="Rechercher un membre par nom ou @username..."
-          placeholderTextColor="#8a8a9a"
+          placeholder="Rechercher un ami…"
+          placeholderTextColor="#9aa0b4"
           value={searchQuery}
           onChangeText={setSearchQuery}
           autoCapitalize="none"
           autoCorrect={false}
         />
+      </View>
+
+      <View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabsRow}>
+          {TABS.map((entry) => {
+            const active = tab === entry.key;
+            const count = counts[entry.key];
+            const label = entry.key === 'friends' ? `${count || 0} ${tText('Amis')}`
+              : entry.key === 'suggestions' ? tText(entry.label) : `${tText(entry.label)} (${count || 0})`;
+            return (
+              <TouchableOpacity key={entry.key} style={[styles.tab, active && styles.tabActive, active && gradientStyle]} onPress={() => setTab(entry.key)}>
+                <Text style={[styles.tabLabel, active && styles.tabTextActive]} translate={false}>{label}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
       </View>
 
       {loading && items.length === 0 ? (
@@ -461,7 +470,7 @@ export default function FriendsScreen({ navigation }) {
           keyboardShouldPersistTaps="handled"
           onEndReached={handleLoadMore}
           onEndReachedThreshold={0.4}
-          ListFooterComponent={loadingMore ? <ActivityIndicator color="#a613c4" style={styles.listFooter} /> : null}
+          ListFooterComponent={loadingMore ? <ActivityIndicator color="#7c5ce8" style={styles.listFooter} /> : null}
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
               <Text style={styles.emptyText}>
@@ -480,8 +489,8 @@ export default function FriendsScreen({ navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0a0a0c' },
+const baseStyles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#0d1224' },
   headerRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -503,13 +512,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 8,
     borderRadius: 12,
-    backgroundColor: '#141418',
+    backgroundColor: '#171d33',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.04)',
   },
-  tabActive: { backgroundColor: '#a613c4', borderColor: '#a613c4' },
+  tabActive: { backgroundColor: '#7c5ce8', borderColor: '#7c5ce8' },
   tabCount: { color: '#f0f0f2', fontWeight: '800', fontSize: 15 },
-  tabLabel: { color: '#8a8a9a', fontSize: 10, marginTop: 2, fontWeight: '600' },
+  tabLabel: { color: '#9aa0b4', fontSize: 10, marginTop: 2, fontWeight: '600' },
   tabTextActive: { color: '#fff' },
   searchHeader: {
     paddingHorizontal: 16,
@@ -518,7 +527,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255, 255, 255, 0.05)',
   },
   searchInput: {
-    backgroundColor: '#141418',
+    backgroundColor: '#171d33',
     color: '#f0f0f2',
     borderRadius: 12,
     paddingHorizontal: 16,
@@ -531,11 +540,11 @@ const styles = StyleSheet.create({
   list: { flex: 1 },
   listContainer: { paddingHorizontal: 16, paddingVertical: 10 },
   listFooter: { paddingVertical: 12 },
-  skeletonFriendRow: { width: '94%', height: 90, borderRadius: 18, backgroundColor: '#141418', marginBottom: 14 },
+  skeletonFriendRow: { width: '94%', height: 90, borderRadius: 18, backgroundColor: '#171d33', marginBottom: 14 },
   skeletonRowMargin: { marginTop: 12 },
   userCard: {
     flexDirection: 'row',
-    backgroundColor: '#141418',
+    backgroundColor: '#171d33',
     borderRadius: 16,
     padding: 14,
     alignItems: 'center',
@@ -543,14 +552,14 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.02)',
   },
-  avatar: { width: 52, height: 52, borderRadius: 26, backgroundColor: '#0a0a0c' },
+  avatar: { width: 52, height: 52, borderRadius: 26, backgroundColor: '#0d1224' },
   userInfo: { flex: 1, marginLeft: 14, marginRight: 8 },
   nameRow: { flexDirection: 'row', alignItems: 'center' },
   displayName: { color: '#f0f0f2', fontWeight: '700', fontSize: 15, flexShrink: 1 },
-  verifiedBadge: { color: '#a613c4', fontSize: 12, marginLeft: 4 },
+  verifiedBadge: { color: '#7c5ce8', fontSize: 12, marginLeft: 4 },
   friendBadge: {
     color: '#fff',
-    backgroundColor: 'rgba(166, 19, 196, 0.35)',
+    backgroundColor: 'rgba(124, 92, 232, 0.35)',
     fontSize: 10,
     fontWeight: '700',
     marginLeft: 6,
@@ -559,24 +568,24 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     overflow: 'hidden',
   },
-  username: { color: '#8a8a9a', fontSize: 12, marginTop: 2 },
-  bio: { color: '#4a4a5a', fontSize: 12, marginTop: 4 },
-  relationText: { color: '#c77be0', fontWeight: '600' },
+  username: { color: '#9aa0b4', fontSize: 12, marginTop: 2 },
+  bio: { color: '#444e70', fontSize: 12, marginTop: 4 },
+  relationText: { color: '#b7a2f5', fontWeight: '600' },
   actionsGroup: { alignItems: 'flex-end', gap: 6 },
   followButton: {
-    backgroundColor: '#141418',
+    backgroundColor: '#171d33',
     borderWidth: 1,
-    borderColor: '#a613c4',
+    borderColor: '#7c5ce8',
     paddingHorizontal: 10,
     paddingVertical: 8,
     borderRadius: 10,
   },
-  followButtonActive: { backgroundColor: '#a613c4' },
+  followButtonActive: { backgroundColor: '#7c5ce8' },
   buttonBusy: { opacity: 0.5 },
   followButtonText: { color: '#fff', fontWeight: '700', fontSize: 12 },
   secondaryRow: { flexDirection: 'row', gap: 6, alignItems: 'center' },
   messageButton: {
-    backgroundColor: '#a613c4',
+    backgroundColor: '#7c5ce8',
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 10,
@@ -585,20 +594,51 @@ const styles = StyleSheet.create({
   },
   messageButtonText: { color: '#fff', fontWeight: '700', fontSize: 13 },
   menuButton: {
-    backgroundColor: '#1d1d23',
+    backgroundColor: '#1b2138',
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 10,
   },
   menuButtonText: { color: '#c0c0cc', fontWeight: '800', fontSize: 16 },
   emptyContainer: { alignItems: 'center', marginTop: 60, paddingHorizontal: 24 },
-  emptyText: { color: '#6a6a7a', fontSize: 14, textAlign: 'center' },
+  emptyText: { color: '#6f7691', fontSize: 14, textAlign: 'center' },
   emptyButton: {
     marginTop: 16,
-    backgroundColor: '#a613c4',
+    backgroundColor: '#7c5ce8',
     paddingHorizontal: 18,
     paddingVertical: 10,
     borderRadius: 12,
   },
   emptyButtonText: { color: '#fff', fontWeight: '700', fontSize: 13 },
 });
+
+// Habillage de la refonte : seules les propriétés listées changent.
+const overrides = StyleSheet.create({
+  container: { backgroundColor: '#0e101a' },
+  headerTitle: { color: '#fff', fontSize: 22, fontWeight: '800', flex: 1, marginLeft: 10 },
+  searchHeader: { paddingHorizontal: 16, paddingVertical: 6 },
+  searchInput: { minHeight: 46, color: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#2a2f44', backgroundColor: '#171a28', paddingHorizontal: 16, outlineStyle: 'none' },
+  tabsRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingVertical: 10, marginHorizontal: 0, backgroundColor: 'transparent', borderWidth: 0 },
+  tab: { flex: 0, flexDirection: 'row', minHeight: 38, paddingHorizontal: 16, paddingVertical: 0, alignItems: 'center', justifyContent: 'center', borderRadius: 999, borderWidth: 1, borderColor: '#2a2f44' },
+  tabActive: { backgroundColor: '#7c5cf6', borderColor: 'transparent' },
+  tabLabel: { color: '#b8bccd', fontSize: 14, fontWeight: '600', marginTop: 0 },
+  tabTextActive: { color: '#fff', fontWeight: '800' },
+  userCard: { flexDirection: 'column', alignItems: 'stretch', gap: 12, padding: 14, marginBottom: 12, borderRadius: 18, borderWidth: 1, borderColor: '#262b3f', backgroundColor: '#161927' },
+  cardTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  avatar: { width: 56, height: 56, borderRadius: 28, backgroundColor: '#222a45', marginRight: 0 },
+  userInfo: { flex: 1, minWidth: 0, marginRight: 0 },
+  displayName: { color: '#fff', fontSize: 16, fontWeight: '800', flexShrink: 1 },
+  friendBadge: { color: '#c4b5fd', backgroundColor: 'rgba(139,92,246,0.2)', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 2, fontSize: 11, fontWeight: '700', overflow: 'hidden' },
+  bio: { color: '#8f95a8', fontSize: 13, marginTop: 3 },
+  online: { color: '#4ade80' },
+  menuButton: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent', borderWidth: 0 },
+  menuButtonText: { color: '#b8bccd', fontSize: 20 },
+  actionsGroup: { flexDirection: 'row', gap: 10, alignItems: 'stretch' },
+  messageButton: { flex: 1, flexDirection: 'row', gap: 8, minHeight: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 12, borderWidth: 1, borderColor: '#2f3550', backgroundColor: 'transparent' },
+  messageButtonText: { color: '#fff', fontWeight: '700', fontSize: 14 },
+  followButton: { flex: 1, minHeight: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: '#7c5cf6', borderWidth: 1, borderColor: 'transparent' },
+  followButtonActive: { backgroundColor: '#23273a', borderColor: '#2f3550' },
+  followButtonText: { color: '#fff', fontWeight: '700', fontSize: 14 },
+});
+const styles = { ...baseStyles };
+Object.keys(overrides).forEach((key) => { styles[key] = StyleSheet.flatten([baseStyles[key], overrides[key]]); });
