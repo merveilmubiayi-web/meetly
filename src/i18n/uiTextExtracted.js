@@ -486,7 +486,7 @@ export const extractedUiText = [
   "🚪 Quitter le groupe",
   "🛡️ Administrateur",
   "＋ Groupe",
-  "＋ Nouveau message"
+  "＋ Nouveau message",
   "Accepter",
   "La scène est complète (5 invités).",
   "Action impossible. Réessayez.",
