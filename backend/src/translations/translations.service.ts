@@ -197,11 +197,24 @@ export class TranslationsService {
     const targetEntry = languages.find((item) => item.language.toUpperCase() === targetCode || item.language.toUpperCase().startsWith(targetCode + '-'));
     if (!targetEntry?.supportsTarget) throw new BadRequestException('This language is not currently available in the configured DeepL API plan');
     const hashes = uniqueTexts.map((text) => this.hash('interface:' + text));
-    const existing = await this.database.contentTranslation.findMany({
-      where: { sourceHash: { in: hashes }, targetLanguage: targetEntry.language, provider: 'deepl', expiresAt: { gt: new Date() } },
-      select: { sourceHash: true, translatedText: true },
+    const translated = new Map<string, string>();
+    const redisValues = await Promise.all(hashes.map((hash) =>
+      this.redis.getJson<{ translatedText: string }>('meetly:interface:v1:' + hash + ':' + targetEntry.language),
+    ));
+    redisValues.forEach((value, index) => {
+      if (value?.translatedText) translated.set(hashes[index], value.translatedText);
     });
-    const translated = new Map(existing.map((item) => [item.sourceHash, item.translatedText]));
+    const missingHashes = hashes.filter((hash) => !translated.has(hash));
+    if (missingHashes.length) {
+      const existing = await this.database.contentTranslation.findMany({
+        where: { sourceHash: { in: missingHashes }, targetLanguage: targetEntry.language, provider: 'deepl', expiresAt: { gt: new Date() } },
+        select: { sourceHash: true, translatedText: true },
+      });
+      existing.forEach((item) => translated.set(item.sourceHash, item.translatedText));
+      await Promise.all(existing.map((item) =>
+        this.redis.setJson('meetly:interface:v1:' + item.sourceHash + ':' + targetEntry.language, { translatedText: item.translatedText }, CACHE_TTL_SECONDS),
+      ));
+    }
     const missing = uniqueTexts.filter((text, index) => !translated.has(hashes[index]));
     if (missing.length) {
       if (!this.apiKey) throw new ServiceUnavailableException('Translation service is not configured');
@@ -239,11 +252,14 @@ export class TranslationsService {
         );
         const sourceHash = this.hash('interface:' + sourceText);
         translated.set(sourceHash, restoredText);
-        return this.database.contentTranslation.upsert({
-          where: { sourceHash_targetLanguage_provider: { sourceHash, targetLanguage: targetEntry.language, provider: 'deepl' } },
-          create: { sourceHash, sourceLanguage: result.detected_source_language ?? null, targetLanguage: targetEntry.language, sourceText, translatedText: restoredText, contentType: 'interface', provider: 'deepl', expiresAt },
-          update: { sourceLanguage: result.detected_source_language ?? null, sourceText, translatedText: restoredText, contentType: 'interface', expiresAt },
-        });
+        return Promise.all([
+          this.database.contentTranslation.upsert({
+            where: { sourceHash_targetLanguage_provider: { sourceHash, targetLanguage: targetEntry.language, provider: 'deepl' } },
+            create: { sourceHash, sourceLanguage: result.detected_source_language ?? null, targetLanguage: targetEntry.language, sourceText, translatedText: restoredText, contentType: 'interface', provider: 'deepl', expiresAt },
+            update: { sourceLanguage: result.detected_source_language ?? null, sourceText, translatedText: restoredText, contentType: 'interface', expiresAt },
+          }),
+          this.redis.setJson('meetly:interface:v1:' + sourceHash + ':' + targetEntry.language, { translatedText: restoredText }, CACHE_TTL_SECONDS),
+        ]);
       }));
     }
     return { translations: uniqueTexts.map((text) => translated.get(this.hash('interface:' + text)) ?? text), targetLanguage: targetEntry.language };
