@@ -140,11 +140,16 @@ export class TranslationsService {
     const targetEntry = languages.find((item) => item.language.toUpperCase() === target || item.language.toUpperCase().startsWith(target + '-'));
     if (!targetEntry?.supportsTarget) throw new BadRequestException('This language is not currently available in the configured DeepL API plan');
     const sourceHash = this.hash(input.contentType === 'message' ? 'message:' + input.contentId + ':' + text : input.contentType + ':' + text);
-    const cached = await this.database.contentTranslation.findUnique({ where: { sourceHash_targetLanguage_provider: { sourceHash, targetLanguage: targetEntry.language, provider: 'deepl' } } });
-    if (cached && cached.expiresAt > new Date()) return { translatedText: cached.translatedText, sourceLanguage: cached.sourceLanguage, targetLanguage: targetEntry.language, provider: 'deepl', cached: true };
+    const ttlSeconds = input.contentType === 'message' ? 60 * 60 * 24 * 7 : input.contentType === 'story' ? 60 * 60 * 24 : CACHE_TTL_SECONDS;
     const redisKey = 'meetly:translation:v1:' + sourceHash + ':' + targetEntry.language;
     const redisCached = await this.redis.getJson<{ translatedText: string; sourceLanguage: string | null }>(redisKey);
     if (redisCached) return { ...redisCached, targetLanguage: targetEntry.language, provider: 'deepl', cached: true };
+    const cached = await this.database.contentTranslation.findUnique({ where: { sourceHash_targetLanguage_provider: { sourceHash, targetLanguage: targetEntry.language, provider: 'deepl' } } });
+    if (cached && cached.expiresAt > new Date()) {
+      const value = { translatedText: cached.translatedText, sourceLanguage: cached.sourceLanguage };
+      await this.redis.setJson(redisKey, value, ttlSeconds);
+      return { ...value, targetLanguage: targetEntry.language, provider: 'deepl', cached: true };
+    }
     if (!this.apiKey) throw new ServiceUnavailableException('Translation service is not configured');
     const protectedTokens: string[] = [];
     const protectedText = text.replace(new RegExp('https?://[^\\s]+|www\\.[^\\s]+|@[A-Za-z0-9_.-]+|\\{[A-Za-z0-9_]+\\}', 'g'), (token) => {
@@ -167,7 +172,6 @@ export class TranslationsService {
     const result = payload.translations?.[0];
     if (!result?.text) throw new BadGatewayException('Translation provider returned an empty result');
     const restoredText = protectedTokens.reduce((value, token, index) => value.replace('MEETLYTOKEN' + index + 'X', token), result.text);
-    const ttlSeconds = input.contentType === 'message' ? 60 * 60 * 24 * 7 : input.contentType === 'story' ? 60 * 60 * 24 : CACHE_TTL_SECONDS;
     const expiresAt = new Date(Date.now() + ttlSeconds * 1000);
     await this.database.contentTranslation.upsert({
       where: { sourceHash_targetLanguage_provider: { sourceHash, targetLanguage: targetEntry.language, provider: 'deepl' } },
