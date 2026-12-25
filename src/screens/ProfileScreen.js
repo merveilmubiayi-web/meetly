@@ -411,9 +411,7 @@ export default function ProfileScreen() {
         <Image source={{ uri: item.mediaUrl }} style={styles.gridImage} />
       ) : (
         <View style={styles.gridTextCard}>
-          <Text style={styles.gridTextCardContent} numberOfLines={3}>
-            {item.caption}
-          </Text>
+          {item.caption ? <TranslatedContent text={item.caption} contentType="post" contentId={item.id} textStyle={styles.gridTextCardContent} numberOfLines={3} showToggle={false} /> : null}
         </View>
       )}
       {/* Overlay compteur likes */}
@@ -563,9 +561,7 @@ export default function ProfileScreen() {
                 </Text>
               )}
               {userData?.bio ? (
-                isOwnProfile
-                  ? <Text translate={false} style={[styles.bioText, themeStyles.secondaryText]}>{userData.bio}</Text>
-                  : <TranslatedContent text={userData.bio} contentType="profile" contentId={userId} textStyle={[styles.bioText, themeStyles.secondaryText]} />
+                <TranslatedContent text={userData.bio} contentType="profile" contentId={userId} textStyle={[styles.bioText, themeStyles.secondaryText]} />
               ) : (
                 <Text style={[styles.bioText, themeStyles.secondaryText]}>Aucune biographie pour le moment.</Text>
               )}
