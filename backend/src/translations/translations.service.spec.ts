@@ -141,6 +141,28 @@ describe('TranslationsService', () => {
     expect(global.fetch).toHaveBeenNthCalledWith(2, expect.stringContaining('/rest/v1/profiles?'), expect.anything());
   });
 
+  it('keeps private notification translations in Redis without persisting them to PostgreSQL', async () => {
+    const privateService = service as unknown as {
+      assertContentAccess: (userId: string, input: TranslateTextDto, token?: string) => Promise<void>;
+    };
+    jest.spyOn(privateService, 'assertContentAccess').mockResolvedValue(undefined);
+    jest.spyOn(global, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => ({ translations: [{ text: 'Alice follows you', detected_source_language: 'FR' }] }),
+    } as Response);
+
+    const result = await service.translate('user-1', {
+      text: 'Alice vous suit',
+      targetLanguage: 'en',
+      contentType: 'notification',
+      contentId: '00000000-0000-4000-8000-000000000002',
+    });
+
+    expect(result.translatedText).toBe('Alice follows you');
+    expect(database.contentTranslation.upsert).not.toHaveBeenCalled();
+    expect(redis.setJson).toHaveBeenCalledWith(expect.stringContaining('meetly:translation:v1:'), expect.objectContaining({ translatedText: 'Alice follows you', sourceLanguage: 'FR' }), 60 * 60 * 24 * 7);
+  });
+
   it('checks notification ownership through Supabase RLS before translating notification text', async () => {
     const privateService = service as unknown as {
       assertContentAccess: (userId: string, input: TranslateTextDto, token?: string) => Promise<void>;
