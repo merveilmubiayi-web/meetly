@@ -448,17 +448,19 @@ const baseStyles = StyleSheet.create({
 
 // Habillage de la refonte : seules les propriétés listées changent.
 const overrides = StyleSheet.create({
-  container: { backgroundColor: '#0e101a' },
+  container: { backgroundColor: '#0d1224' },
   profileHeader: { borderBottomColor: '#1f2333' },
-  avatar: { borderWidth: 2, borderColor: '#8b5cf6', backgroundColor: '#222a45' },
+  avatar: { borderWidth: 2, borderColor: '#7c5ce8', backgroundColor: '#222a45' },
   username: { color: '#fff', fontWeight: '800' },
-  badgeContainer: { backgroundColor: 'rgba(139,92,246,0.2)' },
-  badgeText: { color: '#c4b5fd' },
+  badgeContainer: { backgroundColor: 'rgba(124,92,232,0.15)' },
+  badgeText: { color: '#b7a2f5' },
   menuItem: { borderRadius: 14 },
+  dropdownHeader: { borderRadius: 14, backgroundColor: '#171d33' },
   menuLabel: { color: '#fff', fontWeight: '600' },
-  subMenuLabel: { color: '#b8bccd' },
-  privacyCard: { borderRadius: 18, borderWidth: 1, borderColor: '#262b3f', backgroundColor: '#161927' },
-  privacyActionText: { color: '#a873f8' },
+  subMenuLabel: { color: '#9aa0b4' },
+  dropdownChild: { backgroundColor: '#171d33', borderRadius: 14 },
+  privacyCard: { borderRadius: 14, borderWidth: 1, borderColor: '#7c5ce8', backgroundColor: '#171d33' },
+  privacyActionText: { color: '#7c5ce8' },
   divider: { backgroundColor: '#1f2333' },
 });
 const styles = { ...baseStyles };
