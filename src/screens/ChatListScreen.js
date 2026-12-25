@@ -556,7 +556,7 @@ const baseStyles = StyleSheet.create({
   avatar: { width: 54, height: 54, borderRadius: 27, backgroundColor: '#171d33' },
   groupAvatar: { alignItems: 'center', justifyContent: 'center' },
   groupAvatarText: { color: '#7c5ce8', fontSize: 20, fontWeight: '800' },
-  previewRow: { flexDirection: 'row', alignItems: 'center', overflow: 'hidden' },
+  previewRow: { flex: 1, flexDirection: 'row', alignItems: 'center', overflow: 'hidden' },
   chatInfo: { flex: 1, marginLeft: 14 },
   chatHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
   username: { color: '#f0f0f2', fontWeight: '700', fontSize: 15, flexShrink: 1, marginRight: 8 },
