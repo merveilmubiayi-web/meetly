@@ -13,7 +13,6 @@ const I18nContext = createContext({
   setLanguage: () => {},
   t: (key) => key,
   tText: (text) => text,
-  requestUiTranslations: () => {},
   tFormat: (text, vars = {}) => Object.keys(vars).reduce((acc, key) => acc.split(`{${key}}`).join(String(vars[key])), text),
 });
 
@@ -26,9 +25,6 @@ export function I18nProvider({ children }) {
   const [languageOverride, setLanguageOverride] = useState(null);
   const [savedLanguage, setSavedLanguage] = useState(null);
   const [dynamicTranslations, setDynamicTranslations] = useState({});
-  const pendingUiTranslationsRef = useRef(new Set());
-  const uiTranslationTimerRef = useRef(null);
-  const flushUiTranslationsRef = useRef(null);
   const currentLanguageRef = useRef(FALLBACK_LANGUAGE);
   const userId = user?.id;
 
@@ -76,15 +72,38 @@ export function I18nProvider({ children }) {
 
   useEffect(() => {
     setDynamicTranslations({});
-    pendingUiTranslationsRef.current.clear();
-    if (uiTranslationTimerRef.current) {
-      clearTimeout(uiTranslationTimerRef.current);
-      uiTranslationTimerRef.current = null;
-    }
   }, [userId, language]);
 
+  useEffect(() => {
+    if (!userId || language === FALLBACK_LANGUAGE) return undefined;
+    let active = true;
+    const collect = (value, output = []) => {
+      if (typeof value === 'string') output.push(value);
+      else if (value && typeof value === 'object') Object.values(value).forEach((child) => collect(child, output));
+      return output;
+    };
+    const dictionaryTexts = [...new Set([
+      ...collect(TRANSLATIONS[FALLBACK_LANGUAGE] || {}),
+      ...Object.keys(UI_TEXT_TRANSLATIONS[FALLBACK_LANGUAGE] || {}),
+    ])];
+    (async () => {
+      const translatedMap = {};
+      for (let index = 0; index < dictionaryTexts.length; index += 50) {
+        try {
+          const chunk = dictionaryTexts.slice(index, index + 50);
+          const result = await translationApi.translateInterface({ targetLanguage: language, texts: chunk });
+          chunk.forEach((source, offset) => { translatedMap[source] = result.translations?.[offset] || source; });
+        } catch (error) {
+          if (active) console.warn('Static interface translation unavailable:', error.message);
+          break;
+        }
+      }
+      if (active && currentLanguageRef.current === language) setDynamicTranslations((previous) => ({ ...previous, ...translatedMap }));
+    })();
+    return () => { active = false; };
+  }, [userId, language]);
 
-  const requestUiTranslations = useCallback((texts) => {
+  const t = useCallback((key) => {
     if (!userId || language === FALLBACK_LANGUAGE) return;
     [...new Set((texts || []).filter((value) => typeof value === 'string' && value.trim()))]
       .forEach((value) => {
@@ -147,7 +166,7 @@ export function I18nProvider({ children }) {
     tText(text),
   ), [tText]);
 
-  const value = useMemo(() => ({ language, setLanguage, t, tText, tFormat, isRTL: language === 'ar', requestUiTranslations }), [language, setLanguage, t, tText, tFormat, requestUiTranslations]);
+  const value = useMemo(() => ({ language, setLanguage, t, tText, tFormat, isRTL: language === 'ar' }), [language, setLanguage, t, tText, tFormat]);
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }
