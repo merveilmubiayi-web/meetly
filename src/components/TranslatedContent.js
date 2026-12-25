@@ -30,7 +30,7 @@ export default function TranslatedContent({ text, contentType, contentId, textSt
     <View>
       <Text translate={false} style={textStyle}>{displayedText}</Text>
       {translatedText ? (
-        <TouchableOpacity onPress={() => setOriginalKey(showOriginal ? null : translationKey)} accessibilityRole="button">
+        <TouchableOpacity onPress={(event) => { event?.stopPropagation?.(); setOriginalKey(showOriginal ? null : translationKey); }} accessibilityRole="button">
           <Text style={{ color: '#a78bfa', fontSize: 11, marginTop: 4 }}>
             {showOriginal ? tText('Voir la traduction') : tText('Traduit automatiquement · Voir l’original')}
           </Text>
