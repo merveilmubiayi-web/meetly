@@ -212,11 +212,11 @@ export class TranslationsService {
     const targetEntry = languages.find((item) => item.language.toUpperCase() === target || item.language.toUpperCase().startsWith(target + '-'));
     if (!targetEntry?.supportsTarget) throw new BadRequestException('This language is not currently available in the configured DeepL API plan');
     const sourceHash = this.hash(input.contentType === 'message' ? 'message:' + input.contentId + ':' + text : input.contentType + ':' + text);
-    const ttlSeconds = input.contentType === 'message' ? 60 * 60 * 24 * 7 : (input.contentType === 'story' || input.contentType === 'live_comment') ? 60 * 60 * 24 : CACHE_TTL_SECONDS;
+    const ttlSeconds = (input.contentType === 'message' || input.contentType === 'notification') ? 60 * 60 * 24 * 7 : (input.contentType === 'story' || input.contentType === 'live_comment') ? 60 * 60 * 24 : CACHE_TTL_SECONDS;
     const redisKey = 'meetly:translation:v1:' + sourceHash + ':' + targetEntry.language;
     const redisCached = await this.redis.getJson<{ translatedText: string; sourceLanguage: string | null }>(redisKey);
     if (redisCached) return { ...redisCached, targetLanguage: targetEntry.language, provider: 'deepl', cached: true };
-    const cached = input.contentType === 'message' ? null : await this.database.contentTranslation.findUnique({ where: { sourceHash_targetLanguage_provider: { sourceHash, targetLanguage: targetEntry.language, provider: 'deepl' } } });
+    const cached = (input.contentType === 'message' || input.contentType === 'notification') ? null : await this.database.contentTranslation.findUnique({ where: { sourceHash_targetLanguage_provider: { sourceHash, targetLanguage: targetEntry.language, provider: 'deepl' } } });
     if (cached && cached.expiresAt > new Date()) {
       const value = { translatedText: cached.translatedText, sourceLanguage: cached.sourceLanguage };
       await this.redis.setJson(redisKey, value, ttlSeconds);
@@ -245,7 +245,7 @@ export class TranslationsService {
     if (!result?.text) throw new BadGatewayException('Translation provider returned an empty result');
     const restoredText = protectedTokens.reduce((value, token, index) => value.replace('MEETLYTOKEN' + index + 'X', token), result.text);
     const expiresAt = new Date(Date.now() + ttlSeconds * 1000);
-    if (input.contentType !== 'message') {
+    if (input.contentType !== 'message' && input.contentType !== 'notification') {
       await this.database.contentTranslation.upsert({
         where: { sourceHash_targetLanguage_provider: { sourceHash, targetLanguage: targetEntry.language, provider: 'deepl' } },
         create: { sourceHash, sourceLanguage: result.detected_source_language ?? null, targetLanguage: targetEntry.language, sourceText: null, translatedText: restoredText, contentType: input.contentType, contentId: input.contentId, provider: 'deepl', expiresAt },
