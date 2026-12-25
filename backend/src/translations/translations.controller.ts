@@ -21,6 +21,8 @@ export class TranslationsController {
 
   @Post('translate')
   translate(@Req() req: AuthenticatedRequest, @Body() body: TranslateTextDto) {
-    return this.translations.translate(req.authUser!.userId, body);
+    const rawToken = req.headers['x-supabase-access-token'];
+    const supabaseAccessToken = typeof rawToken === 'string' ? rawToken : undefined;
+    return this.translations.translate(req.authUser!.userId, body, supabaseAccessToken);
   }
 }
