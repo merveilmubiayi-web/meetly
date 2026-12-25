@@ -250,7 +250,7 @@ export default function StoryViewer({ navigation, route }) {
       <View style={styles.topBar}> 
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.closeButton}><Text style={styles.closeText}>✕</Text></TouchableOpacity>
         <View style={styles.authorInfo}>
-          <Text style={styles.authorName}>{story?.authorName || ''}</Text>
+          <Text translate={false} style={styles.authorName}>{story?.authorName || ''}</Text>
         </View>
         <TouchableOpacity onPress={() => addReaction()} style={styles.reactionButton}><Text style={{ color: '#fff' }}>💓</Text></TouchableOpacity>
       </View>
