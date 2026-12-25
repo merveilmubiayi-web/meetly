@@ -269,7 +269,7 @@ describe('TranslationsService', () => {
     const sourceHash = createHash('sha256').update('interface:Hello', 'utf8').digest('hex');
     database.contentTranslation.findMany.mockResolvedValue([{ sourceHash, translatedText: 'Bonjour' }]);
 
-    const result = await service.translateInterface('user-1', 'sw', ['Hello']);
+    const result = await service.translateInterface('user-1', 'zh', ['Hello']);
 
     expect(result.translations).toEqual(['Bonjour']);
     expect(fetchSpy).not.toHaveBeenCalled();
