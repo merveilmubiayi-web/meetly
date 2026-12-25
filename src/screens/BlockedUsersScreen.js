@@ -97,8 +97,8 @@ export default function BlockedUsersScreen({ navigation }) {
             <View key={user.id} style={styles.userRow}>
               <Image source={{ uri: getAvatarUri(user.photoURL, user.displayName) }} style={styles.avatar} accessibilityLabel={tFormat('Photo de profil de {name}', { name: user.displayName || tText('cet utilisateur') })} />
               <View style={styles.userInfo}>
-                <Text style={styles.displayName}>{user.displayName || 'Utilisateur'}</Text>
-                <Text style={styles.username}>{user.username || '@user'}</Text>
+                <Text style={styles.displayName}>{user.displayName ? <Text translate={false}>{user.displayName}</Text> : 'Utilisateur'}</Text>
+                <Text style={styles.username} translate={false}>{user.username || '@user'}</Text>
               </View>
               <TouchableOpacity style={styles.unblockButton} onPress={() => handleUnblock(user.id)}>
                 <Text style={styles.unblockButtonText}>Débloquer</Text>
