@@ -1,6 +1,5 @@
-// Liste de langues proposées dans le sélecteur de langue (Paramètres → Langue).
-// code = code de langue (stocké dans profiles.language), flag = emoji drapeau
-// du pays le plus associé à la langue, name = nom affiché (en français).
+// Langues de l’interface Meetly. La traduction de contenu est activée uniquement
+// lorsque la langue cible est confirmée disponible par l’API de traduction.
 export const LANGUAGES = [
   { code: 'fr', name: 'Français', flag: '🇫🇷' },
   { code: 'en', name: 'English', flag: '🇬🇧' },
@@ -9,4 +8,7 @@ export const LANGUAGES = [
   { code: 'de', name: 'Deutsch', flag: '🇩🇪' },
   { code: 'it', name: 'Italiano', flag: '🇮🇹' },
   { code: 'ar', name: 'العربية', flag: '🇸🇦' },
+  { code: 'sw', name: 'Kiswahili', flag: '🇹🇿' },
+  { code: 'ln', name: 'Lingála', flag: '🇨🇩' },
+  { code: 'zh', name: '中文', flag: '🇨🇳' },
 ];

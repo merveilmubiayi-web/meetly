@@ -460,3 +460,23 @@ model LiveKitWebhookEvent {
   @@index([roomName, receivedAt])
   @@map("livekit_webhook_events")
 }
+
+
+model ContentTranslation {
+  id             String   @id @default(uuid()) @db.Uuid
+  sourceHash     String   @map("source_hash") @db.Char(64)
+  sourceLanguage String?  @map("source_language") @db.VarChar(35)
+  targetLanguage String   @map("target_language") @db.VarChar(35)
+  sourceText     String   @map("source_text") @db.Text
+  translatedText String   @map("translated_text") @db.Text
+  contentType    String   @map("content_type") @db.VarChar(20)
+  contentId      String?  @map("content_id") @db.Uuid
+  provider       String   @default("deepl") @db.VarChar(20)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt      DateTime @map("expires_at") @db.Timestamptz(6)
+
+  @@unique([sourceHash, targetLanguage, provider])
+  @@index([contentType, contentId])
+  @@index([expiresAt])
+  @@map("content_translations")
+}

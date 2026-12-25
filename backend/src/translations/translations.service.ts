@@ -1,0 +1,105 @@
+import { createHash } from 'node:crypto';
+import { BadGatewayException, BadRequestException, ForbiddenException, Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { DatabaseService } from '../database/database.service';
+import { RedisService } from '../redis/redis.service';
+import { TranslateTextDto } from './dto/translate-text.dto';
+
+type DeepLLanguage = { language: string; name: string; supportsTarget: boolean };
+type DeepLResponse = { translations?: Array<{ detected_source_language?: string; text?: string }> };
+const CACHE_TTL_SECONDS = 60 * 60 * 24 * 30;
+const LANGUAGES_CACHE_KEY = 'meetly:translations:deepl:languages:v1';
+const LANGUAGE_CODES: Record<string, string> = { fr: 'FR', en: 'EN-US', es: 'ES', pt: 'PT-PT', de: 'DE', it: 'IT', ar: 'AR', sw: 'SW', ln: 'LN', zh: 'ZH-HANS' };
+
+@Injectable()
+export class TranslationsService {
+  private readonly apiKey: string;
+  private readonly baseUrl: string;
+  constructor(config: ConfigService, private readonly database: DatabaseService, private readonly redis: RedisService) {
+    this.apiKey = config.get<string>('DEEPL_AUTH_KEY', '');
+    this.baseUrl = config.get<string>('DEEPL_API_BASE_URL', 'https://api-free.deepl.com').replace(/\\/$/, '');
+  }
+
+  private hash(text: string): string { return createHash('sha256').update(text, 'utf8').digest('hex'); }
+
+  private async assertContentAccess(userId: string, input: TranslateTextDto): Promise<void> {
+    if (!input.contentId) throw new BadRequestException('contentId is required for protected content');
+    if (input.contentType === 'message') {
+      const message = await this.database.message.findFirst({
+        where: { id: input.contentId, body: input.text, deletedAt: null, conversation: { members: { some: { userId, leftAt: null } } } },
+        select: { id: true, conversation: { select: { type: true, members: { where: { leftAt: null }, select: { userId: true } } } } },
+      });
+      if (!message) throw new ForbiddenException('Message translation is not permitted');
+      const others = message.conversation.members.map((m) => m.userId).filter((id) => id !== userId);
+      if (others.length) {
+        const blocked = await this.database.userBlock.findFirst({ where: { OR: others.flatMap((otherId) => [{ blockerId: userId, blockedId: otherId }, { blockerId: otherId, blockedId: userId }]) }, select: { blockerId: true } });
+        if (blocked) throw new ForbiddenException('Message translation is not permitted');
+      }
+      return;
+    }
+    if (input.contentType === 'post') {
+      const item = await this.database.post.findFirst({ where: { id: input.contentId, text: input.text, deletedAt: null, OR: [{ authorId: userId }, { visibility: 'PUBLIC', author: { isPublic: true } }, { author: { followers: { some: { followerId: userId, status: 'ACCEPTED' } } } }], NOT: [{ author: { blocksInitiated: { some: { blockedId: userId } } } }, { author: { blocksReceived: { some: { blockerId: userId } } } }] }, select: { id: true } });
+      if (!item) throw new ForbiddenException('Post translation is not permitted');
+      return;
+    }
+    if (input.contentType === 'comment') {
+      const item = await this.database.comment.findFirst({ where: { id: input.contentId, text: input.text, deletedAt: null, post: { deletedAt: null, OR: [{ authorId: userId }, { visibility: 'PUBLIC', author: { isPublic: true } }, { author: { followers: { some: { followerId: userId, status: 'ACCEPTED' } } } }] }, author: { NOT: [{ blocksInitiated: { some: { blockedId: userId } } }, { blocksReceived: { some: { blockerId: userId } } }] } }, select: { id: true } });
+      if (!item) throw new ForbiddenException('Comment translation is not permitted');
+      return;
+    }
+    const story = await this.database.story.findFirst({ where: { id: input.contentId, caption: input.text, expiresAt: { gt: new Date() }, OR: [{ authorId: userId }, { visibility: 'PUBLIC', author: { isPublic: true } }, { author: { followers: { some: { followerId: userId, status: 'ACCEPTED' } } } }], NOT: [{ author: { blocksInitiated: { some: { blockedId: userId } } } }, { author: { blocksReceived: { some: { blockerId: userId } } }] }, select: { id: true } });
+    if (!story) throw new ForbiddenException('Story translation is not permitted');
+  }
+
+  private async getLanguages(): Promise<DeepLLanguage[]> {
+    const cached = await this.redis.getJson<DeepLLanguage[]>(LANGUAGES_CACHE_KEY);
+    if (cached?.length) return cached;
+    if (!this.apiKey) throw new ServiceUnavailableException('Translation service is not configured');
+    const response = await fetch(this.baseUrl + '/v3/languages?resource=translate_text', { headers: { Authorization: 'DeepL-Auth-Key ' + this.apiKey } });
+    if (!response.ok) throw new ServiceUnavailableException('Translation language catalog is temporarily unavailable');
+    const rows = await response.json() as Array<{ lang?: string; name?: string; usable_as_target?: boolean }>;
+    const languages = rows.filter((row) => row.lang && row.name).map((row) => ({ language: row.lang!, name: row.name!, supportsTarget: row.usable_as_target === true }));
+    await this.redis.setJson(LANGUAGES_CACHE_KEY, languages, 6 * 60 * 60);
+    return languages;
+  }
+
+  async translate(userId: string, input: TranslateTextDto) {
+    const text = input.text.trim();
+    if (!text) throw new BadRequestException('Text cannot be empty');
+    await this.assertContentAccess(userId, { ...input, text });
+    const target = LANGUAGE_CODES[input.targetLanguage.split('-')[0]];
+    if (!target) throw new BadRequestException('Unsupported target language');
+    const languages = await this.getLanguages();
+    const targetEntry = languages.find((item) => item.language.toUpperCase() === target || item.language.toUpperCase().startsWith(target + '-'));
+    if (!targetEntry?.supportsTarget) throw new BadRequestException('This language is not currently available in the configured DeepL API plan');
+    const sourceHash = this.hash(text);
+    const cached = await this.database.contentTranslation.findUnique({ where: { sourceHash_targetLanguage_provider: { sourceHash, targetLanguage: targetEntry.language, provider: 'deepl' } } });
+    if (cached && cached.expiresAt > new Date()) return { translatedText: cached.translatedText, sourceLanguage: cached.sourceLanguage, targetLanguage: targetEntry.language, provider: 'deepl', cached: true };
+    const redisKey = 'meetly:translation:v1:' + sourceHash + ':' + targetEntry.language;
+    const redisCached = await this.redis.getJson<{ translatedText: string; sourceLanguage: string | null }>(redisKey);
+    if (redisCached) return { ...redisCached, targetLanguage: targetEntry.language, provider: 'deepl', cached: true };
+    if (!this.apiKey) throw new ServiceUnavailableException('Translation service is not configured');
+    let response: Response;
+    try {
+      response = await fetch(this.baseUrl + '/v2/translate', { method: 'POST', headers: { Authorization: 'DeepL-Auth-Key ' + this.apiKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ text: [text], target_lang: targetEntry.language }), signal: AbortSignal.timeout(12000) });
+    } catch {
+      throw new ServiceUnavailableException('Translation provider is temporarily unreachable');
+    }
+    if (!response.ok) {
+      if (response.status === 456) throw new ServiceUnavailableException('DeepL API usage limit reached');
+      if (response.status === 429) throw new ServiceUnavailableException('DeepL API rate limit reached');
+      throw new BadGatewayException('Translation provider rejected the request');
+    }
+    const payload = await response.json() as DeepLResponse;
+    const result = payload.translations?.[0];
+    if (!result?.text) throw new BadGatewayException('Translation provider returned an empty result');
+    const expiresAt = new Date(Date.now() + CACHE_TTL_SECONDS * 1000);
+    await this.database.contentTranslation.upsert({
+      where: { sourceHash_targetLanguage_provider: { sourceHash, targetLanguage: targetEntry.language, provider: 'deepl' } },
+      create: { sourceHash, sourceLanguage: result.detected_source_language ?? null, targetLanguage: targetEntry.language, sourceText: text, translatedText: result.text, contentType: input.contentType, contentId: input.contentId, provider: 'deepl', expiresAt },
+      update: { sourceLanguage: result.detected_source_language ?? null, translatedText: result.text, sourceText: text, contentType: input.contentType, contentId: input.contentId, expiresAt },
+    });
+    await this.redis.setJson(redisKey, { translatedText: result.text, sourceLanguage: result.detected_source_language ?? null }, CACHE_TTL_SECONDS);
+    return { translatedText: result.text, sourceLanguage: result.detected_source_language ?? null, targetLanguage: targetEntry.language, provider: 'deepl', cached: false };
+  }
+}
