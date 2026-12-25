@@ -1,4 +1,4 @@
- import { Alert } from 'react-native';
+ import { Alert, Platform } from 'react-native';
 import React, { useEffect, useState } from 'react';
 import { Image, SafeAreaView, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from "./I18nText";
@@ -118,7 +118,7 @@ export default function CustomDrawerContent({ navigation }) {
         </TouchableOpacity>
 
         <TouchableOpacity style={styles.menuItem} onPress={() => navigation.navigate('Certifications')}>
-          <GlassIconBadge icon={<VerifiedIcon size={18} color="#a613c4" />} size={34} />
+          <GlassIconBadge icon={<VerifiedIcon size={18} color="#7c5ce8" />} size={34} />
           <Text style={styles.menuLabel}>Demander le Badge Bleu</Text>
         </TouchableOpacity>
 
@@ -126,7 +126,7 @@ export default function CustomDrawerContent({ navigation }) {
         <TouchableOpacity style={styles.dropdownHeader} onPress={() => toggleSection('privacy')}>
           <GlassIconBadge icon={<ShieldIcon size={18} color="#ffffff" />} size={34} />
           <Text style={styles.menuLabel}>Confidentialité & Sécurité</Text>
-          {openSection === 'privacy' ? <ChevronDownIcon size={16} color="#8a8a9a" /> : <ChevronRightIcon size={16} color="#8a8a9a" />}
+          {openSection === 'privacy' ? <ChevronDownIcon size={16} color="#9aa0b4" /> : <ChevronRightIcon size={16} color="#9aa0b4" />}
         </TouchableOpacity>
         
         {openSection === 'privacy' && (
@@ -136,7 +136,7 @@ export default function CustomDrawerContent({ navigation }) {
               <Switch 
                 value={ghostMode} 
                 onValueChange={(val) => setGhostMode(val)}
-                trackColor={{ false: '#24242b', true: '#a613c4' }}
+                trackColor={{ false: '#222a45', true: '#7c5ce8' }}
               />
             </View>
             <TouchableOpacity style={styles.subMenuItem} onPress={() => navigation.navigate('BlockedUsers')}>
@@ -152,7 +152,7 @@ export default function CustomDrawerContent({ navigation }) {
         <TouchableOpacity style={styles.dropdownHeader} onPress={() => toggleSection('posts')}>
           <GlassIconBadge icon={<BookmarkIcon size={18} color="#ffffff" />} size={34} />
           <Text style={styles.menuLabel}>Gestion du Contenu</Text>
-          {openSection === 'posts' ? <ChevronDownIcon size={16} color="#8a8a9a" /> : <ChevronRightIcon size={16} color="#8a8a9a" />}
+          {openSection === 'posts' ? <ChevronDownIcon size={16} color="#9aa0b4" /> : <ChevronRightIcon size={16} color="#9aa0b4" />}
         </TouchableOpacity>
 
         {openSection === 'posts' && (
@@ -176,7 +176,7 @@ export default function CustomDrawerContent({ navigation }) {
         <TouchableOpacity style={styles.dropdownHeader} onPress={() => toggleSection('settings')}>
           <GlassIconBadge icon={<SettingsIcon size={18} color="#ffffff" />} size={34} />
           <Text style={styles.menuLabel}>Paramètres du Compte</Text>
-          {openSection === 'settings' ? <ChevronDownIcon size={16} color="#8a8a9a" /> : <ChevronRightIcon size={16} color="#8a8a9a" />}
+          {openSection === 'settings' ? <ChevronDownIcon size={16} color="#9aa0b4" /> : <ChevronRightIcon size={16} color="#9aa0b4" />}
         </TouchableOpacity>
 
         {openSection === 'settings' && (
@@ -198,7 +198,7 @@ export default function CustomDrawerContent({ navigation }) {
 
         {/* 🚀 SECTION 6 & 7 : OPTIMISATION & PERFORMANCE */}
         <TouchableOpacity style={styles.menuItem} onPress={() => Alert.alert('Meetly', 'Bientôt disponible.')}>
-          <GlassIconBadge icon={<TrashIcon size={18} color="#8a8a9a" />} size={34} />
+          <GlassIconBadge icon={<TrashIcon size={18} color="#9aa0b4" />} size={34} />
           <Text style={styles.menuLabel}>Libérer de l&apos;espace (Cache)</Text>
         </TouchableOpacity>
 
@@ -210,7 +210,7 @@ export default function CustomDrawerContent({ navigation }) {
           <Switch 
             value={dataSaver} 
             onValueChange={(val) => setDataSaver(val)}
-            trackColor={{ false: '#24242b', true: '#a613c4' }}
+            trackColor={{ false: '#222a45', true: '#7c5ce8' }}
           />
         </View>
 
@@ -218,7 +218,7 @@ export default function CustomDrawerContent({ navigation }) {
         <TouchableOpacity style={styles.dropdownHeader} onPress={() => toggleSection('privacyCenter')}>
           <GlassIconBadge icon={<SparklesIcon size={18} color="#ffffff" />} size={34} />
           <Text style={styles.menuLabel}>Centre de confidentialité</Text>
-          {openSection === 'privacyCenter' ? <ChevronDownIcon size={16} color="#8a8a9a" /> : <ChevronRightIcon size={16} color="#8a8a9a" />}
+          {openSection === 'privacyCenter' ? <ChevronDownIcon size={16} color="#9aa0b4" /> : <ChevronRightIcon size={16} color="#9aa0b4" />}
         </TouchableOpacity>
 
         {openSection === 'privacyCenter' && (
@@ -232,7 +232,7 @@ export default function CustomDrawerContent({ navigation }) {
               onPress={() => navigation.navigate('PrivacyPolicy')}
             >
               <Text style={styles.privacyActionText}>Politique de confidentialité</Text>
-              <ChevronRightIcon size={16} color="#8a8a9a" />
+              <ChevronRightIcon size={16} color="#9aa0b4" />
             </TouchableOpacity>
           </View>
         )}
@@ -241,7 +241,7 @@ export default function CustomDrawerContent({ navigation }) {
 
         {/* 🔄 SECTION 9 : CHANGER DE COMPTE & DÉCONNEXION */}
         <TouchableOpacity style={styles.menuItem} onPress={() => navigation.navigate('HelpScreen')}>
-          <GlassIconBadge icon={<ShieldIcon size={18} color="#8a8a9a" />} size={34} />
+          <GlassIconBadge icon={<ShieldIcon size={18} color="#9aa0b4" />} size={34} />
           <Text style={styles.menuLabel}>Centre d&apos;aide / Signaler</Text>
         </TouchableOpacity>
 
@@ -262,7 +262,7 @@ export default function CustomDrawerContent({ navigation }) {
           <Text style={styles.menuLabel}>Langue</Text>
           <Text style={styles.languageFlag} translate={false}>{currentLanguage.flag}</Text>
           <Text style={styles.languageName} translate={false}>{savingLanguage ? '…' : currentLanguage.name}</Text>
-          <ChevronRightIcon size={16} color="#8a8a9a" />
+          <ChevronRightIcon size={16} color="#9aa0b4" />
         </TouchableOpacity>
       </View>
 
@@ -276,10 +276,13 @@ export default function CustomDrawerContent({ navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
+const gradient = 'linear-gradient(90deg, #6d5cf6, #a855f7)';
+const gradientStyle = Platform.select({ web: { backgroundImage: gradient }, default: { experimental_backgroundImage: gradient } });
+
+const baseStyles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0a0a0c', // Ton noir signature
+    backgroundColor: '#0d1224', // Ton noir signature
   },
   profileHeader: {
     padding: 20,
@@ -293,7 +296,7 @@ const styles = StyleSheet.create({
     height: 54,
     borderRadius: 27,
     borderWidth: 2,
-    borderColor: '#a613c4',
+    borderColor: '#7c5ce8',
   },
   profileInfo: {
     marginLeft: 14,
@@ -304,14 +307,14 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   badgeContainer: {
-    backgroundColor: 'rgba(166, 19, 196, 0.15)',
+    backgroundColor: 'rgba(124, 92, 232, 0.15)',
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 8,
     marginTop: 4,
   },
   badgeText: {
-    color: '#a613c4',
+    color: '#7c5ce8',
     fontSize: 11,
     fontWeight: '600',
   },
@@ -327,7 +330,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderTopWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.08)',
-    backgroundColor: '#0a0a0c',
+    backgroundColor: '#0d1224',
   },
   menuItem: {
     flexDirection: 'row',
@@ -369,17 +372,17 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   languageName: {
-    color: '#c77be0',
+    color: '#b7a2f5',
     fontSize: 13,
     fontWeight: '700',
     marginRight: 8,
   },
   arrowIcon: {
-    color: '#6a6a7a',
+    color: '#6f7691',
     fontSize: 12,
   },
   dropdownChild: {
-    backgroundColor: '#141418', // Ta couleur grise pour les sous-sections
+    backgroundColor: '#171d33', // Ta couleur grise pour les sous-sections
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 4,
@@ -397,16 +400,16 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   subMenuLabel: {
-    color: '#8a8a9a',
+    color: '#9aa0b4',
     fontSize: 13,
   },
   privacyCard: {
-    backgroundColor: '#141418',
+    backgroundColor: '#171d33',
     borderRadius: 12,
     padding: 14,
     marginBottom: 10,
     borderLeftWidth: 3,
-    borderColor: '#a613c4',
+    borderColor: '#7c5ce8',
   },
   privacyTitle: {
     color: '#fff',
@@ -415,7 +418,7 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   privacyText: {
-    color: '#8a8a9a',
+    color: '#9aa0b4',
     fontSize: 12,
     lineHeight: 18,
   },
@@ -442,3 +445,21 @@ const styles = StyleSheet.create({
     color: '#ff3b30',
   }
 });
+
+// Habillage de la refonte : seules les propriétés listées changent.
+const overrides = StyleSheet.create({
+  container: { backgroundColor: '#0e101a' },
+  profileHeader: { borderBottomColor: '#1f2333' },
+  avatar: { borderWidth: 2, borderColor: '#8b5cf6', backgroundColor: '#222a45' },
+  username: { color: '#fff', fontWeight: '800' },
+  badgeContainer: { backgroundColor: 'rgba(139,92,246,0.2)' },
+  badgeText: { color: '#c4b5fd' },
+  menuItem: { borderRadius: 14 },
+  menuLabel: { color: '#fff', fontWeight: '600' },
+  subMenuLabel: { color: '#b8bccd' },
+  privacyCard: { borderRadius: 18, borderWidth: 1, borderColor: '#262b3f', backgroundColor: '#161927' },
+  privacyActionText: { color: '#a873f8' },
+  divider: { backgroundColor: '#1f2333' },
+});
+const styles = { ...baseStyles };
+Object.keys(overrides).forEach((key) => { styles[key] = StyleSheet.flatten([baseStyles[key], overrides[key]]); });
