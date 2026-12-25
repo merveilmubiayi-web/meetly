@@ -8,9 +8,8 @@ import { backendPost } from '../services/backendApi';
 import { livekitConfig } from '../config/livekit';
 import { supabase } from '../lib/supabase';
 import LiveInteractions from '../components/LiveInteractions';
-import LiveCommentsOverlay from '../components/LiveCommentsOverlay';
 
-function LiveStage({ isHost, onLeave, room, roomName, connecting, error, callSessionId, micOn = true }) {
+function LiveStage({ isHost, onLeave, room, roomName, connecting, error, micOn = true }) {
   const [ended, setEnded] = useState(false);
   const onEnded = useCallback(() => setEnded(true), []);
   const tracks = useTracks([Track.Source.Camera]);
@@ -53,7 +52,6 @@ function LiveStage({ isHost, onLeave, room, roomName, connecting, error, callSes
         {!connecting && !error ? (
           <LiveInteractions room={room} roomName={roomName} isHost={isHost} onEnded={onEnded} onClose={onLeave}
             hostControls={isHost ? { muted, cameraEnabled, toggleMic, toggleCamera } : null} />
-          <LiveCommentsOverlay callSessionId={callSessionId} />
         ) : null}
       </KeyboardAvoidingView>
       {connecting || error || ended ? (
@@ -155,7 +153,7 @@ export default function LiveRoomScreen({ navigation, route }) {
         }
       }}
     >
-      <LiveStage micOn={micOn} isHost={isHost} onLeave={leave} room={room} roomName={roomName} callSessionId={callSessionId} connecting={connecting} error={error} />
+      <LiveStage micOn={micOn} isHost={isHost} onLeave={leave} room={room} roomName={roomName} connecting={connecting} error={error} />
     </LiveKitRoom>
   );
 }
