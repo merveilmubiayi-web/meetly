@@ -64,3 +64,37 @@ BEGIN
 EXCEPTION
   WHEN duplicate_object THEN NULL;
 END $$;
+
+CREATE OR REPLACE FUNCTION private.enforce_live_comment_rate_limit()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, private
+AS $$
+DECLARE
+  recent_count INTEGER;
+BEGIN
+  PERFORM pg_advisory_xact_lock(hashtextextended(NEW.author_id::TEXT || ':' || NEW.call_session_id::TEXT, 0));
+
+  SELECT count(*)::INTEGER
+    INTO recent_count
+    FROM public.live_comments
+   WHERE author_id = NEW.author_id
+     AND call_session_id = NEW.call_session_id
+     AND created_at > now() - INTERVAL '10 seconds';
+
+  IF recent_count >= 5 THEN
+    RAISE EXCEPTION 'Live comment rate limit exceeded'
+      USING ERRCODE = 'P0001';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION private.enforce_live_comment_rate_limit() FROM PUBLIC;
+
+CREATE TRIGGER live_comments_rate_limit
+  BEFORE INSERT ON public.live_comments
+  FOR EACH ROW
+  EXECUTE FUNCTION private.enforce_live_comment_rate_limit();
