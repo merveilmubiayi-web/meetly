@@ -1,4 +1,5 @@
 import VoiceNotePlayer from '../components/VoiceNotePlayer';
+import TranslatedContent from '../components/TranslatedContent';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Image, KeyboardAvoidingView, Platform, StatusBar, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -32,6 +33,15 @@ const dayLabel = (dateStr, language, tText) => {
   return d.toLocaleDateString(language, { day: '2-digit', month: 'long', year: 'numeric' });
 };
 const timeLabel = (dateStr, language) => new Date(dateStr).toLocaleTimeString(language, { hour: '2-digit', minute: '2-digit' });
+const isStructuredPayload = (value) => {
+  if (typeof value !== 'string' || !value.trim().startsWith('{')) return false;
+  try {
+    const parsed = JSON.parse(value);
+    return !!parsed && typeof parsed === 'object' && !Array.isArray(parsed);
+  } catch {
+    return false;
+  }
+};
 
 async function mapGroupMessage(message) {
   const attachment = message.attachments?.[0];
@@ -240,7 +250,7 @@ export default function GroupChatScreen({ navigation, route }) {
             style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleOther, item.status === 'sending' && styles.bubbleSending]}
           >
             {showSender ? <Text style={[styles.senderName, { color: senderColor(item.sender_id) }]} numberOfLines={1} translate={false}>{senderName}</Text> : null}
-            {isText ? <Text style={styles.bodyText} translate={false}>{item.body}</Text>
+            {isText ? (mine || isStructuredPayload(item.body) ? <Text style={styles.bodyText} translate={false}>{item.body}</Text> : <TranslatedContent text={item.body} contentType="message" contentId={item.id} textStyle={styles.bodyText} />)
               : item.media_type === 'audio' && item.media_url
                 ? <VoiceNotePlayer uri={item.media_url} storageKey={item.storage_key} isMe={mine} messageId={item.id}
                     currentPlayingId={playingId} onPlayStart={setPlayingId} onPlayStop={() => setPlayingId(null)} />

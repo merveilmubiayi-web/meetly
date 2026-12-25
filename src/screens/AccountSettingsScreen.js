@@ -7,6 +7,7 @@ import { useThemeStyles } from '../constants/themeStyles';
 import { LANGUAGES } from '../constants/languages';
 import LanguagePickerModal from '../components/LanguagePickerModal';
 import { useI18n } from '../i18n/I18nContext';
+import { backendPatch } from '../services/backendApi';
 
 export default function AccountSettingsScreen({ navigation, route }) {
   const localizedAlert = useI18nAlert();
@@ -169,8 +170,15 @@ export default function AccountSettingsScreen({ navigation, route }) {
     setSavingLanguage(true);
     try {
       const currentUser = await getCurrentUser();
+      await backendPatch('/profiles/me', { language: code });
       const { error } = await supabase.from('profiles').upsert({ id: currentUser.id, language: code }, { onConflict: 'id' });
-      if (error) throw error;
+      if (error) {
+        await backendPatch('/profiles/me', { language: previous }).catch(() => undefined);
+        throw error;
+      }
+      if ((previous === 'ar') !== (code === 'ar')) {
+        localizedAlert('Redémarrage nécessaire', 'Fermez puis relancez Meetly pour appliquer la direction de l’interface.');
+      }
     } catch (error) {
       console.error('Erreur sauvegarde langue :', error);
       setLanguage(previous);

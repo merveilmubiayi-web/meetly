@@ -352,7 +352,7 @@ export default function ChatListScreen({ navigation }) {
       >
         {item.is_group ? (
           <View style={[styles.avatar, styles.groupAvatar]}>
-            <Text style={styles.groupAvatarText}>{displayName.slice(0, 1).toUpperCase()}</Text>
+            <Text style={styles.groupAvatarText} translate={false}>{displayName.slice(0, 1).toUpperCase()}</Text>
           </View>
         ) : (
           <View>

@@ -6,6 +6,7 @@ import { JwtService } from '@nestjs/jwt';
 import { Interval } from '@nestjs/schedule';
 import { randomUUID } from 'crypto';
 import { DatabaseService } from '../database/database.service';
+import { TranslationsService } from '../translations/translations.service';
 import { CallsGateway } from './calls.gateway';
 
 @Injectable()
@@ -15,6 +16,9 @@ export class CallsService {
     private readonly jwt: JwtService,
     private readonly config: ConfigService,
     private readonly gateway: CallsGateway,
+    private readonly translations: TranslationsService = {
+      translateInterface: async (_userId: string, _targetLanguage: string, texts: string[]) => ({ translations: texts }),
+    } as TranslationsService,
   ) {}
 
   private async participant(userId: string, callId: string) {
@@ -81,7 +85,17 @@ export class CallsService {
       });
       if (!registrations.length) return;
       const title = call.startedBy?.displayName || 'Meetly';
-      const body = call.type === 'VIDEO' ? 'Appel vidéo entrant' : 'Appel vocal entrant';
+      const originalBody = call.type === 'VIDEO' ? 'Appel vidéo entrant' : 'Appel vocal entrant';
+      const recipient = await this.db.user.findUnique({ where: { id: targetUserId }, select: { language: true } });
+      let body = originalBody;
+      if (recipient?.language && recipient.language !== 'fr') {
+        try {
+          const localized = await this.translations.translateInterface(targetUserId, recipient.language, [originalBody]);
+          body = localized.translations?.[0] || originalBody;
+        } catch {
+          // Never delay or suppress a call alert because translation is unavailable.
+        }
+      }
       const messages = registrations.map(({ token }) => ({
         to: token,
         title,

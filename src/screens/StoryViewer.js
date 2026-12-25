@@ -4,6 +4,7 @@ import { Animated, Dimensions, Image, PanResponder, Platform, StatusBar, StyleSh
 import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
 import { supabase } from '../lib/supabase';
 import { resolveMediaReference } from '../services/privateMedia';
+import TranslatedContent from '../components/TranslatedContent';
 
 const { width } = Dimensions.get('window');
 const DEFAULT_ADVANCE_MS = 5000;
@@ -224,6 +225,12 @@ export default function StoryViewer({ navigation, route }) {
           <View style={styles.empty}><Text style={{ color: '#fff' }}>Chargement...</Text></View>
         )}
 
+        {story?.caption ? (
+          <View style={styles.captionOverlay}>
+            <TranslatedContent text={story.caption} contentType="story" contentId={story.id} textStyle={styles.captionText} />
+          </View>
+        ) : null}
+
         {/* Reactions floating */}
         <View style={[styles.reactionsContainer, { pointerEvents: 'box-none' }]}>
           {reactions.map((r) => (
@@ -243,7 +250,7 @@ export default function StoryViewer({ navigation, route }) {
       <View style={styles.topBar}> 
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.closeButton}><Text style={styles.closeText}>✕</Text></TouchableOpacity>
         <View style={styles.authorInfo}>
-          <Text style={styles.authorName}>{story?.authorName || ''}</Text>
+          <Text translate={false} style={styles.authorName}>{story?.authorName || ''}</Text>
         </View>
         <TouchableOpacity onPress={() => addReaction()} style={styles.reactionButton}><Text style={{ color: '#fff' }}>💓</Text></TouchableOpacity>
       </View>
@@ -269,6 +276,8 @@ const styles = StyleSheet.create({
   closeText: { color: '#fff', fontSize: 20 },
   authorInfo: { marginLeft: 8 },
   authorName: { color: '#fff', fontWeight: '700' },
+  captionOverlay: { position: 'absolute', left: 20, right: 20, bottom: 100, zIndex: 80, padding: 12, borderRadius: 12, backgroundColor: 'rgba(0,0,0,0.45)' },
+  captionText: { color: '#fff', fontSize: 15, lineHeight: 21 },
   reactionsContainer: { position: 'absolute', right: 20, bottom: 80, top: 120, width: 80, zIndex: 70 },
   reaction: { position: 'absolute', right: 0 },
 });

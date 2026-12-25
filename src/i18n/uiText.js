@@ -1,5 +1,6 @@
 import { socialRows } from './uiTextSocial';
 import { screenRows } from './uiTextScreens';
+import { extractedUiText } from './uiTextExtracted';
 
 const rows = [
   ['Accueil', 'Home', 'Inicio', 'Início', 'Startseite', 'Home', 'الرئيسية'],
@@ -297,7 +298,28 @@ const rows = [
   ['Connecte-toi pour interagir avec cette publication.', 'Sign in to interact with this post.', 'Inicia sesión para interactuar con esta publicación.', 'Inicie sessão para interagir com esta publicação.', 'Melde dich an, um mit diesem Beitrag zu interagieren.', 'Accedi per interagire con questo post.', 'سجّل الدخول للتفاعل مع هذا المنشور.'],
   ['Impossible de mettre à jour l’abonnement.', 'Could not update follow status.', 'No se pudo actualizar el seguimiento.', 'Não foi possível atualizar o seguimento.', 'Follow-Status konnte nicht aktualisiert werden.', 'Impossibile aggiornare lo stato di follow.', 'تعذّر تحديث حالة المتابعة.'],
   ['Appel securise - Meetly Voice & Video', 'Secure call - Meetly Voice & Video', 'Llamada segura - Meetly Voice & Video', 'Chamada segura - Meetly Voice & Video', 'Sicherer Anruf - Meetly Voice & Video', 'Chiamata sicura - Meetly Voice & Video', 'مكالمة آمنة - Meetly Voice & Video'],
+  ['Réduire les commentaires', 'Collapse comments', 'Contraer comentarios', 'Recolher comentários', 'Kommentare einklappen', 'Riduci commenti', 'تصغير التعليقات'],
+  ['Soyez le premier à commenter.', 'Be the first to comment.', 'Sé el primero en comentar.', 'Seja o primeiro a comentar.', 'Sei der Erste, der kommentiert.', 'Sii il primo a commentare.', 'كن أول من يعلّق.'],
+  ['Écrire un commentaire…', 'Write a comment…', 'Escribe un comentario…', 'Escreva um comentário…', 'Kommentar schreiben…', 'Scrivi un commento…', 'اكتب تعليقًا…'],
+  ['Membre', 'Member', 'Miembro', 'Membro', 'Mitglied', 'Membro', 'عضو'],
+  ['Moi', 'Me', 'Yo', 'Eu', 'Ich', 'Io', 'أنا'],
+  ['Redémarrage nécessaire', 'Restart required', 'Reinicio necesario', 'Reinício necessário', 'Neustart erforderlich', 'Riavvio necessario', 'إعادة التشغيل مطلوبة'],
+  ['Fermez puis relancez Meetly pour appliquer la direction de l’interface.', 'Close and reopen Meetly to apply the interface direction.', 'Cierra y vuelve a abrir Meetly para aplicar la dirección de la interfaz.', 'Feche e abra o Meetly novamente para aplicar a direção da interface.', 'Schließe Meetly und öffne es erneut, um die Schreibrichtung anzuwenden.', 'Chiudi e riapri Meetly per applicare la direzione dell’interfaccia.', 'أغلق Meetly ثم أعد فتحه لتطبيق اتجاه الواجهة.'],
+  ['Indisponible avec DeepL', 'Unavailable with DeepL', 'No disponible con DeepL', 'Indisponível com DeepL', 'Mit DeepL nicht verfügbar', 'Non disponibile con DeepL', 'غير متاح مع DeepL'],
+  ['Activés', 'Enabled', 'Activados', 'Ativados', 'Aktiviert', 'Attivati', 'مفعّلة'],
+  ['Coupé', 'Muted', 'Silenciado', 'Desligado', 'Stummgeschaltet', 'Disattivato', 'مكتوم'],
+  ['Audience', 'Audience', 'Audiencia', 'Público', 'Publikum', 'Pubblico', 'الجمهور'],
+  ['Vous envoyez trop de commentaires. Réessayez dans quelques secondes.', 'You are sending comments too quickly. Try again in a few seconds.', 'Estás enviando comentarios demasiado rápido. Inténtalo de nuevo en unos segundos.', 'Você está enviando comentários muito rápido. Tente novamente em alguns segundos.', 'Du sendest Kommentare zu schnell. Versuche es in einigen Sekunden erneut.', 'Stai inviando commenti troppo velocemente. Riprova tra qualche secondo.', 'أنت ترسل التعليقات بسرعة كبيرة. حاول مرة أخرى بعد بضع ثوانٍ.'],
+  ['Impossible d’envoyer le commentaire. Réessayez.', 'Could not send the comment. Please try again.', 'No se pudo enviar el comentario. Inténtalo de nuevo.', 'Não foi possível enviar o comentário. Tente novamente.', 'Kommentar konnte nicht gesendet werden. Bitte versuche es erneut.', 'Impossibile inviare il commento. Riprova.', 'تعذّر إرسال التعليق. حاول مرة أخرى.'],
 ];
+
+const existingUiText = new Set([...rows, ...socialRows, ...screenRows].map((row) => row[0]));
+rows.push(...extractedUiText.filter((text) => !existingUiText.has(text)).map((text) => [text]));
+
+rows.push(
+  ['Traduit automatiquement · Voir l’original', 'Automatically translated · See original', 'Traducido automáticamente · Ver original', 'Traduzido automaticamente · Ver original', 'Automatisch übersetzt · Original anzeigen', 'Tradotto automaticamente · Vedi originale', 'ترجمة تلقائية · عرض النص الأصلي'],
+  ['Voir la traduction', 'See translation', 'Ver traducción', 'Ver tradução', 'Übersetzung anzeigen', 'Vedi traduzione', 'عرض الترجمة'],
+);
 
 const codes = ['fr', 'en', 'es', 'pt', 'de', 'it', 'ar'];
 

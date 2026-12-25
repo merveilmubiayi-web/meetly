@@ -41,13 +41,39 @@ function Action({ icon, label, color, fill = 'none', onPress }) {
 }
 
 function Heart({ offset, emoji, onDone }) {
-  const progress = useRef(new Animated.Value(0)).current;
+  const [progress] = useState(() => new Animated.Value(0));
   useEffect(() => {
     Animated.timing(progress, { toValue: 1, duration: 1600, useNativeDriver: true }).start(onDone);
   }, [onDone, progress]);
   const translateY = progress.interpolate({ inputRange: [0, 1], outputRange: [0, -220] });
   const opacity = progress.interpolate({ inputRange: [0, 0.6, 1], outputRange: [1, 0.9, 0] });
   return <Animated.Text style={[styles.heart, { right: offset, opacity, transform: [{ translateY }] }]}>{emoji}</Animated.Text>;
+}
+
+function RequestRows({ requests, guests, onGuestAction, onRefuse }) {
+  return (
+    <>
+      {requests.map((request) => (
+        <View key={request.identity} style={styles.request}>
+          <Text style={styles.pillText} translate={false}>🙋 {request.name}</Text>
+          <Pressable style={styles.pill} onPress={() => onGuestAction(request.identity, true)}>
+            <Text style={styles.pillText}>Accepter</Text>
+          </Pressable>
+          <Pressable style={styles.pill} onPress={() => onRefuse(request.identity)}>
+            <Text style={styles.pillText}>Refuser</Text>
+          </Pressable>
+        </View>
+      ))}
+      {guests.map((guest) => (
+        <View key={guest.identity} style={styles.request}>
+          <Text style={styles.pillText} translate={false}>🎤 {guest.name}</Text>
+          <Pressable style={styles.pill} onPress={() => onGuestAction(guest.identity, false)}>
+            <Text style={styles.pillText}>Retirer</Text>
+          </Pressable>
+        </View>
+      ))}
+    </>
+  );
 }
 
 // Couche transparente posée sur la vidéo : toucher = like, commentaires en bas, invités.
@@ -127,6 +153,11 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded, onCl
       setNotice(/full/i.test(e?.message || '') ? 'La scène est complète (5 invités).' : 'Action impossible. Réessayez.');
     }
   }, [roomName, nameOf]);
+
+  const refuseGuest = useCallback((identity) => {
+    setRequests((list) => list.filter((request) => request.identity !== identity));
+    publish({ type: 'join-refused' }, true, identity).catch(() => {});
+  }, [publish]);
 
   const enableStage = useCallback(async (enabled) => {
     setOnStage(enabled);
@@ -262,10 +293,6 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded, onCl
     setMessages((list) => list.filter((m) => m.identity !== identity));
   }, []);
 
-  const pill = (label, onPress) => (
-    <Pressable style={styles.pill} onPress={onPress}><Text style={styles.pillText}>{label}</Text></Pressable>
-  );
-
   const soon = () => setNotice('Bientôt disponible.');
 
   return (
@@ -292,19 +319,7 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded, onCl
           {categoryLabel(live?.category) ? <Text style={styles.chip}>{categoryLabel(live.category)}</Text> : <View />}
           {live?.title ? <Text style={[styles.chip, styles.titleChip]} numberOfLines={1} translate={false}>{live.title}</Text> : null}
         </View>
-        {requests.map((r) => (
-          <View key={r.identity} style={styles.request}>
-            <Text style={styles.pillText} translate={false}>🙋 {r.name}</Text>
-            {pill('Accepter', () => setGuest(r.identity, true))}
-            {pill('Refuser', () => { setRequests((list) => list.filter((x) => x.identity !== r.identity)); publish({ type: 'join-refused' }, true, r.identity).catch(() => {}); })}
-          </View>
-        ))}
-        {guests.map((g) => (
-          <View key={g.identity} style={styles.request}>
-            <Text style={styles.pillText} translate={false}>🎤 {g.name}</Text>
-            {pill('Retirer', () => setGuest(g.identity, false))}
-          </View>
-        ))}
+        <RequestRows requests={requests} guests={guests} onGuestAction={setGuest} onRefuse={refuseGuest} />
       </View>
 
       <View style={[styles.bottom, { paddingBottom: insets.bottom + 8 }]} pointerEvents="box-none">

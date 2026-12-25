@@ -13,6 +13,7 @@ import { StoriesModule } from './stories/stories.module';
 import { MessagingModule } from './messaging/messaging.module';
 import { CallsModule } from './calls/calls.module';
 import { MediaModule } from './media/media.module';
+import { TranslationsModule } from './translations/translations.module';
 
 @Module({
   imports: [
@@ -27,6 +28,8 @@ import { MediaModule } from './media/media.module';
         HOST: Joi.string().default('0.0.0.0'),
         CORS_ORIGINS: Joi.string().allow('').default(''),
         REDIS_URL: Joi.string().uri({ scheme: ['redis', 'rediss'] }).allow(''),
+        DEEPL_AUTH_KEY: Joi.string().allow('').default(''),
+        DEEPL_API_BASE_URL: Joi.string().uri({ scheme: ['https'] }).allow('').default(''),
         SUPABASE_URL: Joi.string().uri({ scheme: ['https'] }).allow('').default(''),
         SUPABASE_ANON_KEY: Joi.string().allow('').default(''),
         JWT_SECRET: Joi.when('NODE_ENV', {
@@ -59,6 +62,7 @@ import { MediaModule } from './media/media.module';
     MessagingModule,
     CallsModule,
     MediaModule,
+    TranslationsModule,
   ],
 })
 export class AppModule {}

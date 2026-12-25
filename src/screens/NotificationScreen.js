@@ -6,6 +6,7 @@ import { useI18nAlert } from '../i18n/useI18nAlert';
 import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import SkeletonLoader from '../components/SkeletonLoader';
+import TranslatedContent from '../components/TranslatedContent';
 import { getAvatarUri } from '../constants/assets';
 import { useThemeStyles } from '../constants/themeStyles';
 import { appCache, CACHE_KEYS, CACHE_TTL } from '../utils/cache';
@@ -100,13 +101,13 @@ function NotificationRow({ item, onPress, onDelete }) {
           <View style={styles.cardContent}>
             <View style={styles.cardHeader}>
               <Text style={styles.senderName} numberOfLines={1}>
-                <Text style={{ fontWeight: '800', color: '#f0f0f2' }}>{senderName} </Text>
+                <Text translate={false} style={{ fontWeight: '800', color: '#f0f0f2' }}>{senderName} </Text>
                 <Text style={{ color: '#b0b0bb', fontWeight: '400' }}>{meta.label}</Text>
               </Text>
               <Text style={styles.timeText}>{formatTime(item.created_at, tText, tFormat, language)}</Text>
             </View>
             {item.message ? (
-              <Text style={styles.messageText} numberOfLines={2}>{item.message}</Text>
+              <TranslatedContent text={item.message} contentType="notification" contentId={item.id} textStyle={styles.messageText} />
             ) : null}
           </View>
 

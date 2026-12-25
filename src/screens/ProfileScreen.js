@@ -6,6 +6,7 @@ import { useI18nAlert } from '../i18n/useI18nAlert';
 import { I18nText as Text, I18nTextInput as TextInput, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import SkeletonLoader from '../components/SkeletonLoader';
+import TranslatedContent from '../components/TranslatedContent';
 import { getAvatarUri, getCoverColor } from '../constants/assets';
 import { useThemeStyles } from '../constants/themeStyles';
 import { supabase } from '../lib/supabase';
@@ -476,7 +477,7 @@ export default function ProfileScreen() {
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
           <BackIcon size={22} color={themeStyles.theme?.text || '#ffffff'} />
         </TouchableOpacity>
-        <Text style={[styles.headerUsername, themeStyles.text]}>
+        <Text translate={false} style={[styles.headerUsername, themeStyles.text]}>
           @{userData?.username || 'username'}
         </Text>
         <View style={{ width: 30 }} />
@@ -548,7 +549,7 @@ export default function ProfileScreen() {
             <View style={styles.bioContainer}>
               <View style={styles.nameRow}>
                 <Text style={[styles.displayName, themeStyles.text]}>
-                  {userData?.displayName || "Nom d'usage"}
+                  {userData?.displayName ? <Text translate={false}>{userData.displayName}</Text> : "Nom d'usage"}
                 </Text>
                 {userData?.is_verified && (
                   <View style={styles.verifiedBadgeContainer}>
@@ -558,12 +559,16 @@ export default function ProfileScreen() {
               </View>
               {userData?.region && (
                 <Text style={[styles.regionText, themeStyles.secondaryText]}>
-                  📍 {userData.region}
+                  📍 <Text translate={false}>{userData.region}</Text>
                 </Text>
               )}
-              <Text translate={false} style={[styles.bioText, themeStyles.secondaryText]}>
-                {userData?.bio || 'Aucune biographie pour le moment.'}
-              </Text>
+              {userData?.bio ? (
+                isOwnProfile
+                  ? <Text translate={false} style={[styles.bioText, themeStyles.secondaryText]}>{userData.bio}</Text>
+                  : <TranslatedContent text={userData.bio} contentType="profile" contentId={userId} textStyle={[styles.bioText, themeStyles.secondaryText]} />
+              ) : (
+                <Text style={[styles.bioText, themeStyles.secondaryText]}>Aucune biographie pour le moment.</Text>
+              )}
             </View>
 
             {/* Statistiques calculées depuis les données du profil */}

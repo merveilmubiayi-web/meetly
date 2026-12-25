@@ -7,6 +7,7 @@ import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from "./I1
 import { getAvatarUri } from '../constants/assets';
 import { supabase } from '../lib/supabase';
 import { resolveMediaReference } from '../services/privateMedia';
+import TranslatedContent from './TranslatedContent';
 
 export default function PostCard({ post, onComment, onOpenProfile }) {
   const localizedAlert = useI18nAlert();
@@ -119,7 +120,7 @@ export default function PostCard({ post, onComment, onOpenProfile }) {
           <Text style={styles.date} translate={false}>{new Date(post.created_at).toLocaleDateString(language)}</Text>
         </View>
       </TouchableOpacity>
-      {postText ? <Text translate={false} style={styles.caption}>{postText}</Text> : null}
+      {postText ? <TranslatedContent text={postText} contentType="post" contentId={post.id} textStyle={styles.caption} /> : null}
       {mediaUrl && mediaType === 'video' ? (
         <Video source={{ uri: mediaUrl }} style={styles.media} controls resizeMode="cover" paused />
       ) : mediaUrl ? (

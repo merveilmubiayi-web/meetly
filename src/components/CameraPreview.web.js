@@ -1,4 +1,4 @@
-import React, { createElement, useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 
 export default function CameraPreview({ facing = 'user' }) {
   const ref = useRef(null);
@@ -11,8 +11,13 @@ export default function CameraPreview({ facing = 'user' }) {
       .catch((error) => console.warn('Camera preview failed:', error?.message || error));
     return () => { active = false; stop(); };
   }, [facing]);
-  return createElement('video', {
-    ref, autoPlay: true, muted: true, playsInline: true,
-    style: { width: '100%', height: '100%', objectFit: 'cover', transform: facing === 'user' ? 'scaleX(-1)' : 'none' },
-  });
+  return (
+    <video
+      ref={ref}
+      autoPlay
+      muted
+      playsInline
+      style={{ width: '100%', height: '100%', objectFit: 'cover', transform: facing === 'user' ? 'scaleX(-1)' : 'none' }}
+    />
+  );
 }
