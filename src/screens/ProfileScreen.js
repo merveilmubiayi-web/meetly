@@ -561,9 +561,13 @@ export default function ProfileScreen() {
                   📍 {userData.region}
                 </Text>
               )}
-              <Text translate={false} style={[styles.bioText, themeStyles.secondaryText]}>
-                {userData?.bio || 'Aucune biographie pour le moment.'}
-              </Text>
+              {userData?.bio ? (
+                isOwnProfile
+                  ? <Text translate={false} style={[styles.bioText, themeStyles.secondaryText]}>{userData.bio}</Text>
+                  : <TranslatedContent text={userData.bio} contentType="profile" contentId={userId} textStyle={[styles.bioText, themeStyles.secondaryText]} />
+              ) : (
+                <Text style={[styles.bioText, themeStyles.secondaryText]}>Aucune biographie pour le moment.</Text>
+              )}
             </View>
 
             {/* Statistiques calculées depuis les données du profil */}
