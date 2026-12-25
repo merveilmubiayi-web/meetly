@@ -242,6 +242,54 @@ describe('TranslationsService', () => {
     })).rejects.toThrow('Message translation is not permitted');
   });
 
+  it('translates ephemeral live comments and caches them only in Redis', async () => {
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => ({ translations: [{ text: '你好 @friend https://example.com', detected_source_language: 'EN' }] }),
+    } as Response);
+
+    const result = await service.translateLiveComment('user-1', {
+      text: 'Hello @friend https://example.com',
+      targetLanguage: 'zh',
+    });
+
+    expect(result).toEqual({
+      translatedText: '你好 @friend https://example.com',
+      sourceLanguage: 'EN',
+      targetLanguage: 'ZH-HANS',
+      provider: 'deepl',
+      cached: false,
+    });
+    expect(fetchSpy).toHaveBeenCalledWith(expect.stringContaining('/v2/translate'), expect.objectContaining({
+      body: JSON.stringify({ text: ['Hello MEETLYTOKEN0X MEETLYTOKEN1X'], target_lang: 'ZH-HANS' }),
+    }));
+    expect(database.contentTranslation.upsert).not.toHaveBeenCalled();
+    expect(redis.setJson).toHaveBeenCalledWith(expect.stringContaining('meetly:live-comment:v1:'), expect.objectContaining({
+      translatedText: '你好 @friend https://example.com',
+      sourceLanguage: 'EN',
+    }), 60 * 60 * 24);
+  });
+
+  it('serves cached live comment translations without calling DeepL', async () => {
+    const fetchSpy = jest.spyOn(global, 'fetch');
+    redis.getJson.mockResolvedValue({ translatedText: '你好', sourceLanguage: 'EN' });
+
+    const result = await service.translateLiveComment('user-1', {
+      text: 'Hello',
+      targetLanguage: 'zh',
+    });
+
+    expect(result).toEqual({
+      translatedText: '你好',
+      sourceLanguage: 'EN',
+      targetLanguage: 'ZH-HANS',
+      provider: 'deepl',
+      cached: true,
+    });
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(database.contentTranslation.upsert).not.toHaveBeenCalled();
+  });
+
   it('rejects Lingala and Swahili because they are outside the supported interface scope', async () => {
     await expect(service.translateInterface('user-1', 'sw', ['Hello']))
       .rejects.toBeInstanceOf(BadRequestException);
