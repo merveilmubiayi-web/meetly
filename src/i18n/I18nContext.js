@@ -5,9 +5,11 @@ import { supabase } from '../lib/supabase';
 import { TRANSLATIONS } from './translations';
 import { UI_TEXT_TRANSLATIONS } from './uiText';
 import { translationApi } from '../services/translationApi';
+import { LANGUAGES } from '../constants/languages';
 
 const FALLBACK_LANGUAGE = 'fr';
 const EMPTY_TRANSLATIONS = {};
+const isSupportedLanguage = (code) => LANGUAGES.some((item) => item.code === code);
 
 const I18nContext = createContext({
   language: FALLBACK_LANGUAGE,
@@ -35,7 +37,7 @@ export function I18nProvider({ children }) {
       .then(({ data, error }) => {
         if (!active) return;
         if (error) console.warn('Saved language could not be loaded:', error.message);
-        setSavedLanguage({ userId, code: data?.language || FALLBACK_LANGUAGE });
+        setSavedLanguage({ userId, code: isSupportedLanguage(data?.language) ? data.language : FALLBACK_LANGUAGE });
       })
       .catch((error) => {
         if (!active) return;
@@ -45,7 +47,7 @@ export function I18nProvider({ children }) {
     const channel = supabase.channel('meetly-language-' + userId)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'profiles', filter: 'id=eq.' + userId }, (payload) => {
         if (!active) return;
-        const nextLanguage = payload.new?.language || FALLBACK_LANGUAGE;
+        const nextLanguage = isSupportedLanguage(payload.new?.language) ? payload.new.language : FALLBACK_LANGUAGE;
         setSavedLanguage({ userId, code: nextLanguage });
         setLanguageOverride(null);
       })
