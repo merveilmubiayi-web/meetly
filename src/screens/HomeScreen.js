@@ -1,5 +1,6 @@
 import { useApp } from '../contexts/AppContext';
 import VoiceNotePlayer from '../components/VoiceNotePlayer';
+import TranslatedContent from '../components/TranslatedContent';
 import { sendReport } from '../services/report';
 import { AudioModule, createAudioPlayer, setAudioModeAsync, useAudioRecorder, RecordingPresets } from 'expo-audio';
 import * as Clipboard from 'expo-clipboard';
@@ -828,7 +829,7 @@ export default function HomeScreen({ navigation, route }) {
             <Text style={styles.moreButtonText}>•••</Text>
           </TouchableOpacity>
         </View>
-        {item.caption ? <Text style={styles.postCaption}>{item.caption}</Text> : null}
+        {item.caption ? <TranslatedContent text={item.caption} contentType="post" contentId={item.id} textStyle={styles.postCaption} /> : null}
         {item.type === 'image' && item.mediaUrl ? (
           <Image source={{ uri: item.mediaUrl }} style={styles.postMedia} resizeMode="cover" accessibilityLabel={tFormat('Image publiée par {name}', { name: item.authorName || tText('l’auteur') })} />
         ) : null}
@@ -1122,7 +1123,7 @@ export default function HomeScreen({ navigation, route }) {
                             onPlayStop={() => setPlayingCommentId(null)}
                           />
                         ) : (
-                          <Text translate={false} style={styles.commentModalText}>{item.text}</Text>
+                          <TranslatedContent text={item.text || ''} contentType="comment" contentId={item.id} textStyle={styles.commentModalText} />
                         )}
                         <TouchableOpacity
                           style={styles.replyCommentButton}
