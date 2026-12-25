@@ -29,8 +29,7 @@ export function I18nProvider({ children }) {
   const pendingUiTranslationsRef = useRef(new Set());
   const uiTranslationTimerRef = useRef(null);
   const flushUiTranslationsRef = useRef(null);
-  const currentLanguageRef = useRef(language);
-  currentLanguageRef.current = language;
+  const currentLanguageRef = useRef(FALLBACK_LANGUAGE);
   const userId = user?.id;
 
   useEffect(() => {
@@ -61,6 +60,7 @@ export function I18nProvider({ children }) {
   const language = userId && languageOverride?.userId === userId
     ? languageOverride.code
     : userId && savedLanguage?.userId === userId ? savedLanguage.code : FALLBACK_LANGUAGE;
+  currentLanguageRef.current = language;
 
   // setLanguage change l'affichage IMMÉDIATEMENT (c'est la partie "traduction
   // réelle") — l'enregistrement en base est fait séparément par l'écran
