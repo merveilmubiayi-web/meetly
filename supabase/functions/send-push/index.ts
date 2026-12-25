@@ -67,8 +67,8 @@ async function tokensFor(userIds: string[]) {
   if (!userIds.length) return [] as { token: string; user_id: string }[];
   const out: { token: string; user_id: string }[] = [];
   for (let i = 0; i < userIds.length; i += 500) {
-    const { data } = await admin.from('push_tokens').select('token, user_id').in('user_id', userIds.slice(i, i + 500));
-    out.push(...(data ?? []));
+    const { data } = await admin.from('push_tokens').select('expo_push_token, user_id').in('user_id', userIds.slice(i, i + 500));
+    out.push(...(data ?? []).map((row: any) => ({ token: row.expo_push_token, user_id: row.user_id })));
   }
   return out;
 }
@@ -87,7 +87,7 @@ async function deliver(messages: Msg[]) {
     (json?.data ?? []).forEach((ticket: any, index: number) => {
       if (ticket?.status === 'error' && ticket?.details?.error === 'DeviceNotRegistered') dead.push(chunk[index].to as string);
     });
-    if (dead.length) await admin.from('push_tokens').delete().in('token', dead);
+    if (dead.length) await admin.from('push_tokens').delete().in('expo_push_token', dead);
   }
 }
 
@@ -100,13 +100,14 @@ Deno.serve(async (req) => {
     if (type !== 'INSERT' || !record) return new Response('ignored');
     const messages: Msg[] = [];
 
-    if (table === 'call_sessions') {
-      // Les lives passent par la table notifications (abonnés) ; seuls les appels 1:1 / groupe sonnent ici
-      if (record.status !== 'ringing' || record.call_type === 'live' || !record.conversation_id) return new Response('ignored');
-      const { data: members } = await admin.from('conversation_members').select('user_id').eq('conversation_id', record.conversation_id);
-      const ids = (members ?? []).map((m: any) => m.user_id).filter((id: string) => id !== record.initiated_by);
-      const caller = await nameOf(record.initiated_by);
-      const isVideo = record.call_type === 'video';
+    if (table === 'calls') {
+      if (record.status !== 'RINGING') return new Response('ignored');
+      const { data: participants } = await admin.from('call_participants')
+        .select('user_id')
+        .eq('call_id', record.id)
+        .eq('response', 'PENDING');
+      const ids = (participants ?? []).map((item: any) => item.user_id).filter((id: string) => id !== record.started_by_id);
+      const caller = await nameOf(record.started_by_id);
       const recipientTokens = await tokensFor(ids);
       const languageMap = await languagesFor(recipientTokens.map((item) => item.user_id));
       for (const t of recipientTokens) {
@@ -114,14 +115,14 @@ Deno.serve(async (req) => {
         messages.push({
           to: t.token,
           title: caller,
-          body: isVideo ? copy.incomingVideo : copy.incomingAudio,
+          body: record.type === 'VIDEO' ? copy.incomingVideo : copy.incomingAudio,
           sound: 'default',
           priority: 'high',
           channelId: 'calls',
           categoryId: 'incoming_call',
-          ttl: 30, // un appel qui a plus de 30 s n'a plus de raison de sonner
+          ttl: 30,
           interruptionLevel: 'timeSensitive',
-          data: { type: 'call', callSessionId: record.id, room: record.room_name, conversationId: record.conversation_id, mode: record.call_type, callerName: caller },
+          data: { type: 'call', callId: record.id, room: record.room_name, mode: record.type, callerName: caller },
         });
       }
     } else if (table === 'messages') {
@@ -141,14 +142,14 @@ Deno.serve(async (req) => {
     } else if (table === 'notifications') {
       // Les messages ont leur propre webhook (avec le contenu) : on évite le doublon
       if (record.type === 'message' || record.type === 'call') return new Response('ignored');
-      const actor = await nameOf(record.actor_id);
+      const actor = await nameOf(record.sender_id);
       const recipientTokens = await tokensFor([record.recipient_id]);
       const languageMap = await languagesFor(recipientTokens.map((item) => item.user_id));
       for (const t of recipientTokens) {
         const body = notificationBody(record.type, actor, languageMap.get(t.user_id));
         messages.push({
           to: t.token, title: actor, body, sound: 'default', channelId: 'default',
-          data: { type: record.type, postId: record.post_id ?? null, actorId: record.actor_id ?? null, notificationId: record.id },
+          data: { type: record.type, postId: record.post_id ?? null, actorId: record.sender_id ?? null, notificationId: record.id },
         });
       }
     }
