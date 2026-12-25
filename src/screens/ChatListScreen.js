@@ -5,6 +5,7 @@ import { ActivityIndicator, FlatList, Image, ScrollView, StatusBar, StyleSheet, 
 import { I18nText as Text, I18nTextInput as TextInput, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import SkeletonLoader from '../components/SkeletonLoader';
+import TranslatedContent from '../components/TranslatedContent';
 import { BackIcon } from '../components/icons';
 import { getAvatarUri } from '../constants/assets';
 import { useThemeStyles } from '../constants/themeStyles';
@@ -174,6 +175,7 @@ export default function ChatListScreen({ navigation }) {
             other_name: otherMember?.user?.displayName || null,
             other_username: otherMember?.user?.username || null,
             other_avatar_url: await resolveMediaReference(otherMember?.user?.avatarUrl || null).catch(() => null),
+            last_message_id: lastMessage?.id || null,
             last_message_body: lastMessage?.body || null,
             last_message_at: lastMessage?.createdAt || entry.lastMessageAt || null,
             last_message_sender_id: lastMessage?.senderId || null,
@@ -374,7 +376,18 @@ export default function ChatListScreen({ navigation }) {
               {formatChatTime(item.last_activity_at, language, tText)}
             </Text>
           </View>
-          <Text style={previewStyle} numberOfLines={1} translate={false}>{previewText}</Text>
+          {!searching && !call && item.last_message_media_type === 'text' && item.last_message_id && item.last_message_body ? (
+            <TranslatedContent
+              text={item.last_message_body}
+              contentType="message"
+              contentId={item.last_message_id}
+              textStyle={previewStyle}
+              numberOfLines={1}
+              showToggle={false}
+              prefix={isMe ? `${tText('Vous :')} ` : ''}
+              containerStyle={styles.previewRow}
+            />
+          ) : <Text style={previewStyle} numberOfLines={1} translate={false}>{previewText}</Text>}
         </View>
 
         {hasUnread ? <View style={styles.unreadDot} /> : null}
@@ -543,6 +556,7 @@ const baseStyles = StyleSheet.create({
   avatar: { width: 54, height: 54, borderRadius: 27, backgroundColor: '#171d33' },
   groupAvatar: { alignItems: 'center', justifyContent: 'center' },
   groupAvatarText: { color: '#7c5ce8', fontSize: 20, fontWeight: '800' },
+  previewRow: { flexDirection: 'row', alignItems: 'center', overflow: 'hidden' },
   chatInfo: { flex: 1, marginLeft: 14 },
   chatHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
   username: { color: '#f0f0f2', fontWeight: '700', fontSize: 15, flexShrink: 1, marginRight: 8 },
