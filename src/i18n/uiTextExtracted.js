@@ -575,4 +575,10 @@ export const extractedUiText = [
   "Rejoignez votre communauté Meetly",
   "Le téléversement Tigris ou la publication a échoué.",
   "À tout à l’heure ! 👋",
+  "Je suis en route ! 🚗",
+  "D’accord, parfait ! 👍",
+  "Rappelle-moi plus tard 📞",
+  "Merci beaucoup 🙏",
+  "Je suis occupé pour le moment ⏳",
+  "Aujourd’hui",
 ];
