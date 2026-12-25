@@ -56,21 +56,23 @@ describe('TranslationsService', () => {
   });
 
   it('uses cached interface translations without calling DeepL again', async () => {
+    const fetchSpy = jest.spyOn(global, 'fetch');
     const sourceHash = createHash('sha256').update('interface:Hello', 'utf8').digest('hex');
     database.contentTranslation.findMany.mockResolvedValue([{ sourceHash, translatedText: 'Bonjour' }]);
 
     const result = await service.translateInterface('user-1', 'sw', ['Hello']);
 
     expect(result.translations).toEqual(['Bonjour']);
-    expect(global.fetch).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it('rejects excessive interface translation requests', async () => {
+    const fetchSpy = jest.spyOn(global, 'fetch');
     redis.incrementRateLimit.mockResolvedValue({ isBlocked: true });
 
     await expect(service.translateInterface('user-1', 'sw', ['Hello']))
       .rejects.toBeInstanceOf(ServiceUnavailableException);
-    expect(global.fetch).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it('keeps mentions and links intact in protected message translations', async () => {
