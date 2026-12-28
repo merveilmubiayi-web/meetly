@@ -16,6 +16,7 @@
  *   fontRegular   string       nom de la police normale (défaut 'Montserrat-Regular')
  *   tagline       string       slogan (défaut 'Connect instantly, chat freely.')
  */
+/* eslint-disable react-hooks/refs -- Preserve the supplied animation implementation unchanged. */
 import React, { useEffect, useMemo, useRef } from 'react';
 import {
   AccessibilityInfo,
