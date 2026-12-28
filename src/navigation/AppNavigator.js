@@ -76,24 +76,28 @@ export default function AppNavigator() {
   const { user, loading } = useAuth();
   const { unreadCounts } = useApp();
   const { theme } = useThemeMode();
-  const [fontsLoaded] = useFonts({
-    'Montserrat-Bold': require('../../assets/assets/fonts/Montserrat-Bold.ttf'),
-    'Montserrat-Regular': require('../../assets/assets/fonts/Montserrat-Regular.ttf'),
-  });
+  const [fontsLoaded] = useFonts(
+    Platform.OS === 'web'
+      ? {
+          'Montserrat-Bold': require('../../assets/assets/fonts/Montserrat-Bold.ttf'),
+          'Montserrat-Regular': require('../../assets/assets/fonts/Montserrat-Regular.ttf'),
+        }
+      : {}
+  );
 
   const [currentRoute, setCurrentRoute] = useState('HomeScreen');
-  const [showSplash, setShowSplash] = useState(true);
-  const [introFinished, setIntroFinished] = useState(false);
+  const [showSplash, setShowSplash] = useState(Platform.OS === 'web');
+  const [introFinished, setIntroFinished] = useState(Platform.OS !== 'web');
   const splashOpacity = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
-    if (!fontsLoaded) return undefined;
+    if (Platform.OS !== 'web' || !fontsLoaded) return undefined;
     const timer = setTimeout(() => setIntroFinished(true), 3900);
     return () => clearTimeout(timer);
   }, [fontsLoaded]);
 
   useEffect(() => {
-    if (!fontsLoaded || loading || !introFinished || !showSplash) return undefined;
+    if (Platform.OS !== 'web' || !fontsLoaded || loading || !introFinished || !showSplash) return undefined;
     const fade = Animated.timing(splashOpacity, {
       toValue: 0,
       duration: 400,
