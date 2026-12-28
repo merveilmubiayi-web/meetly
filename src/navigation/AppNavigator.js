@@ -1,9 +1,11 @@
 import { CommonActions, createNavigationContainerRef, NavigationContainer } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
-import { useState } from 'react';
-import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Animated, Platform, StyleSheet, View } from 'react-native';
 import BottomTabBar from '../components/BottomTabBar';
+import MeetlySplash from '../components/MeetlySplash';
 import CallAndPushHost from '../components/CallAndPushHost';
+import { useFonts } from 'expo-font';
 import { useAuth } from '../contexts/AuthContext';
 import { useApp } from '../contexts/AppContext';
 import { useThemeMode } from '../contexts/ThemeContext';
@@ -74,19 +76,39 @@ export default function AppNavigator() {
   const { user, loading } = useAuth();
   const { unreadCounts } = useApp();
   const { theme } = useThemeMode();
+  const [fontsLoaded] = useFonts({
+    'Montserrat-Bold': require('../../assets/assets/fonts/Montserrat-Bold.ttf'),
+    'Montserrat-Regular': require('../../assets/assets/fonts/Montserrat-Regular.ttf'),
+  });
 
   const [currentRoute, setCurrentRoute] = useState('HomeScreen');
+  const [showSplash, setShowSplash] = useState(true);
+  const [introFinished, setIntroFinished] = useState(false);
+  const splashOpacity = useRef(new Animated.Value(1)).current;
 
-  if (loading) {
-    return (
-      <View style={[styles.loaderContainer, { backgroundColor: theme.background }]}>
-        <ActivityIndicator size="large" color={theme.icon} />
-      </View>
-    );
-  }
+  useEffect(() => {
+    if (!fontsLoaded) return undefined;
+    const timer = setTimeout(() => setIntroFinished(true), 3900);
+    return () => clearTimeout(timer);
+  }, [fontsLoaded]);
+
+  useEffect(() => {
+    if (!fontsLoaded || loading || !introFinished || !showSplash) return undefined;
+    const fade = Animated.timing(splashOpacity, {
+      toValue: 0,
+      duration: 400,
+      useNativeDriver: true,
+    });
+    fade.start(({ finished }) => {
+      if (finished) setShowSplash(false);
+    });
+    return () => fade.stop();
+  }, [fontsLoaded, loading, introFinished, showSplash, splashOpacity]);
 
   return (
-    <NavigationContainer
+    <View style={styles.root}>
+      {!loading && (
+        <NavigationContainer
       ref={navigationRef}
       onReady={() => {
         const r = navigationRef.getCurrentRoute();
@@ -148,11 +170,34 @@ export default function AppNavigator() {
         )}
       </View>
       {user && <CallAndPushHost navigationRef={navigationRef} userId={user.id} />}
-    </NavigationContainer>
+        </NavigationContainer>
+      )}
+      {showSplash && (
+        <Animated.View
+          pointerEvents="auto"
+          style={[StyleSheet.absoluteFill, styles.splashOverlay, { opacity: splashOpacity }]}
+        >
+          {fontsLoaded ? <MeetlySplash autoHide={false} /> : <View style={styles.splashFallback} />}
+        </Animated.View>
+      )}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: '#000000',
+  },
+  splashOverlay: {
+    backgroundColor: '#000000',
+    zIndex: 10000,
+    elevation: 10000,
+  },
+  splashFallback: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: '#000000',
+  },
   welcomeContainer: {
     flex: 1,
     justifyContent: 'center',
@@ -175,12 +220,6 @@ const styles = StyleSheet.create({
     color: '#8a8a9a',
     fontSize: 15,
     textAlign: 'center',
-  },
-  loaderContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#0a0a0c',
   },
   appShell: {
     flex: 1,
