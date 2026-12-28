@@ -1,6 +1,6 @@
 import { CommonActions, createNavigationContainerRef, NavigationContainer } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Animated, Platform, StyleSheet, View } from 'react-native';
 import BottomTabBar from '../components/BottomTabBar';
 import MeetlySplash from '../components/MeetlySplash';
@@ -88,7 +88,7 @@ export default function AppNavigator() {
   const [currentRoute, setCurrentRoute] = useState('HomeScreen');
   const [showSplash, setShowSplash] = useState(Platform.OS === 'web');
   const [introFinished, setIntroFinished] = useState(Platform.OS !== 'web');
-  const splashOpacity = useRef(new Animated.Value(1)).current;
+  const [splashOpacity] = useState(() => new Animated.Value(1));
 
   useEffect(() => {
     if (Platform.OS !== 'web' || !fontsLoaded) return undefined;
