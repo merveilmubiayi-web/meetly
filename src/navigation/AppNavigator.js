@@ -44,6 +44,7 @@ const Stack = createStackNavigator();
 const navigationRef = createNavigationContainerRef();
 
 const TAB_ROUTES = ['HomeScreen', 'FriendsScreen', 'ChatListScreen', 'NotificationScreen'];
+const SHOULD_SHOW_MEETLY_SPLASH = Platform.OS === 'web' || Platform.OS === 'android';
 // Onglets : pas de transition ni de balayage « retour », comme une vraie barre d'onglets.
 const TAB_OPTIONS = { animation: 'none', gestureEnabled: false };
 
@@ -77,7 +78,7 @@ export default function AppNavigator() {
   const { unreadCounts } = useApp();
   const { theme } = useThemeMode();
   const [fontsLoaded] = useFonts(
-    Platform.OS === 'web'
+    SHOULD_SHOW_MEETLY_SPLASH
       ? {
           'Montserrat-Bold': require('../../assets/assets/fonts/Montserrat-Bold.ttf'),
           'Montserrat-Regular': require('../../assets/assets/fonts/Montserrat-Regular.ttf'),
@@ -86,18 +87,18 @@ export default function AppNavigator() {
   );
 
   const [currentRoute, setCurrentRoute] = useState('HomeScreen');
-  const [showSplash, setShowSplash] = useState(Platform.OS === 'web');
-  const [introFinished, setIntroFinished] = useState(Platform.OS !== 'web');
+  const [showSplash, setShowSplash] = useState(SHOULD_SHOW_MEETLY_SPLASH);
+  const [introFinished, setIntroFinished] = useState(!SHOULD_SHOW_MEETLY_SPLASH);
   const [splashOpacity] = useState(() => new Animated.Value(1));
 
   useEffect(() => {
-    if (Platform.OS !== 'web' || !fontsLoaded) return undefined;
+    if (!SHOULD_SHOW_MEETLY_SPLASH || !fontsLoaded) return undefined;
     const timer = setTimeout(() => setIntroFinished(true), 3900);
     return () => clearTimeout(timer);
   }, [fontsLoaded]);
 
   useEffect(() => {
-    if (Platform.OS !== 'web' || !fontsLoaded || loading || !introFinished || !showSplash) return undefined;
+    if (!SHOULD_SHOW_MEETLY_SPLASH || !fontsLoaded || loading || !introFinished || !showSplash) return undefined;
     const fade = Animated.timing(splashOpacity, {
       toValue: 0,
       duration: 400,
