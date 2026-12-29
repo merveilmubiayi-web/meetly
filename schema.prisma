@@ -1,0 +1,739 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+  directUrl = env("DATABASE_URL_UNPOOLED")
+}
+
+// Complete Meetly domain schema. Every change must be introduced by a reviewed
+// Prisma migration; never edit the production schema outside this migration history.
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique @db.VarChar(320)
+  passwordHash String   @map("password_hash") @db.VarChar(255)
+  displayName  String   @map("display_name") @db.VarChar(80)
+  username     String?  @unique @db.VarChar(30)
+  phoneNumber  String?  @map("phone_number") @db.VarChar(30)
+  avatarUrl    String?  @map("avatar_url") @db.VarChar(2048)
+  coverUrl     String?  @map("cover_url") @db.VarChar(2048)
+  bio          String   @default("") @db.VarChar(500)
+  region       String?  @db.VarChar(120)
+  isPublic     Boolean  @default(true) @map("is_public")
+  isVerified   Boolean  @default(false) @map("is_verified")
+  language     String   @default("fr") @db.VarChar(10)
+  lastSeen     DateTime? @map("last_seen") @db.Timestamptz(6)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  sessions UserSession[]
+  following Follow[] @relation("UserFollowing")
+  followers Follow[] @relation("UserFollowers")
+  blocksInitiated UserBlock[] @relation("BlockInitiator")
+  blocksReceived UserBlock[] @relation("BlockedUser")
+  posts Post[]
+  comments Comment[]
+  reactions PostReaction[]
+  bookmarks PostBookmark[]
+  authoredStories Story[] @relation("StoryAuthor")
+  storyViews StoryView[] @relation("StoryViewer")
+  conversationMemberships ConversationMember[]
+  sentMessages Message[]
+  messageReceipts MessageReceipt[]
+  createdConversations Conversation[]
+  callsStarted Call[] @relation("CallStarter")
+  callParticipations CallParticipant[]
+  mediaAssets MediaAsset[]
+  pushTokens PushToken[]
+  ledgerAccounts LedgerAccount[]
+  advertiser Advertiser?
+
+  @@map("users")
+}
+
+
+model PushToken {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  token     String   @unique @db.VarChar(512)
+  platform  String   @db.VarChar(20)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("push_tokens")
+}
+
+model UserSession {
+  id                String    @id @default(uuid()) @db.Uuid
+  userId            String    @map("user_id") @db.Uuid
+  refreshTokenHash  String    @unique @map("refresh_token_hash") @db.VarChar(255)
+  deviceLabel       String?   @map("device_label") @db.VarChar(120)
+  expiresAt         DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt         DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@map("user_sessions")
+}
+
+
+enum FollowStatus {
+  PENDING
+  ACCEPTED
+}
+
+model Follow {
+  followerId  String       @map("follower_id") @db.Uuid
+  followingId String       @map("following_id") @db.Uuid
+  status      FollowStatus @default(ACCEPTED)
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  follower  User @relation("UserFollowing", fields: [followerId], references: [id], onDelete: Cascade)
+  following User @relation("UserFollowers", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@id([followerId, followingId])
+  @@index([followingId, status, createdAt])
+  @@index([followerId, status, createdAt])
+  @@map("follows")
+}
+
+model UserBlock {
+  blockerId String   @map("blocker_id") @db.Uuid
+  blockedId String   @map("blocked_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  blocker User @relation("BlockInitiator", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked User @relation("BlockedUser", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@id([blockerId, blockedId])
+  @@index([blockedId])
+  @@map("user_blocks")
+}
+
+
+enum PostVisibility {
+  PUBLIC
+  FOLLOWERS
+}
+
+enum ReactionType {
+  LIKE
+}
+
+model Post {
+  id         String         @id @default(uuid()) @db.Uuid
+  authorId   String         @map("author_id") @db.Uuid
+  text       String         @default("") @db.VarChar(5000)
+  visibility PostVisibility @default(PUBLIC)
+  createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt  DateTime?      @map("deleted_at") @db.Timestamptz(6)
+
+  author    User            @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  media     PostMedia[]
+  comments  Comment[]
+  reactions PostReaction[]
+  bookmarks PostBookmark[]
+  hashtags PostHashtag[]
+
+  @@index([createdAt, id])
+  @@index([authorId, createdAt, id])
+  @@map("posts")
+}
+
+model PostMedia {
+  id        String   @id @default(uuid()) @db.Uuid
+  postId    String   @map("post_id") @db.Uuid
+  url       String   @db.VarChar(2048)
+  mediaType String   @map("media_type") @db.VarChar(10)
+  position     Int      @default(0)
+  mediaAssetId String?  @unique @map("media_asset_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  post       Post        @relation(fields: [postId], references: [id], onDelete: Cascade)
+  mediaAsset MediaAsset? @relation(fields: [mediaAssetId], references: [id], onDelete: SetNull)
+
+  @@index([postId, position])
+  @@map("post_media")
+}
+
+
+enum MediaAssetStatus {
+  PENDING
+  READY
+  REJECTED
+}
+
+model MediaAsset {
+  id           String           @id @default(uuid()) @db.Uuid
+  ownerId      String           @map("owner_id") @db.Uuid
+  storageKey   String           @unique @map("storage_key") @db.VarChar(512)
+  originalName String           @map("original_name") @db.VarChar(255)
+  mimeType     String           @map("mime_type") @db.VarChar(120)
+  sizeBytes    BigInt           @map("size_bytes")
+  status       MediaAssetStatus @default(PENDING)
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  confirmedAt  DateTime?        @map("confirmed_at") @db.Timestamptz(6)
+
+  owner             User               @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  postMedia         PostMedia?
+  story             Story?
+  messageAttachment MessageAttachment?
+
+  @@index([ownerId, status, createdAt])
+  @@map("media_assets")
+}
+
+model Comment {
+  id        String   @id @default(uuid()) @db.Uuid
+  postId    String   @map("post_id") @db.Uuid
+  authorId  String   @map("author_id") @db.Uuid
+  text      String   @db.VarChar(2000)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  post   Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author User @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([postId, createdAt, id])
+  @@map("comments")
+}
+
+model PostReaction {
+  postId    String       @map("post_id") @db.Uuid
+  userId    String       @map("user_id") @db.Uuid
+  type      ReactionType @default(LIKE)
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([postId, userId, type])
+  @@index([userId, createdAt])
+  @@map("post_reactions")
+}
+
+model PostBookmark {
+  postId    String   @map("post_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([postId, userId])
+  @@index([userId, createdAt])
+  @@map("post_bookmarks")
+}
+
+
+model Hashtag {
+  id        String        @id @default(uuid()) @db.Uuid
+  name      String        @unique @db.VarChar(64)
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  posts     PostHashtag[]
+
+  @@map("hashtags")
+}
+
+model PostHashtag {
+  postId    String   @map("post_id") @db.Uuid
+  hashtagId String   @map("hashtag_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  post    Post    @relation(fields: [postId], references: [id], onDelete: Cascade)
+  hashtag Hashtag @relation(fields: [hashtagId], references: [id], onDelete: Cascade)
+
+  @@id([postId, hashtagId])
+  @@index([hashtagId, createdAt])
+  @@map("post_hashtags")
+}
+
+model Story {
+  id         String         @id @default(uuid()) @db.Uuid
+  authorId   String         @map("author_id") @db.Uuid
+  mediaUrl   String         @map("media_url") @db.VarChar(2048)
+  mediaType  String         @map("media_type") @db.VarChar(10)
+  mediaAssetId String?      @unique @map("media_asset_id") @db.Uuid
+  caption    String         @default("") @db.VarChar(300)
+  visibility PostVisibility @default(PUBLIC)
+  createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt  DateTime       @map("expires_at") @db.Timestamptz(6)
+
+  author     User        @relation("StoryAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  mediaAsset MediaAsset? @relation(fields: [mediaAssetId], references: [id], onDelete: SetNull)
+  views  StoryView[]
+
+  @@index([expiresAt])
+  @@index([authorId, createdAt])
+  @@map("stories")
+}
+
+model StoryView {
+  storyId  String   @map("story_id") @db.Uuid
+  viewerId String   @map("viewer_id") @db.Uuid
+  viewedAt DateTime @default(now()) @map("viewed_at") @db.Timestamptz(6)
+
+  story  Story @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  viewer User  @relation("StoryViewer", fields: [viewerId], references: [id], onDelete: Cascade)
+
+  @@id([storyId, viewerId])
+  @@index([viewerId, viewedAt])
+  @@map("story_views")
+}
+
+
+enum ConversationType {
+  DIRECT
+  GROUP
+}
+
+enum ConversationMemberRole {
+  ADMIN
+  MEMBER
+}
+
+enum MessageType {
+  TEXT
+  SYSTEM
+}
+
+model Conversation {
+  id           String           @id @default(uuid()) @db.Uuid
+  type         ConversationType
+  title        String?          @db.VarChar(100)
+  directKey    String?          @unique @map("direct_key") @db.VarChar(73)
+  createdById  String           @map("created_by_id") @db.Uuid
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  lastMessageAt DateTime?       @map("last_message_at") @db.Timestamptz(6)
+
+  createdBy User                 @relation(fields: [createdById], references: [id], onDelete: Cascade)
+  members   ConversationMember[]
+  messages  Message[]
+
+  @@index([lastMessageAt, id])
+  @@map("conversations")
+}
+
+model ConversationMember {
+  conversationId String   @map("conversation_id") @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  role           ConversationMemberRole @default(MEMBER)
+  joinedAt       DateTime @default(now()) @map("joined_at") @db.Timestamptz(6)
+  lastReadAt     DateTime? @map("last_read_at") @db.Timestamptz(6)
+  mutedUntil     DateTime? @map("muted_until") @db.Timestamptz(6)
+  archivedAt     DateTime? @map("archived_at") @db.Timestamptz(6)
+  leftAt         DateTime? @map("left_at") @db.Timestamptz(6)
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([conversationId, userId])
+  @@index([userId, leftAt, archivedAt])
+  @@map("conversation_members")
+}
+
+model Message {
+  id             String      @id @default(uuid()) @db.Uuid
+  conversationId String      @map("conversation_id") @db.Uuid
+  senderId       String      @map("sender_id") @db.Uuid
+  clientMessageId String?    @map("client_message_id") @db.VarChar(100)
+  type           MessageType @default(TEXT)
+  body           String      @default("") @db.VarChar(5000)
+  replyToId      String?     @map("reply_to_id") @db.Uuid
+  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  editedAt       DateTime?   @map("edited_at") @db.Timestamptz(6)
+  deletedAt      DateTime?   @map("deleted_at") @db.Timestamptz(6)
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  replyTo      Message?     @relation("MessageReplies", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies      Message[]    @relation("MessageReplies")
+  attachments  MessageAttachment[]
+  receipts     MessageReceipt[]
+
+  @@unique([senderId, clientMessageId])
+  @@index([conversationId, createdAt, id])
+  @@index([senderId, createdAt])
+  @@map("messages")
+}
+
+model MessageAttachment {
+  id         String   @id @default(uuid()) @db.Uuid
+  messageId  String   @map("message_id") @db.Uuid
+  storageKey String   @map("storage_key") @db.VarChar(512)
+  fileName   String   @map("file_name") @db.VarChar(255)
+  mimeType   String   @map("mime_type") @db.VarChar(120)
+  sizeBytes  BigInt   @map("size_bytes")
+  mediaAssetId String? @unique @map("media_asset_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  message    Message     @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  mediaAsset MediaAsset? @relation(fields: [mediaAssetId], references: [id], onDelete: SetNull)
+
+  @@index([messageId])
+  @@map("message_attachments")
+}
+
+model MessageReceipt {
+  messageId   String   @map("message_id") @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  deliveredAt DateTime? @map("delivered_at") @db.Timestamptz(6)
+  readAt      DateTime? @map("read_at") @db.Timestamptz(6)
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([messageId, userId])
+  @@index([userId, readAt])
+  @@map("message_receipts")
+}
+
+
+enum CallType {
+  AUDIO
+  VIDEO
+}
+
+enum CallStatus {
+  RINGING
+  ACCEPTED
+  REJECTED
+  CANCELLED
+  ENDED
+  MISSED
+}
+
+model Call {
+  id          String     @id @default(uuid()) @db.Uuid
+  roomName    String     @unique @map("room_name") @db.VarChar(80)
+  type        CallType
+  status      CallStatus @default(RINGING)
+  startedById String     @map("started_by_id") @db.Uuid
+  acceptedAt  DateTime?  @map("accepted_at") @db.Timestamptz(6)
+  endedAt     DateTime?  @map("ended_at") @db.Timestamptz(6)
+  expiresAt   DateTime   @map("expires_at") @db.Timestamptz(6)
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  startedBy   User               @relation("CallStarter", fields: [startedById], references: [id], onDelete: Cascade)
+  participants CallParticipant[]
+
+  @@index([status, expiresAt])
+  @@index([startedById, createdAt])
+  @@map("calls")
+}
+
+model CallParticipant {
+  callId      String    @map("call_id") @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  invitedAt   DateTime  @default(now()) @map("invited_at") @db.Timestamptz(6)
+  joinedAt    DateTime? @map("joined_at") @db.Timestamptz(6)
+  leftAt      DateTime? @map("left_at") @db.Timestamptz(6)
+  response    String    @default("PENDING") @db.VarChar(12)
+
+  call Call @relation(fields: [callId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([callId, userId])
+  @@index([userId, invitedAt])
+  @@map("call_participants")
+}
+
+
+// Durable receipt table makes LiveKit webhook processing idempotent.
+model LiveKitWebhookEvent {
+  id          String    @id @default(uuid()) @db.Uuid
+  eventId     String    @unique @map("event_id") @db.VarChar(128)
+  event       String    @db.VarChar(64)
+  roomName    String?   @map("room_name") @db.VarChar(80)
+  receivedAt  DateTime  @default(now()) @map("received_at") @db.Timestamptz(6)
+  processedAt DateTime? @map("processed_at") @db.Timestamptz(6)
+
+  @@index([roomName, receivedAt])
+  @@map("livekit_webhook_events")
+}
+
+
+model ContentTranslation {
+  id             String   @id @default(uuid()) @db.Uuid
+  sourceHash     String   @map("source_hash") @db.Char(64)
+  sourceLanguage String?  @map("source_language") @db.VarChar(35)
+  targetLanguage String   @map("target_language") @db.VarChar(35)
+  sourceText     String?  @map("source_text") @db.Text
+  translatedText String   @map("translated_text") @db.Text
+  contentType    String   @map("content_type") @db.VarChar(20)
+  contentId      String?  @map("content_id") @db.Uuid
+  provider       String   @default("deepl") @db.VarChar(20)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt      DateTime @map("expires_at") @db.Timestamptz(6)
+
+  @@unique([sourceHash, targetLanguage, provider])
+  @@index([contentType, contentId])
+  @@index([expiresAt])
+  @@map("content_translations")
+}
+
+enum LedgerAccountKind {
+  USER_PENDING
+  USER_AVAILABLE
+  USER_HELD
+  USER_PAYOUT_IN_PROGRESS
+  ADVERTISER_BUDGET
+  PLATFORM_REVENUE
+  PAYMENT_CLEARING
+  USER_CREDITS
+}
+
+enum LedgerTransactionType {
+  DEPOSIT
+  REWARD_CREDIT
+  REWARD_RELEASE
+  HOLD
+  HOLD_RELEASE
+  PAYOUT_REQUEST
+  PAYOUT_CONFIRM
+  PAYOUT_FAIL
+  REVERSAL
+  AD_CHARGE
+  PURCHASE
+}
+
+model LedgerAccount {
+  id            String            @id @default(uuid()) @db.Uuid
+  kind          LedgerAccountKind
+  ownerKey      String            @map("owner_key") @db.VarChar(64) // id utilisateur, id annonceur ou "platform"
+  ownerUserId   String?           @map("owner_user_id") @db.Uuid
+  currency      String            @db.Char(3)
+  balanceMicros BigInt            @default(0) @map("balance_micros")
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  ownerUser User?         @relation(fields: [ownerUserId], references: [id], onDelete: Restrict)
+  entries   LedgerEntry[]
+
+  @@unique([kind, ownerKey, currency])
+  @@index([ownerUserId])
+  @@map("ledger_accounts")
+}
+
+model LedgerTransaction {
+  id             String                @id @default(uuid()) @db.Uuid
+  type           LedgerTransactionType
+  idempotencyKey String                @unique @map("idempotency_key") @db.VarChar(128)
+  requestHash    String                @map("request_hash") @db.Char(64)
+  entryCount     Int                   @map("entry_count")
+  source         String                @db.VarChar(64)
+  externalRef    String?               @map("external_ref") @db.VarChar(128)
+  reversesId     String?               @unique @map("reverses_id") @db.Uuid
+  createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  reverses   LedgerTransaction?  @relation("Reversal", fields: [reversesId], references: [id], onDelete: Restrict)
+  reversedBy LedgerTransaction?  @relation("Reversal")
+  entries    LedgerEntry[]
+
+  @@index([createdAt])
+  @@map("ledger_transactions")
+}
+
+model LedgerEntry {
+  id            String   @id @default(uuid()) @db.Uuid
+  transactionId String   @map("transaction_id") @db.Uuid
+  accountId     String   @map("account_id") @db.Uuid
+  amountMicros  BigInt   @map("amount_micros") // + augmente le compte, - le diminue
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  transaction LedgerTransaction @relation(fields: [transactionId], references: [id], onDelete: Restrict)
+  account     LedgerAccount     @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@unique([transactionId, accountId])
+  @@index([accountId, createdAt])
+  @@map("ledger_entries")
+}
+
+enum CampaignStatus {
+  DRAFT
+  PENDING_REVIEW
+  APPROVED
+  ACTIVE
+  PAUSED
+  ENDED
+  REJECTED
+}
+
+model Advertiser {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @unique @map("user_id") @db.Uuid
+  companyName String   @map("company_name") @db.VarChar(120)
+  description String?  @db.VarChar(1000)
+  website     String?  @db.VarChar(300)
+  verified    Boolean  @default(false)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user      User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+  campaigns AdCampaign[]
+  missions  Mission[]
+
+  @@map("advertisers")
+}
+
+model AdCampaign {
+  id           String         @id @default(uuid()) @db.Uuid
+  advertiserId String         @map("advertiser_id") @db.Uuid
+  name         String         @db.VarChar(120)
+  budgetMicros BigInt         @map("budget_micros")
+  currency     String         @db.Char(3)
+  status       CampaignStatus @default(DRAFT)
+  startsAt     DateTime       @map("starts_at") @db.Timestamptz(6)
+  endsAt       DateTime       @map("ends_at") @db.Timestamptz(6)
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  headline     String?        @db.VarChar(120)
+  imageUrl     String?        @map("image_url") @db.VarChar(500)
+  linkUrl      String?        @map("link_url") @db.VarChar(500)
+
+  rewarded        Boolean @default(false)
+  videoUrl        String? @map("video_url") @db.VarChar(500)
+  durationSeconds Int?    @map("duration_seconds")
+
+  impressions    AdImpression[]
+  rewardSessions RewardSession[]
+
+  advertiser Advertiser @relation(fields: [advertiserId], references: [id], onDelete: Restrict)
+
+  @@index([advertiserId, createdAt])
+  @@index([status, startsAt])
+  @@map("ad_campaigns")
+}
+
+model AdImpression {
+  id         String    @id @default(uuid()) @db.Uuid
+  campaignId String    @map("campaign_id") @db.Uuid
+  viewerId   String    @map("viewer_id") @db.Uuid
+  servedAt   DateTime  @default(now()) @map("served_at") @db.Timestamptz(6)
+  viewedAt   DateTime? @map("viewed_at") @db.Timestamptz(6)
+  clickedAt  DateTime? @map("clicked_at") @db.Timestamptz(6)
+  creatorId     String? @map("creator_id") @db.Uuid
+  creatorMicros BigInt  @default(0) @map("creator_micros")
+
+  campaign AdCampaign @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+
+  @@index([viewerId, servedAt])
+  @@index([campaignId, viewedAt])
+  @@index([creatorId, viewedAt])
+  @@map("ad_impressions")
+}
+
+model RewardSession {
+  id           String    @id @default(uuid()) @db.Uuid
+  campaignId   String    @map("campaign_id") @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  rewardMicros BigInt    @map("reward_micros")
+  priceMicros  BigInt    @map("price_micros")
+  startedAt    DateTime  @default(now()) @map("started_at") @db.Timestamptz(6)
+  completedAt  DateTime? @map("completed_at") @db.Timestamptz(6)
+
+  campaign AdCampaign @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+
+  @@unique([campaignId, userId])
+  @@index([userId, startedAt])
+  @@map("reward_sessions")
+}
+
+enum MissionKind {
+  QUIZ
+  CREATIVE
+}
+
+enum ParticipationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model Mission {
+  id              String         @id @default(uuid()) @db.Uuid
+  advertiserId    String         @map("advertiser_id") @db.Uuid
+  kind            MissionKind
+  title           String         @db.VarChar(120)
+  description     String         @db.VarChar(1000)
+  choices         String[]
+  correctIndex    Int?           @map("correct_index")
+  rewardMicros    BigInt         @map("reward_micros")
+  feeMicros       BigInt         @map("fee_micros")
+  maxParticipants Int            @map("max_participants")
+  status          CampaignStatus @default(DRAFT)
+  endsAt          DateTime       @map("ends_at") @db.Timestamptz(6)
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  advertiser     Advertiser             @relation(fields: [advertiserId], references: [id], onDelete: Restrict)
+  participations MissionParticipation[]
+
+  @@index([status, endsAt])
+  @@map("missions")
+}
+
+model MissionParticipation {
+  id        String              @id @default(uuid()) @db.Uuid
+  missionId String              @map("mission_id") @db.Uuid
+  userId    String              @map("user_id") @db.Uuid
+  status    ParticipationStatus @default(PENDING)
+  proofUrl  String?             @map("proof_url") @db.VarChar(500)
+  createdAt DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  mission Mission @relation(fields: [missionId], references: [id], onDelete: Restrict)
+
+  @@unique([missionId, userId])
+  @@map("mission_participations")
+}
+
+enum PaymentPurpose {
+  CREDITS
+  AD_BUDGET
+  PAYOUT
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+}
+
+model Payment {
+  id           String         @id @default(uuid()) @db.Uuid
+  userId       String         @map("user_id") @db.Uuid
+  clientKey    String         @map("client_key") @db.VarChar(64)
+  purpose      PaymentPurpose
+  amountMicros BigInt         @map("amount_micros")
+  phone        String         @db.VarChar(20)
+  status       PaymentStatus  @default(PENDING)
+  providerRef  String?        @map("provider_ref") @db.VarChar(128)
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([userId, clientKey])
+  @@index([status, createdAt])
+  @@map("payments")
+}
+
+/** Premium, abonnement à un créateur ou demande de badge payée avec des crédits. */
+model Purchase {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  kind         String    @db.VarChar(16)
+  targetId     String    @map("target_id") @db.VarChar(64)
+  amountMicros BigInt    @map("amount_micros")
+  status       String    @db.VarChar(16)
+  expiresAt    DateTime? @map("expires_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId, kind, expiresAt])
+  @@index([kind, status])
+  @@map("purchases")
+}
