@@ -1,0 +1,76 @@
+// PROPOSITION Phase 1 - à ajouter à backend/prisma/schema.prisma après validation.
+// Dans model User, ajouter :  ledgerAccounts LedgerAccount[]
+// Montants en micro-unités : 1 USD = 1 000 000. Jamais de Float.
+
+enum LedgerAccountKind {
+  USER_PENDING
+  USER_AVAILABLE
+  USER_HELD
+  USER_PAYOUT_IN_PROGRESS
+  ADVERTISER_BUDGET
+  PLATFORM_REVENUE
+  PAYMENT_CLEARING
+}
+
+enum LedgerTransactionType {
+  DEPOSIT
+  REWARD_CREDIT
+  REWARD_RELEASE
+  HOLD
+  HOLD_RELEASE
+  PAYOUT_REQUEST
+  PAYOUT_CONFIRM
+  PAYOUT_FAIL
+  REVERSAL
+}
+
+model LedgerAccount {
+  id            String            @id @default(uuid()) @db.Uuid
+  kind          LedgerAccountKind
+  ownerKey      String            @map("owner_key") @db.VarChar(64) // id utilisateur, id annonceur ou "platform"
+  ownerUserId   String?           @map("owner_user_id") @db.Uuid
+  currency      String            @db.Char(3)
+  balanceMicros BigInt            @default(0) @map("balance_micros")
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  ownerUser User?         @relation(fields: [ownerUserId], references: [id], onDelete: Restrict)
+  entries   LedgerEntry[]
+
+  @@unique([kind, ownerKey, currency])
+  @@index([ownerUserId])
+  @@map("ledger_accounts")
+}
+
+model LedgerTransaction {
+  id             String                @id @default(uuid()) @db.Uuid
+  type           LedgerTransactionType
+  idempotencyKey String                @unique @map("idempotency_key") @db.VarChar(128)
+  requestHash    String                @map("request_hash") @db.Char(64)
+  entryCount     Int                   @map("entry_count")
+  source         String                @db.VarChar(64)
+  externalRef    String?               @map("external_ref") @db.VarChar(128)
+  reversesId     String?               @unique @map("reverses_id") @db.Uuid
+  createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  reverses   LedgerTransaction?  @relation("Reversal", fields: [reversesId], references: [id], onDelete: Restrict)
+  reversedBy LedgerTransaction?  @relation("Reversal")
+  entries    LedgerEntry[]
+
+  @@index([createdAt])
+  @@map("ledger_transactions")
+}
+
+model LedgerEntry {
+  id            String   @id @default(uuid()) @db.Uuid
+  transactionId String   @map("transaction_id") @db.Uuid
+  accountId     String   @map("account_id") @db.Uuid
+  amountMicros  BigInt   @map("amount_micros") // + augmente le compte, - le diminue
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  transaction LedgerTransaction @relation(fields: [transactionId], references: [id], onDelete: Restrict)
+  account     LedgerAccount     @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@unique([transactionId, accountId])
+  @@index([accountId, createdAt])
+  @@map("ledger_entries")
+}
