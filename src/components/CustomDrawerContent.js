@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { Image, SafeAreaView, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from "./I18nText";
+import { Image as CachedImage } from 'expo-image';
 import { supabase } from '../lib/supabase';
 import { resolveMediaReference } from '../services/privateMedia';
 import { getAvatarUri } from '../constants/assets';
@@ -34,6 +35,15 @@ export default function CustomDrawerContent({ navigation }) {
   const { language, setLanguage } = useI18n();
   const localizedAlert = useI18nAlert();
   const currentLanguage = LANGUAGES.find((entry) => entry.code === language) || LANGUAGES[0];
+
+  const clearCache = async () => {
+    try {
+      await Promise.all([CachedImage.clearMemoryCache(), CachedImage.clearDiskCache()]);
+      localizedAlert('Meetly', 'Cache des images vidé.');
+    } catch {
+      localizedAlert('Meetly', 'Impossible de vider le cache.');
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -157,16 +167,16 @@ export default function CustomDrawerContent({ navigation }) {
 
         {openSection === 'posts' && (
           <View style={styles.dropdownChild}> 
-            <TouchableOpacity style={styles.subMenuItem} onPress={() => Alert.alert('Meetly', 'Bientôt disponible.')}>
+            <TouchableOpacity style={styles.subMenuItem} onPress={() => navigation.navigate('ContentManagement', { mode: 'posts' })}>
               <Text style={styles.subMenuLabel}>Suppression / Modération</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.subMenuItem} onPress={() => Alert.alert('Meetly', 'Bientôt disponible.')}>
+            <TouchableOpacity style={styles.subMenuItem} onPress={() => navigation.navigate('ContentManagement', { mode: 'comments' })}>
               <Text style={styles.subMenuLabel}>Autorisations des Commentaires</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.subMenuItem} onPress={() => navigation.navigate('SavedPosts')}>
               <Text style={styles.subMenuLabel}>Enregistrements (Signets)</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.subMenuItem} onPress={() => Alert.alert('Meetly', 'Bientôt disponible.')}>
+            <TouchableOpacity style={styles.subMenuItem} onPress={() => navigation.navigate('ContentManagement', { mode: 'likes' })}>
               <Text style={styles.subMenuLabel}>Historique des Likes</Text>
             </TouchableOpacity>
           </View>
@@ -197,7 +207,11 @@ export default function CustomDrawerContent({ navigation }) {
         )}
 
         {/* 🚀 SECTION 6 & 7 : OPTIMISATION & PERFORMANCE */}
-        <TouchableOpacity style={styles.menuItem} onPress={() => Alert.alert('Meetly', 'Bientôt disponible.')}>
+        <TouchableOpacity style={styles.menuItem} onPress={() => navigation.navigate('MeetlyWallet')}>
+          <GlassIconBadge icon={<Text style={{ fontSize: 16 }}>💼</Text>} size={34} />
+          <Text style={styles.menuLabel}>Portefeuille</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.menuItem} onPress={clearCache}>
           <GlassIconBadge icon={<TrashIcon size={18} color="#9aa0b4" />} size={34} />
           <Text style={styles.menuLabel}>Libérer de l&apos;espace (Cache)</Text>
         </TouchableOpacity>

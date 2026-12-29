@@ -39,6 +39,11 @@ import SearchResultsScreen from '../screens/SearchResultsScreen';
 import StoryViewer from '../screens/StoryViewer';
 import StudioPostScreen from '../screens/StudioPostScreen';
 import TikTokScreen from '../screens/TikTokScreen';
+import WalletScreen from '../screens/WalletScreen';
+import MissionsScreen from '../screens/MissionsScreen';
+import BusinessScreen from '../screens/BusinessScreen';
+import AdminScreen from '../screens/AdminScreen';
+import ContentManagementScreen from '../screens/ContentManagementScreen';
 
 const Stack = createStackNavigator();
 const navigationRef = createNavigationContainerRef();
@@ -154,6 +159,11 @@ export default function AppNavigator() {
               <Stack.Screen name="PrivacyPolicy" component={PrivacyPolicyScreen} />
               <Stack.Screen name="LegalNotice" component={LegalNoticeScreen} />
               <Stack.Screen name="Certifications" component={CertificationsScreen} />
+              <Stack.Screen name="MeetlyWallet" component={WalletScreen} />
+              <Stack.Screen name="Missions" component={MissionsScreen} />
+              <Stack.Screen name="Business" component={BusinessScreen} />
+              <Stack.Screen name="Admin" component={AdminScreen} />
+              <Stack.Screen name="ContentManagement" component={ContentManagementScreen} />
             </Stack.Navigator>
           ) : (
             <Stack.Navigator screenOptions={SCREEN_OPTIONS}>

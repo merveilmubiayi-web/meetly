@@ -14,6 +14,10 @@ import { MessagingModule } from './messaging/messaging.module';
 import { CallsModule } from './calls/calls.module';
 import { MediaModule } from './media/media.module';
 import { TranslationsModule } from './translations/translations.module';
+import { LedgerModule } from './ledger/ledger.module';
+import { AdsModule } from './ads/ads.module';
+import { RewardsModule } from './rewards/rewards.module';
+import { MissionsModule } from './missions/missions.module';
 
 @Module({
   imports: [
@@ -63,6 +67,10 @@ import { TranslationsModule } from './translations/translations.module';
     CallsModule,
     MediaModule,
     TranslationsModule,
+    LedgerModule,
+    AdsModule,
+    RewardsModule,
+    MissionsModule,
   ],
 })
 export class AppModule {}
