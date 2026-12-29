@@ -1,126 +1,58 @@
-import { Linking, ScrollView, StyleSheet, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, Linking, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from '../components/I18nText';
 import { useThemeStyles } from '../constants/themeStyles';
 
-const sections = [
-  {
-    title: '1. Informations que nous collectons',
-    paragraphs: [
-      'Nous collectons plusieurs types d’informations pour fournir et améliorer notre Service.',
-      'Données de compte : nom d’utilisateur, adresse e-mail, photo de profil et mot de passe lors de la création de votre compte.',
-      'Contenu généré par l’utilisateur : messages, textes, médias (photos, vidéos et audios) et contenus éphémères que vous publiez ou envoyez via nos fonctionnalités de discussion et d’appel.',
-      'Données d’utilisation : adresse IP, type d’appareil, système d’exploitation, identifiants uniques d’appareil, temps de connexion et pages ou écrans consultés.',
-      'Fichiers journaux et témoins de connexion (cookies) : données techniques nécessaires à l’authentification et au maintien de votre session active.',
-    ],
-  },
-  {
-    title: '2. Utilisation de vos données',
-    paragraphs: [
-      'Nous utilisons les données collectées pour fournir et maintenir le Service, permettre l’authentification, la messagerie instantanée, les appels vidéo et audio et la gestion du profil.',
-      'Nous les utilisons aussi pour améliorer l’expérience utilisateur, optimiser les performances de l’application, corriger les bugs, détecter et prévenir les fraudes, abus ou incidents de sécurité, et vous envoyer des communications relatives au Service.',
-    ],
-  },
-  {
-    title: '3. Partage des données et sous-traitants',
-    paragraphs: [
-      'Nous ne vendons jamais vos données personnelles à des tiers.',
-      'Nous pouvons partager des données avec des prestataires de confiance pour les services d’authentification et de base de données, l’infrastructure média et temps réel, l’hébergement et le déploiement du Service.',
-      'Chaque prestataire est tenu par contrat de maintenir la confidentialité et la sécurité de vos informations.',
-    ],
-  },
-  {
-    title: '4. Conservation des données',
-    paragraphs: [
-      'Nous conservons vos informations personnelles aussi longtemps que votre compte reste actif.',
-      'Les contenus éphémères sont supprimés de nos serveurs selon la durée de vie programmée dans l’application.',
-      'Si vous supprimez votre compte, vos données personnelles associées seront supprimées ou anonymisées dans un délai raisonnable, sauf obligation légale contraire.',
-    ],
-  },
-  {
-    title: '5. Sécurité des données',
-    paragraphs: [
-      'La sécurité de vos données est une priorité. Nous appliquons des mesures de sécurité techniques et organisationnelles appropriées, notamment le chiffrement des données en transit et au repos et des contrôles d’accès stricts, pour empêcher tout accès non autorisé, modification, divulgation ou destruction de vos informations.',
-    ],
-  },
-  {
-    title: '6. Vos droits',
-    paragraphs: [
-      'Selon votre juridiction, notamment le RGPD en Europe ou les lois équivalentes, vous disposez du droit d’accès, du droit de rectification, du droit à l’effacement et du droit à la portabilité de vos données personnelles.',
-      'Pour exercer l’un de ces droits, contactez-nous à l’adresse e-mail indiquée ci-dessous.',
-    ],
-  },
-  {
-    title: '7. Modifications de la politique de confidentialité',
-    paragraphs: [
-      'Nous pouvons mettre à jour cette Politique de confidentialité de temps à autre. Nous vous informerons de toute modification en publiant la nouvelle version sur cette page et en ajustant la date de dernière mise à jour.',
-    ],
-  },
-];
+const DOCUMENT_URL = 'https://meetly-meetly2.vercel.app/privacy/';
 
-export default function PrivacyPolicyScreen({ navigation }) {
+export default function DocumentScreen({ navigation }) {
   const themeStyles = useThemeStyles();
+  const [openError, setOpenError] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    Linking.openURL(DOCUMENT_URL).catch(() => {
+      if (active) setOpenError(true);
+    });
+    return () => { active = false; };
+  }, []);
 
   return (
     <SafeAreaView style={[styles.container, themeStyles.screen]}>
-      <View style={[styles.header, themeStyles.header]}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton} accessibilityLabel="Retour">
-          <Text style={[styles.backIcon, themeStyles.text]}>‹</Text>
-        </TouchableOpacity>
-        <Text style={[styles.headerTitle, themeStyles.text]}>Politique de confidentialité</Text>
-        <View style={styles.headerSpacer} />
-      </View>
-
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <Text style={[styles.updated, themeStyles.secondaryText]}>Dernière mise à jour : 22 décembre 2026</Text>
-        <Text style={[styles.intro, themeStyles.text]}>
-          Cette politique décrit la manière dont Meetly collecte, utilise, stocke et protège vos informations lorsque vous utilisez notre application mobile et notre site web.
-        </Text>
-
-        {sections.map((section) => (
-          <View key={section.title} style={styles.section}>
-            <Text style={[styles.sectionTitle, themeStyles.text]}>{section.title}</Text>
-            {section.paragraphs.map((paragraph) => (
-              <Text key={paragraph} style={[styles.paragraph, themeStyles.secondaryText]}>{paragraph}</Text>
-            ))}
+      <View style={styles.content}>
+        <View style={styles.brand}><Text style={styles.brandText}>MEETLY</Text></View>
+        <Text style={[styles.title, themeStyles.text]}>Politique de confidentialité</Text>
+        <Text style={[styles.subtitle, themeStyles.secondaryText]}>Consultez la version complète et à jour de la politique de confidentialité de Meetly.</Text>
+        {!openError ? (
+          <View style={styles.loading}>
+            <ActivityIndicator size="small" color="#d64be8" />
+            <Text style={[styles.status, themeStyles.secondaryText]}>Ouverture du document officiel…</Text>
           </View>
-        ))}
-
-        <View style={styles.section}>
-          <Text style={[styles.sectionTitle, themeStyles.text]}>Prestataires, lives et signalements</Text>
-          <Text style={[styles.paragraph, themeStyles.secondaryText]}>Prestataires : Render, Supabase, Neon, Redis, LiveKit, Tigris, Vercel et Expo ; certains traitent les données hors de votre pays. Les commentaires et réactions d’un live sont visibles des participants et ne sont pas enregistrés par Meetly. Les signalements et demandes d’assistance sont conservés pour leur traitement. Âge minimum : [À COMPLÉTER].</Text>
-          <TouchableOpacity onPress={() => navigation.navigate('LegalNotice')}>
-            <Text style={styles.link}>Mentions légales et suppression du compte</Text>
+        ) : (
+          <TouchableOpacity style={styles.button} onPress={() => Linking.openURL(DOCUMENT_URL)}>
+            <Text style={styles.buttonText}>Ouvrir le document</Text>
           </TouchableOpacity>
-        </View>
-
-        <View style={styles.section}>
-          <Text style={[styles.sectionTitle, themeStyles.text]}>8. Nous contacter</Text>
-          <Text style={[styles.paragraph, themeStyles.secondaryText]}>Pour toute question ou préoccupation, contactez-nous :</Text>
-          <TouchableOpacity onPress={() => Linking.openURL('mailto:support@meetly01.com')}>
-            <Text style={styles.link}>support@meetly01.com</Text>
-          </TouchableOpacity>
-          <TouchableOpacity onPress={() => Linking.openURL('https://portfolio-merdi.vercel.app')}>
-            <Text style={styles.link}>portfolio-merdi.vercel.app</Text>
-          </TouchableOpacity>
-        </View>
-      </ScrollView>
+        )}
+        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.back}>
+          <Text style={[styles.backText, themeStyles.text]}>‹ Retour</Text>
+        </TouchableOpacity>
+      </View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  header: { minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, borderBottomWidth: 1 },
-  backButton: { width: 36, height: 40, justifyContent: 'center' },
-  backIcon: { fontSize: 30, lineHeight: 34 },
-  headerTitle: { fontSize: 16, fontWeight: '700', flex: 1, textAlign: 'center' },
-  headerSpacer: { width: 36 },
-  content: { padding: 18, paddingBottom: 40 },
-  updated: { fontSize: 12, marginBottom: 12 },
-  intro: { fontSize: 14, lineHeight: 21, marginBottom: 20 },
-  section: { marginBottom: 20 },
-  sectionTitle: { fontSize: 15, fontWeight: '700', marginBottom: 8 },
-  paragraph: { fontSize: 13, lineHeight: 20, marginBottom: 8 },
-  link: { color: '#c32de2', fontSize: 14, paddingVertical: 5 },
+  content: { flex: 1, justifyContent: 'center', paddingHorizontal: 28, paddingVertical: 36, gap: 18 },
+  brand: { alignSelf: 'flex-start', backgroundColor: '#2b1833', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 8 },
+  brandText: { color: '#ed9af5', fontSize: 12, fontWeight: '900', letterSpacing: 2 },
+  title: { fontSize: 28, lineHeight: 35, fontWeight: '800' },
+  subtitle: { fontSize: 15, lineHeight: 23 },
+  loading: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12 },
+  status: { fontSize: 14 },
+  button: { marginTop: 12, alignSelf: 'flex-start', backgroundColor: '#d64be8', paddingHorizontal: 20, paddingVertical: 13, borderRadius: 12 },
+  buttonText: { color: '#fff', fontWeight: '800' },
+  back: { marginTop: 20, paddingVertical: 12, alignSelf: 'flex-start' },
+  backText: { fontSize: 16, fontWeight: '700' },
 });
