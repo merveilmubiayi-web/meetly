@@ -25,7 +25,11 @@ export default function BusinessScreen({ navigation }) {
       setAccount(null);
     }
   }, []);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    let active = true;
+    Promise.resolve().then(() => { if (active) void load(); });
+    return () => { active = false; };
+  }, [load]);
 
   const run = async (path, body = {}) => {
     setBusy(true);

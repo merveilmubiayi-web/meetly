@@ -73,7 +73,11 @@ export default function ContentManagementScreen({ navigation, route }) {
     }
   }, [mode]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    let active = true;
+    Promise.resolve().then(() => { if (active) void load(); });
+    return () => { active = false; };
+  }, [load]);
 
   const choose = async (value) => {
     setBusy(true);
