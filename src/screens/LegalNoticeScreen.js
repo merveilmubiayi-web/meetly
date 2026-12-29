@@ -1,61 +1,58 @@
-import React, { useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, Linking, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from '../components/I18nText';
 import { useThemeStyles } from '../constants/themeStyles';
-import { sendReport } from '../services/report';
 
-// TODO avant publication : remplacer chaque [À COMPLÉTER].
-const sections = [
-  ['Éditeur', 'Nom ou raison sociale : [À COMPLÉTER]. Adresse : [À COMPLÉTER]. Directeur de la publication : [À COMPLÉTER]. N° d’immatriculation : [À COMPLÉTER]. Contact : support@meetly01.com.'],
-  ['Hébergement et prestataires', 'Render (API), Supabase et Neon (bases de données et authentification), Upstash ou Redis (cache), LiveKit (audio, vidéo, lives), Tigris (fichiers), Vercel (web), Expo (notifications).'],
-  ['Règles de la communauté', 'Sont interdits : contenus illégaux, haineux, violents, sexuels impliquant des mineurs, harcèlement, usurpation d’identité et spam. Les contenus et comptes fautifs peuvent être supprimés.'],
-  ['Signalement', 'Utilisez « Signaler » sur une publication ou un live, ou écrivez à support@meetly01.com.'],
-  ['Propriété intellectuelle', 'La marque et l’application Meetly appartiennent à l’éditeur. Vous conservez vos droits sur vos contenus et autorisez leur affichage dans le service.'],
-  ['Droit applicable', 'Droit de la République démocratique du Congo, dont l’ordonnance-loi n° 23/010 du 13 mars 2023 portant Code du numérique, sans priver l’utilisateur des protections impératives de son pays.'],
-];
+const DOCUMENT_URL = 'https://meetly-meetly2.vercel.app/terms/';
 
-export default function LegalNoticeScreen({ navigation }) {
+export default function DocumentScreen({ navigation }) {
   const themeStyles = useThemeStyles();
-  const [state, setState] = useState('idle');
-  const requestDeletion = async () => {
-    if (state !== 'confirm') { setState('confirm'); return; }
-    setState('sending');
-    try {
-      await sendReport('[Demande de suppression de compte et de données]');
-      setState('sent');
-    } catch {
-      setState('error');
-    }
-  };
-  const label = { idle: 'Demander la suppression de mon compte', confirm: 'Toucher encore pour confirmer', sending: 'Envoi…', sent: 'Demande envoyée', error: 'Échec, réessayer' }[state];
+  const [openError, setOpenError] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    Linking.openURL(DOCUMENT_URL).catch(() => {
+      if (active) setOpenError(true);
+    });
+    return () => { active = false; };
+  }, []);
+
   return (
     <SafeAreaView style={[styles.container, themeStyles.screen]}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <TouchableOpacity onPress={() => navigation.goBack()}><Text style={[styles.back, themeStyles.text]}>‹ Retour</Text></TouchableOpacity>
-        <Text style={[styles.title, themeStyles.text]}>Mentions légales</Text>
-        {sections.map(([title, body]) => (
-          <View key={title} style={styles.section}>
-            <Text style={[styles.heading, themeStyles.text]}>{title}</Text>
-            <Text style={[styles.body, themeStyles.secondaryText]}>{body}</Text>
+      <View style={styles.content}>
+        <View style={styles.brand}><Text style={styles.brandText}>MEETLY</Text></View>
+        <Text style={[styles.title, themeStyles.text]}>Conditions générales d’utilisation</Text>
+        <Text style={[styles.subtitle, themeStyles.secondaryText]}>Consultez les conditions officielles qui encadrent l’utilisation de Meetly.</Text>
+        {!openError ? (
+          <View style={styles.loading}>
+            <ActivityIndicator size="small" color="#d64be8" />
+            <Text style={[styles.status, themeStyles.secondaryText]}>Ouverture du document officiel…</Text>
           </View>
-        ))}
-        <TouchableOpacity style={styles.danger} onPress={requestDeletion} disabled={state === 'sending' || state === 'sent'}>
-          <Text style={styles.dangerText}>{label}</Text>
+        ) : (
+          <TouchableOpacity style={styles.button} onPress={() => Linking.openURL(DOCUMENT_URL)}>
+            <Text style={styles.buttonText}>Ouvrir le document</Text>
+          </TouchableOpacity>
+        )}
+        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.back}>
+          <Text style={[styles.backText, themeStyles.text]}>‹ Retour</Text>
         </TouchableOpacity>
-      </ScrollView>
+      </View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  content: { padding: 20, gap: 16 },
-  back: { fontSize: 16 },
-  title: { fontSize: 22, fontWeight: '800' },
-  section: { gap: 4 },
-  heading: { fontSize: 16, fontWeight: '700' },
-  body: { fontSize: 14, lineHeight: 21 },
-  danger: { padding: 14, borderRadius: 12, backgroundColor: '#b91c1c', alignItems: 'center' },
-  dangerText: { color: '#fff', fontWeight: '700' },
+  content: { flex: 1, justifyContent: 'center', paddingHorizontal: 28, paddingVertical: 36, gap: 18 },
+  brand: { alignSelf: 'flex-start', backgroundColor: '#2b1833', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 8 },
+  brandText: { color: '#ed9af5', fontSize: 12, fontWeight: '900', letterSpacing: 2 },
+  title: { fontSize: 28, lineHeight: 35, fontWeight: '800' },
+  subtitle: { fontSize: 15, lineHeight: 23 },
+  loading: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12 },
+  status: { fontSize: 14 },
+  button: { marginTop: 12, alignSelf: 'flex-start', backgroundColor: '#d64be8', paddingHorizontal: 20, paddingVertical: 13, borderRadius: 12 },
+  buttonText: { color: '#fff', fontWeight: '800' },
+  back: { marginTop: 20, paddingVertical: 12, alignSelf: 'flex-start' },
+  backText: { fontSize: 16, fontWeight: '700' },
 });
