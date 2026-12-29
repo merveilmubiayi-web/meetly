@@ -207,10 +207,6 @@ export default function CustomDrawerContent({ navigation }) {
         )}
 
         {/* 🚀 SECTION 6 & 7 : OPTIMISATION & PERFORMANCE */}
-        <TouchableOpacity style={styles.menuItem} onPress={() => navigation.navigate('MeetlyWallet')}>
-          <GlassIconBadge icon={<Text style={{ fontSize: 16 }}>💼</Text>} size={34} />
-          <Text style={styles.menuLabel}>Portefeuille</Text>
-        </TouchableOpacity>
         <TouchableOpacity style={styles.menuItem} onPress={clearCache}>
           <GlassIconBadge icon={<TrashIcon size={18} color="#9aa0b4" />} size={34} />
           <Text style={styles.menuLabel}>Libérer de l&apos;espace (Cache)</Text>
