@@ -1,9 +1,7 @@
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Image, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Image, KeyboardAvoidingView, Linking, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
-import PrivacyPolicyScreen from './PrivacyPolicyScreen';
-import LegalNoticeScreen from './LegalNoticeScreen';
 import { useI18nAlert } from '../i18n/useI18nAlert';
 import { I18nText as Text, I18nTextInput as TextInput, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
 import { completeNativeGoogleSession, getGoogleRedirectUri } from '../config/auth';
@@ -66,7 +64,6 @@ export default function LoginScreen({ navigation }) {
   const [blocked, setBlocked] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [showPassword, setShowPassword] = useState(false);
-  const [legalPage, setLegalPage] = useState(null); // 'privacy' | 'legal'
   WebBrowser.maybeCompleteAuthSession();
 
   const soon = () => localizedAlert('Meetly', 'Bientôt disponible.');
@@ -81,11 +78,6 @@ export default function LoginScreen({ navigation }) {
     const { error } = await supabase.auth.resetPasswordForEmail(normalized, { redirectTo });
     if (error) setErrorText('Envoi impossible pour le moment. Réessayez.');
     else localizedAlert('Mot de passe oublié', 'Si un compte existe, un e-mail vient d’être envoyé. Une fois connecté par ce lien, changez votre mot de passe dans les réglages.');
-  };
-
-  const legalNavigation = {
-    goBack: () => setLegalPage(null),
-    navigate: (name) => setLegalPage(name === 'LegalNotice' ? 'legal' : 'privacy'),
   };
 
   // Compte à rebours en direct
@@ -290,13 +282,10 @@ export default function LoginScreen({ navigation }) {
             <Text style={styles.registerText}>Nouveau sur Meetly ? <Text style={styles.link}>Créer un compte</Text></Text>
           </TouchableOpacity>
           <Text style={styles.terms}>
-            En continuant, vous acceptez nos <Text style={styles.termsLink} onPress={() => setLegalPage('legal')}>Conditions d’utilisation</Text> et <Text style={styles.termsLink} onPress={() => setLegalPage('privacy')}>Politique de confidentialité</Text>.
+            En continuant, vous acceptez nos <Text style={styles.termsLink} onPress={() => Linking.openURL('https://meetly-meetly2.vercel.app/terms/')}>Conditions d’utilisation</Text> et <Text style={styles.termsLink} onPress={() => Linking.openURL('https://meetly-meetly2.vercel.app/privacy/')}>Politique de confidentialité</Text>.
           </Text>
         </View>
       </ScrollView>
-      <Modal visible={Boolean(legalPage)} animationType="slide" onRequestClose={() => setLegalPage(null)}>
-        {legalPage === 'legal' ? <LegalNoticeScreen navigation={legalNavigation} /> : <PrivacyPolicyScreen navigation={legalNavigation} />}
-      </Modal>
     </KeyboardAvoidingView>
   );
 }
