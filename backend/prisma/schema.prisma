@@ -48,6 +48,7 @@ model User {
   mediaAssets MediaAsset[]
   pushTokens PushToken[]
   ledgerAccounts LedgerAccount[]
+  advertiser Advertiser?
 
   @@map("users")
 }
@@ -482,9 +483,6 @@ model ContentTranslation {
   @@map("content_translations")
 }
 
-
-// Double-entry accounting ledger for monetization.
-// All monetary amounts are integer micro-units; never use Float.
 enum LedgerAccountKind {
   USER_PENDING
   USER_AVAILABLE
@@ -505,12 +503,13 @@ enum LedgerTransactionType {
   PAYOUT_CONFIRM
   PAYOUT_FAIL
   REVERSAL
+  AD_CHARGE
 }
 
 model LedgerAccount {
   id            String            @id @default(uuid()) @db.Uuid
   kind          LedgerAccountKind
-  ownerKey      String            @map("owner_key") @db.VarChar(64)
+  ownerKey      String            @map("owner_key") @db.VarChar(64) // id utilisateur, id annonceur ou "platform"
   ownerUserId   String?           @map("owner_user_id") @db.Uuid
   currency      String            @db.Char(3)
   balanceMicros BigInt            @default(0) @map("balance_micros")
@@ -535,8 +534,8 @@ model LedgerTransaction {
   reversesId     String?               @unique @map("reverses_id") @db.Uuid
   createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  reverses   LedgerTransaction?  @relation("LedgerReversal", fields: [reversesId], references: [id], onDelete: Restrict)
-  reversedBy LedgerTransaction?  @relation("LedgerReversal")
+  reverses   LedgerTransaction?  @relation("Reversal", fields: [reversesId], references: [id], onDelete: Restrict)
+  reversedBy LedgerTransaction?  @relation("Reversal")
   entries    LedgerEntry[]
 
   @@index([createdAt])
@@ -547,7 +546,7 @@ model LedgerEntry {
   id            String   @id @default(uuid()) @db.Uuid
   transactionId String   @map("transaction_id") @db.Uuid
   accountId     String   @map("account_id") @db.Uuid
-  amountMicros  BigInt   @map("amount_micros")
+  amountMicros  BigInt   @map("amount_micros") // + augmente le compte, - le diminue
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   transaction LedgerTransaction @relation(fields: [transactionId], references: [id], onDelete: Restrict)
@@ -556,4 +555,136 @@ model LedgerEntry {
   @@unique([transactionId, accountId])
   @@index([accountId, createdAt])
   @@map("ledger_entries")
+}
+
+enum CampaignStatus {
+  DRAFT
+  PENDING_REVIEW
+  APPROVED
+  ACTIVE
+  PAUSED
+  ENDED
+  REJECTED
+}
+
+model Advertiser {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @unique @map("user_id") @db.Uuid
+  companyName String   @map("company_name") @db.VarChar(120)
+  description String?  @db.VarChar(1000)
+  website     String?  @db.VarChar(300)
+  verified    Boolean  @default(false)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user      User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+  campaigns AdCampaign[]
+  missions  Mission[]
+
+  @@map("advertisers")
+}
+
+model AdCampaign {
+  id           String         @id @default(uuid()) @db.Uuid
+  advertiserId String         @map("advertiser_id") @db.Uuid
+  name         String         @db.VarChar(120)
+  budgetMicros BigInt         @map("budget_micros")
+  currency     String         @db.Char(3)
+  status       CampaignStatus @default(DRAFT)
+  startsAt     DateTime       @map("starts_at") @db.Timestamptz(6)
+  endsAt       DateTime       @map("ends_at") @db.Timestamptz(6)
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  headline     String?        @db.VarChar(120)
+  imageUrl     String?        @map("image_url") @db.VarChar(500)
+  linkUrl      String?        @map("link_url") @db.VarChar(500)
+
+  rewarded        Boolean @default(false)
+  videoUrl        String? @map("video_url") @db.VarChar(500)
+  durationSeconds Int?    @map("duration_seconds")
+
+  impressions    AdImpression[]
+  rewardSessions RewardSession[]
+
+  advertiser Advertiser @relation(fields: [advertiserId], references: [id], onDelete: Restrict)
+
+  @@index([advertiserId, createdAt])
+  @@index([status, startsAt])
+  @@map("ad_campaigns")
+}
+
+model AdImpression {
+  id         String    @id @default(uuid()) @db.Uuid
+  campaignId String    @map("campaign_id") @db.Uuid
+  viewerId   String    @map("viewer_id") @db.Uuid
+  servedAt   DateTime  @default(now()) @map("served_at") @db.Timestamptz(6)
+  viewedAt   DateTime? @map("viewed_at") @db.Timestamptz(6)
+  clickedAt  DateTime? @map("clicked_at") @db.Timestamptz(6)
+
+  campaign AdCampaign @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+
+  @@index([viewerId, servedAt])
+  @@index([campaignId, viewedAt])
+  @@map("ad_impressions")
+}
+
+model RewardSession {
+  id           String    @id @default(uuid()) @db.Uuid
+  campaignId   String    @map("campaign_id") @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  rewardMicros BigInt    @map("reward_micros")
+  priceMicros  BigInt    @map("price_micros")
+  startedAt    DateTime  @default(now()) @map("started_at") @db.Timestamptz(6)
+  completedAt  DateTime? @map("completed_at") @db.Timestamptz(6)
+
+  campaign AdCampaign @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+
+  @@unique([campaignId, userId])
+  @@index([userId, startedAt])
+  @@map("reward_sessions")
+}
+
+enum MissionKind {
+  QUIZ
+  CREATIVE
+}
+
+enum ParticipationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model Mission {
+  id              String         @id @default(uuid()) @db.Uuid
+  advertiserId    String         @map("advertiser_id") @db.Uuid
+  kind            MissionKind
+  title           String         @db.VarChar(120)
+  description     String         @db.VarChar(1000)
+  choices         String[]
+  correctIndex    Int?           @map("correct_index")
+  rewardMicros    BigInt         @map("reward_micros")
+  feeMicros       BigInt         @map("fee_micros")
+  maxParticipants Int            @map("max_participants")
+  status          CampaignStatus @default(DRAFT)
+  endsAt          DateTime       @map("ends_at") @db.Timestamptz(6)
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  advertiser     Advertiser             @relation(fields: [advertiserId], references: [id], onDelete: Restrict)
+  participations MissionParticipation[]
+
+  @@index([status, endsAt])
+  @@map("missions")
+}
+
+model MissionParticipation {
+  id        String              @id @default(uuid()) @db.Uuid
+  missionId String              @map("mission_id") @db.Uuid
+  userId    String              @map("user_id") @db.Uuid
+  status    ParticipationStatus @default(PENDING)
+  proofUrl  String?             @map("proof_url") @db.VarChar(500)
+  createdAt DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  mission Mission @relation(fields: [missionId], references: [id], onDelete: Restrict)
+
+  @@unique([missionId, userId])
+  @@map("mission_participations")
 }

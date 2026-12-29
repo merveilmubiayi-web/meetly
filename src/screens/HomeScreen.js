@@ -20,6 +20,7 @@ import GlassIconButton from '../components/GlassIconButton';
 import SkeletonLoader from '../components/SkeletonLoader';
 import { getAvatarUri } from '../constants/assets';
 import ActiveLivesBar from './ActiveLivesBar';
+import SponsoredCard from '../components/SponsoredCard';
 import { supabase } from '../lib/supabase';
 import { uploadPrivateMedia, getPrivateMediaDownloadUrl, resolveMediaReference } from '../services/privateMedia';
 import { uniqueChannelName } from '../utils/realtime';
@@ -809,7 +810,7 @@ export default function HomeScreen({ navigation, route }) {
     }
   };
 
-  const renderPostItem = ({ item }) => {
+  const renderPostItem = ({ item, index }) => {
     const isLiked = item.likedBy && item.likedBy.includes(currentUserId);
     const isSaved = savedPostIds.includes(item.id);
     const userReactionKey = userReactions[item.id];
@@ -819,6 +820,7 @@ export default function HomeScreen({ navigation, route }) {
     const reactionIcon = <HeartIcon size={20} color={reactionColor} filled={isReactionActive} />;
     const postContent = item.text || item.caption || '';
     return (
+      <>
       <View style={styles.postContainer}>
         <View style={styles.postHeader}>
           <Image source={{ uri: getAvatarUri(item.authorAvatar, item.authorName) }} style={styles.postAvatar} accessibilityLabel={tFormat('Photo de profil de {name}', { name: item.authorName || tText('l’auteur') })} />
@@ -881,6 +883,8 @@ export default function HomeScreen({ navigation, route }) {
           </TouchableOpacity>
         </View>
       </View>
+      {index === Math.min(2, posts.length - 1) ? <SponsoredCard userId={supabaseUserId} focused={isFocused} /> : null}
+      </>
     );
   };
 
