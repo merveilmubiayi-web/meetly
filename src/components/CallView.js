@@ -51,6 +51,7 @@ export default function CallView({ mode, room, recipientId, fallbackName, connec
     else setInviting(true);
   };
   const speaker = onSpeaker || (() => alert('Haut-parleur', 'Le son est géré par votre appareil.'));
+  const soon = () => alert('Meetly', 'Cette option sera bientôt disponible.');
 
   // Pour la personne appelée, l'identité du correspondant vient de la salle.
   useEffect(() => {
