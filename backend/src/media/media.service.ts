@@ -54,7 +54,7 @@ export class MediaService {
     return createHmac('sha256', key).update(value).digest();
   }
 
-  private presign(method: 'PUT' | 'GET' | 'HEAD', objectKey: string, contentType?: string): string {
+  private presign(method: 'PUT' | 'GET' | 'HEAD' | 'DELETE', objectKey: string, contentType?: string): string {
     const config = this.configuration();
     const now = new Date();
     const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, '');
@@ -236,6 +236,25 @@ export class MediaService {
       return checks.some(Boolean);
     } catch {
       return false;
+    }
+  }
+
+  /** URL courte durée pour un fichier publicitaire dont la propriété a déjà été vérifiée. */
+  readUrl(key: string): string {
+    if (!key.startsWith('users/') || key.includes('..') || key.includes('\\') || key.length > 512) {
+      throw new NotFoundException('Media object not found');
+    }
+    return this.presign('GET', key);
+  }
+
+  /** Suppression utilisée par la purge serveur après contrôle des références partagées. */
+  async deleteObject(key: string): Promise<void> {
+    if (!key.startsWith('users/') || key.includes('..') || key.includes('\\') || key.length > 512) {
+      throw new NotFoundException('Media object not found');
+    }
+    const response = await fetch(this.presign('DELETE', key), { method: 'DELETE' });
+    if (!response.ok && response.status !== 404) {
+      throw new InternalServerErrorException('Unable to delete private media object');
     }
   }
 

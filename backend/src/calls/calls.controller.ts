@@ -8,6 +8,9 @@ class CreateCallDto {
   @IsUUID() targetUserId!: string;
   @IsIn(['AUDIO', 'VIDEO']) type!: 'AUDIO' | 'VIDEO';
 }
+class InviteCallDto {
+  @IsUUID() targetUserId!: string;
+}
 class RespondCallDto {
   @IsIn(['ACCEPTED', 'REJECTED']) response!: 'ACCEPTED' | 'REJECTED';
 }
@@ -72,6 +75,11 @@ export class CallsController {
     const rawSupabaseToken = req.headers['x-supabase-access-token'];
     const supabaseAccessToken = typeof rawSupabaseToken === 'string' ? rawSupabaseToken : undefined;
     return this.calls.create(req.authUser!.userId, body.targetUserId, body.type, supabaseAccessToken);
+  }
+
+  @Post(':callId/invite')
+  invite(@Req() req: AuthenticatedRequest, @Param('callId') id: string, @Body() body: InviteCallDto) {
+    return this.calls.invite(req.authUser!.userId, id, body.targetUserId);
   }
 
   @Post(':callId/respond')

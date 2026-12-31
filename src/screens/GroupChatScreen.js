@@ -12,6 +12,7 @@ import { useI18nAlert } from '../i18n/useI18nAlert';
 import { supabase } from '../lib/supabase';
 import { messagingApi, connectMessagingSocket } from '../services/messagingApi';
 import { getPrivateMediaDownloadUrl } from '../services/privateMedia';
+import RetentionNotice from '../components/RetentionNotice';
 
 const PAGE_SIZE = 40;
 const MAX_LENGTH = 2000;
@@ -282,6 +283,7 @@ export default function GroupChatScreen({ navigation, route }) {
         </TouchableOpacity>
         <TouchableOpacity onPress={openInfo} style={styles.infoButton} accessibilityLabel="Infos du groupe"><Text style={styles.infoIcon} translate={false}>ⓘ</Text></TouchableOpacity>
       </View>
+      <RetentionNotice />
       {loading ? <View style={styles.centered}><ActivityIndicator color="#a613c4" /></View> : (
         <FlatList
           data={messages}

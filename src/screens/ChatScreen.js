@@ -39,6 +39,7 @@ import { createAudioRecorder } from '../utils/audioRecorder';
 import { usePresence, formatLastSeen } from '../utils/presenceManager';
 import { uploadPrivateMedia, getPrivateMediaDownloadUrl, resolveMediaReference } from '../services/privateMedia';
 import { uniqueChannelName } from '../utils/realtime';
+import RetentionNotice from '../components/RetentionNotice';
 
 const formatMessageTime = (dateStr, language) => {
   if (!dateStr) return '';
@@ -868,6 +869,8 @@ export default function ChatScreen({ navigation, route }) {
           </View>
         ) : null}
       </View>
+
+      <RetentionNotice />
 
       {/* ─── LISTE DES MESSAGES ─── */}
       {loading ? (

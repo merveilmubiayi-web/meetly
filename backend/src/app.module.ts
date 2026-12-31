@@ -18,6 +18,9 @@ import { LedgerModule } from './ledger/ledger.module';
 import { AdsModule } from './ads/ads.module';
 import { RewardsModule } from './rewards/rewards.module';
 import { MissionsModule } from './missions/missions.module';
+import { RetentionModule } from './retention/retention.module';
+import { PaymentsModule } from './payments/payments.module';
+import { InsightsModule } from './insights/insights.module';
 
 @Module({
   imports: [
@@ -71,6 +74,9 @@ import { MissionsModule } from './missions/missions.module';
     AdsModule,
     RewardsModule,
     MissionsModule,
+    RetentionModule,
+    PaymentsModule,
+    InsightsModule,
   ],
 })
 export class AppModule {}

@@ -30,3 +30,8 @@ export const getCallToken = (callId) => backendPost(
   `/calls/${encodeURIComponent(callId)}/token`,
   {},
 );
+
+export const inviteToCall = (callId, targetUserId) => backendPost(
+  `/calls/${encodeURIComponent(callId)}/invite`,
+  { targetUserId },
+);

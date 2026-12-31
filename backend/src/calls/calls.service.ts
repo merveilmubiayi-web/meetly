@@ -230,6 +230,35 @@ export class CallsService {
     return created;
   }
 
+  async invite(userId: string, callId: string, targetUserId: string) {
+    const member = await this.participant(userId, callId);
+    if (member.call.startedById !== userId) throw new ForbiddenException('Only the caller can add people');
+    if (member.call.type !== 'AUDIO' || member.call.status !== 'ACCEPTED') {
+      throw new BadRequestException('People can only be added to an active audio call');
+    }
+    if (targetUserId === userId) throw new BadRequestException('Cannot invite yourself');
+    await this.assertParticipantsNotBlocked(userId, targetUserId);
+    const target = await this.db.user.findUnique({ where: { id: targetUserId }, select: { id: true } });
+    if (!target) throw new NotFoundException('User not found');
+    const existing = await this.db.callParticipant.findUnique({
+      where: { callId_userId: { callId, userId: targetUserId } },
+      select: { leftAt: true, response: true },
+    });
+    if (existing && !existing.leftAt) throw new BadRequestException('User is already invited');
+    const count = await this.db.callParticipant.count({ where: { callId, leftAt: null } });
+    if (count >= 5) throw new BadRequestException('Call is full');
+    const invitation = existing
+      ? await this.db.callParticipant.update({
+          where: { callId_userId: { callId, userId: targetUserId } },
+          data: { invitedAt: new Date(), joinedAt: null, leftAt: null, response: 'PENDING' },
+        })
+      : await this.db.callParticipant.create({ data: { callId, userId: targetUserId, response: 'PENDING' } });
+    const call = await this.db.call.findUnique({ where: { id: callId }, select: { id: true, type: true, status: true, roomName: true, startedBy: { select: { id: true, displayName: true, username: true, avatarUrl: true } } } });
+    this.gateway.emitToUser(targetUserId, 'call:incoming', { ...call, participants: [invitation] });
+    await this.sendIncomingCallPush(targetUserId, { id: callId, type: 'AUDIO', startedBy: call?.startedBy });
+    return { success: true, callId, userId: targetUserId };
+  }
+
   async getForParticipant(userId: string, callId: string) {
     const call = await this.db.call.findFirst({
       where: { id: callId, participants: { some: { userId } } },
@@ -300,6 +329,19 @@ export class CallsService {
       throw new ForbiddenException('Only the caller can cancel a ringing call');
     }
     const now = new Date();
+    if (status === 'ENDED' && member.call.status === 'ACCEPTED') {
+      const remaining = await this.db.callParticipant.count({
+        where: { callId, leftAt: null, response: 'ACCEPTED', userId: { not: userId } },
+      });
+      if (remaining > 1) {
+        await this.db.callParticipant.updateMany({
+          where: { callId, userId, leftAt: null },
+          data: { leftAt: now },
+        });
+        this.gateway.emitToUser(userId, 'call:ended', { callId, status: 'ENDED', endedAt: now });
+        return { id: callId, status: 'ACCEPTED', endedAt: null, participants: [] };
+      }
+    }
     const result = await this.db.$transaction(async (tx) => {
       const changed = await tx.call.updateMany({
         where: { id: callId, status: { in: ['RINGING', 'ACCEPTED'] } },
