@@ -9,7 +9,7 @@
     "scheme": "meetlyneuf",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon",
+      "icon": "./assets/images/icon.png",
       "bundleIdentifier": "com.meetly.app",
       "supportsTablet": true,
       "infoPlist": {
@@ -41,7 +41,7 @@
     },
     "web": {
       "output": "single",
-      "favicon": "./assets/images/favicon.png"
+      "favicon": "./assets/images/icon.png"
     },
     "plugins": [
       "expo-splash-screen",
