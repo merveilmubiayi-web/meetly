@@ -13,11 +13,11 @@ export interface ProviderEvent { reference: string; amountMicros: bigint; succes
 export class PaymentProvider {
   ready(): boolean { return false; }
 
-  async collect(_request: ProviderRequest): Promise<string> { return this.missing(); }
+  async collect(_request: ProviderRequest): Promise<string> { void _request; return this.missing(); }
 
-  async payout(_request: ProviderRequest): Promise<string> { return this.missing(); }
+  async payout(_request: ProviderRequest): Promise<string> { void _request; return this.missing(); }
 
-  async parseWebhook(_body: unknown, _headers: Record<string, unknown>): Promise<ProviderEvent> { return this.missing(); }
+  async parseWebhook(_body: unknown, _headers: Record<string, unknown>): Promise<ProviderEvent> { void _body; void _headers; return this.missing(); }
 
   private missing(): never {
     throw new ServiceUnavailableException('Aucun prestataire de paiement n’est encore branché');
