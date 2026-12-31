@@ -115,7 +115,7 @@ jobs:
           retention-days: 7
 
   native-ios:
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - name: Checkout reviewed branch
         uses: actions/checkout@v4
