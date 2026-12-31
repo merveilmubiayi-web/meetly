@@ -14,6 +14,7 @@ import { appCache, CACHE_KEYS } from '../utils/cache';
 import { uploadPrivateMedia, getPrivateMediaDownloadUrl, resolveMediaReference } from '../services/privateMedia';
 import { uniqueChannelName } from '../utils/realtime';
 import { messagingApi } from '../services/messagingApi';
+import { subscribeCreator } from '../services/paymentsApi';
 import {
   BackIcon,
   CameraIcon,
@@ -591,6 +592,19 @@ export default function ProfileScreen() {
               </View>
             </View>
 
+            {!isOwnProfile && userId ? (
+              <TouchableOpacity
+                style={{ alignSelf: 'center', paddingVertical: 8 }}
+                onPress={() => localizedAlert('Soutenir ce créateur', 'Abonnement de 30 jours : 1,00 $ en crédits, sans renouvellement automatique.', [
+                  { text: 'Annuler', style: 'cancel' },
+                  { text: 'Confirmer', onPress: () => subscribeCreator(userId)
+                    .then(() => localizedAlert('Meetly', 'Abonnement activé.'))
+                    .catch((error) => localizedAlert('Meetly', error?.message || 'Action impossible.')) },
+                ])}
+              >
+                <Text style={{ color: '#a613c4', fontWeight: '700' }}>⭐ Soutenir ce créateur</Text>
+              </TouchableOpacity>
+            ) : null}
             {/* Boutons d'action */}
             <View style={styles.actionRow}>
               {isOwnProfile ? (

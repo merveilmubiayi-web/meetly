@@ -209,7 +209,7 @@ export default function LiveCallScreen({ navigation, route }) {
 
   return (
     <View style={styles.container}>
-      <CallView mode={mode} room={liveRoom} navigation={navigation} recipientId={recipientId} fallbackName={recipientName}
+      <CallView mode={mode} room={liveRoom} navigation={navigation} recipientId={recipientId} fallbackName={recipientName} callId={callId}
         connected={phase === 'connected'} statusText={status} seconds={seconds} video={video} hasVideo={Boolean(main)}
         muted={muted} cameraOn={Boolean(local)} speakerOn={false} ended={phase === 'ended'}
         onMute={toggleMute} onCamera={toggleCamera} onHangup={hangup} />

@@ -8,6 +8,7 @@ import { useThemeStyles } from '../constants/themeStyles';
 import { supabase } from '../lib/supabase';
 import { uploadPrivateMedia } from '../services/privateMedia';
 import { emitPostPublishEvent } from '../utils/postPublishEvents';
+import RetentionNotice from '../components/RetentionNotice';
 
 export default function StudioPostScreen({ navigation, route }) {
   const localizedAlert = useI18nAlert();
@@ -141,6 +142,7 @@ export default function StudioPostScreen({ navigation, route }) {
   return (
     <SafeAreaView style={[styles.container]}>
       <StatusBar barStyle={themeStyles.statusBar} backgroundColor="#0e101a" />
+      <RetentionNotice posts />
       
       <View style={[styles.header]}>
         <TouchableOpacity onPress={() => navigation.goBack()}>

@@ -43,6 +43,8 @@ import WalletScreen from '../screens/WalletScreen';
 import MissionsScreen from '../screens/MissionsScreen';
 import BusinessScreen from '../screens/BusinessScreen';
 import AdminScreen from '../screens/AdminScreen';
+import StoreScreen from '../screens/StoreScreen';
+import CreatorEarningsScreen from '../screens/CreatorEarningsScreen';
 import ContentManagementScreen from '../screens/ContentManagementScreen';
 
 const Stack = createStackNavigator();
@@ -163,6 +165,8 @@ export default function AppNavigator() {
               <Stack.Screen name="Missions" component={MissionsScreen} />
               <Stack.Screen name="Business" component={BusinessScreen} />
               <Stack.Screen name="Admin" component={AdminScreen} />
+              <Stack.Screen name="Store" component={StoreScreen} />
+              <Stack.Screen name="CreatorEarnings" component={CreatorEarningsScreen} />
               <Stack.Screen name="ContentManagement" component={ContentManagementScreen} />
             </Stack.Navigator>
           ) : (

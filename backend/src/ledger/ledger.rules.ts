@@ -2,11 +2,11 @@ import { createHash } from 'node:crypto';
 
 export type AccountKind =
   | 'USER_PENDING' | 'USER_AVAILABLE' | 'USER_HELD' | 'USER_PAYOUT_IN_PROGRESS'
-  | 'ADVERTISER_BUDGET' | 'PLATFORM_REVENUE' | 'PAYMENT_CLEARING';
+  | 'ADVERTISER_BUDGET' | 'PLATFORM_REVENUE' | 'PAYMENT_CLEARING' | 'USER_CREDITS';
 
 export type TransactionType =
   | 'DEPOSIT' | 'REWARD_CREDIT' | 'REWARD_RELEASE' | 'HOLD' | 'HOLD_RELEASE'
-  | 'PAYOUT_REQUEST' | 'PAYOUT_CONFIRM' | 'PAYOUT_FAIL' | 'REVERSAL' | 'AD_CHARGE';
+  | 'PAYOUT_REQUEST' | 'PAYOUT_CONFIRM' | 'PAYOUT_FAIL' | 'REVERSAL' | 'AD_CHARGE' | 'PURCHASE';
 
 export interface AccountRef { kind: AccountKind; ownerKey: string; currency: string }
 export interface Leg { account: AccountRef; amountMicros: bigint }

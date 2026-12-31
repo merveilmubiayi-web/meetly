@@ -9,6 +9,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../lib/supabase';
 import { resolveMediaReference } from '../services/privateMedia';
 import { getAvatarUri } from '../constants/assets';
+import InvitePicker from './InvitePicker';
 
 const ICONS = {
   mic: 'M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0z M5 11a7 7 0 0 0 14 0 M12 18v3',
@@ -32,7 +33,7 @@ function Icon({ name, size = 24, color = '#fff' }) {
 const time = (total) => `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
 
 export default function CallView({ mode, room, recipientId, fallbackName, connected, statusText, seconds, video, hasVideo,
-  muted, cameraOn, speakerOn, onMute, onCamera, onSpeaker, onHangup, navigation, ended }) {
+  muted, cameraOn, speakerOn, onMute, onCamera, onSpeaker, onHangup, navigation, ended, callId }) {
   const alert = useI18nAlert();
   const { user } = useAuth();
   const [peer, setPeer] = useState(null);
@@ -43,8 +44,14 @@ export default function CallView({ mode, room, recipientId, fallbackName, connec
   const [beat, setBeat] = useState(0);
   const [facing, setFacing] = useState('user');
   const peerId = recipientId || remoteId;
-  const soon = () => alert('Meetly', 'Bientôt disponible.');
+  const [inviting, setInviting] = useState(false);
+  const addPerson = () => {
+    if (mode === 'video') alert('Meetly', 'L’ajout de personnes est réservé aux appels audio.');
+    else if (!connected || !callId) alert('Meetly', 'Attendez que l’appel soit connecté.');
+    else setInviting(true);
+  };
   const speaker = onSpeaker || (() => alert('Haut-parleur', 'Le son est géré par votre appareil.'));
+  const soon = () => alert('Meetly', 'Cette option sera bientôt disponible.');
 
   // Pour la personne appelée, l'identité du correspondant vient de la salle.
   useEffect(() => {
@@ -122,7 +129,7 @@ export default function CallView({ mode, room, recipientId, fallbackName, connec
           <Text style={styles.title}>{mode === 'video' ? 'Appel Vidéo' : 'Appel Audio'}</Text>
           <Text style={styles.subtitle}>Appel MEETLY</Text>
         </View>
-        <TouchableOpacity style={styles.headerButton} onPress={soon} accessibilityLabel="Ajouter une personne"><Icon name="invite" /></TouchableOpacity>
+        <TouchableOpacity style={styles.headerButton} onPress={addPerson} accessibilityLabel="Ajouter une personne"><Icon name="invite" /></TouchableOpacity>
         <TouchableOpacity style={styles.headerButton} onPress={hasVideo ? flip : soon} accessibilityLabel={hasVideo ? 'Retourner la caméra' : 'Plus d’options'}>
           {hasVideo ? <Icon name="flip" /> : <Text style={styles.more} translate={false}>•••</Text>}
         </TouchableOpacity>
@@ -162,10 +169,11 @@ export default function CallView({ mode, room, recipientId, fallbackName, connec
           <View style={styles.row}>
             {control('message', 'Message', openChat)}
             {control('hangup', 'Raccrocher', onHangup, styles.circleHangup)}
-            {control('invite', 'Inviter', soon)}
+            {control('invite', 'Inviter', addPerson)}
           </View>
         </View>
       ) : null}
+      {inviting ? <InvitePicker callId={callId} onClose={() => setInviting(false)} /> : null}
     </SafeAreaView>
   );
 }

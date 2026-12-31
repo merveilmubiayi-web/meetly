@@ -10,6 +10,7 @@ import { backendPost } from '../services/backendApi';
 import { sendReport } from '../services/report';
 import { resolveMediaReference } from '../services/privateMedia';
 import { getAvatarUri } from '../constants/assets';
+import { sendGift } from '../services/paymentsApi';
 import { categoryLabel } from './liveCategories';
 import { MAX_TEXT, createLimiter, decodeLiveEvent, encodeLiveEvent } from '../utils/liveEvents';
 
@@ -91,6 +92,7 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded, onCl
   const [asked, setAsked] = useState(false);
   const [text, setText] = useState('');
   const [notice, setNotice] = useState(null);
+  const [gifting, setGifting] = useState(false);
   const names = useRef(new Map());
   const muted = useRef(new Set());
   const hostId = useRef(null);
@@ -294,6 +296,16 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded, onCl
   }, []);
 
   const soon = () => setNotice('Bientôt disponible.');
+  const offer = async (code, label) => {
+    setGifting(false);
+    try {
+      if (!hostId.current) throw new Error('Créateur indisponible.');
+      await sendGift(hostId.current, code);
+      setNotice('Cadeau envoyé.');
+    } catch (error) {
+      setNotice(error?.message || 'Cadeau non envoyé.');
+    }
+  };
 
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
@@ -337,6 +349,15 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded, onCl
             </Pressable>
           ))}
         </View>
+        {gifting ? (
+          <View style={styles.giftOptions}>
+            {[['rose', '🌹 Rose · 0,10 $'], ['coeur', '💜 Cœur · 0,50 $'], ['couronne', '👑 Couronne · 2,00 $']].map(([code, label]) => (
+              <Pressable key={code} style={styles.giftOption} onPress={() => offer(code, label)}>
+                <Text style={styles.pillText} translate={false}>{label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
         {notice ? <Text style={styles.notice}>{notice}</Text> : null}
         <View style={styles.bar}>
           <TextInput style={styles.input} value={text} onChangeText={setText} onSubmitEditing={send}
@@ -348,7 +369,7 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded, onCl
             </>
           ) : (
             <>
-              <Action icon="gift" label="Cadeaux" color="#8b5cf6" onPress={soon} />
+              <Action icon="gift" label="Cadeaux" color="#8b5cf6" onPress={() => setGifting((value) => !value)} />
               <Action icon="question" label="Questions" onPress={soon} />
               <Action icon="join" label={onStage ? 'Descendre' : asked ? 'Attente' : 'Rejoindre'} color="#1f7a8c" onPress={onStage ? leaveStage : asked ? undefined : askToJoin} />
             </>
@@ -390,6 +411,8 @@ const styles = StyleSheet.create({
   commentBody: { flexShrink: 1 },
   author: { color: '#b8bccd', fontSize: 11 },
   message: { color: '#fff', fontSize: 14 },
+  giftOptions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 6, marginBottom: 8 },
+  giftOption: { backgroundColor: 'rgba(139,92,246,0.8)', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 8 },
   notice: { color: '#fbbf24', fontSize: 12, marginTop: 6 },
   bar: { flexDirection: 'row', alignItems: 'flex-start', gap: 4, marginTop: 10 },
   input: { flex: 1, minWidth: 0, height: 46, color: '#fff', backgroundColor: glass, borderRadius: 14, borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', paddingHorizontal: 12, outlineStyle: 'none' },

@@ -99,6 +99,12 @@ export default function WalletScreen({ navigation }) {
         <TouchableOpacity style={styles.button} onPress={() => navigation.navigate('Admin')}>
           <Text style={styles.buttonText}>Administration</Text>
         </TouchableOpacity>
+        <TouchableOpacity style={styles.button} onPress={() => navigation.navigate('CreatorEarnings')}>
+          <Text style={styles.buttonText}>Revenus créateur</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.button} onPress={() => navigation.navigate('Store')}>
+          <Text style={styles.buttonText}>Crédits, retraits et Premium</Text>
+        </TouchableOpacity>
         <Text style={[styles.section, themeStyles.text]}>Gagner des récompenses</Text>
         {offers.length === 0 ? <Text style={themeStyles.secondaryText}>Aucune publicité rémunérée pour le moment.</Text> : null}
         {offers.map((offer) => (

@@ -373,7 +373,7 @@ export default function LiveCallScreen({ navigation, route }) {
   return (
     <>
       <StatusBar barStyle="light-content" backgroundColor="#0e101a" />
-      <CallView mode={mode} room={activeRoom} navigation={navigation} recipientId={recipientId} fallbackName={recipient.name}
+      <CallView mode={mode} room={activeRoom} navigation={navigation} recipientId={recipientId} fallbackName={recipient.name} callId={initialCallId || legacySessionId}
         connected={joined} statusText={statusText} seconds={callDuration}
         video={activeRoom ? <CallVideoStage room={activeRoom} onHasVideo={setHasVideo} /> : null}
         hasVideo={hasVideo || (mode === 'video' && joined)}
