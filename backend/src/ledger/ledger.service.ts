@@ -1,12 +1,13 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { DatabaseService } from '../database/database.service';
+import { FinancialNotifier } from './financial-notifier';
 import { AccountRef, PostRequest, accountKey, requestHash, validatePost } from './ledger.rules';
 
 /** Seul point d’écriture du registre. Aucune route HTTP : réservé au code serveur. */
 @Injectable()
 export class LedgerService {
-  constructor(private readonly db: DatabaseService) {}
+  constructor(private readonly db: DatabaseService, @Optional() private readonly notifier?: FinancialNotifier) {}
 
   async post(req: PostRequest): Promise<{ id: string; replayed: boolean }> {
     validatePost(req);
@@ -39,6 +40,7 @@ export class LedgerService {
         }
         return created.id;
       });
+      void this.notifier?.notify(req);
       return { id, replayed: false };
     } catch (error) {
       // Deux demandes identiques en même temps : la seconde relit la première.
