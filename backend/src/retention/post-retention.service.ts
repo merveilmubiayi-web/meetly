@@ -11,6 +11,8 @@ const MAX_BATCHES = 10;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MEDIA = /^tigris:\/\/(users\/([0-9a-f-]{36})\/[0-9a-f-]{36}\.[a-z0-9]{2,5})$/i;
 
+interface StoryRow { id: string; author_id: string; media_url: string | null; }
+
 interface Row {
   id: string;
   author_id: string;
@@ -60,7 +62,7 @@ export class PostRetentionService {
   @Cron(CronExpression.EVERY_HOUR)
   async purgePosts(now = new Date()) {
     const mode = this.mode();
-    const result = { mode, posts: 0, files: 0, failed: 0 };
+    const result = { mode, posts: 0, stories: 0, files: 0, failed: 0 };
     if (mode === 'off' || this.running) return result;
     this.running = true;
     try {
@@ -99,11 +101,56 @@ export class PostRetentionService {
           }
         }
       }
-      this.logger.log(`Purge des publications : ${JSON.stringify(result)}`);
+      const stories = await this.purgeStories(now, mode);
+      result.stories = stories.stories;
+      result.files += stories.files;
+      result.failed += stories.failed;
+      this.logger.log(`Purge des publications et stories : ${JSON.stringify(result)}`);
       return result;
     } finally {
       this.running = false;
     }
+  }
+
+  private async purgeStories(now: Date, mode: RetentionMode) {
+    const result = { stories: 0, files: 0, failed: 0 };
+    const cutoff = new Date(now.getTime() - POST_TTL_MS).toISOString();
+    const skip: string[] = [];
+    for (let batch = 0; batch < MAX_BATCHES; batch += 1) {
+      const exclude = skip.length ? `&id=not.in.(${skip.join(',')})` : '';
+      const rows = await this.rest<StoryRow[]>(
+        `stories?select=id,author_id,media_url&created_at=lt.${cutoff}`
+        + `&order=created_at.asc&limit=${BATCH}${exclude}`,
+      );
+      if (!rows.length) break;
+      if (mode === 'dry-run') {
+        result.stories = rows.length;
+        result.files = rows.filter((row) => {
+          const match = row.media_url?.match(MEDIA);
+          return Boolean(match && match[2].toLowerCase() === row.author_id.toLowerCase());
+        }).length;
+        break;
+      }
+      for (const row of rows) {
+        skip.push(row.id);
+        try {
+          const match = row.media_url?.match(MEDIA);
+          if (match && match[2].toLowerCase() === row.author_id.toLowerCase()) {
+            if (!(await this.usedElsewhere(row.id, row.media_url!, match[1]))) {
+              await this.media.deleteObject(match[1]);
+              await this.db.mediaAsset.deleteMany({ where: { storageKey: match[1] } });
+              result.files += 1;
+            }
+          }
+          await this.rest(`stories?id=eq.${row.id}`, 'DELETE');
+          result.stories += 1;
+        } catch (error) {
+          result.failed += 1;
+          this.logger.warn(`Story ${row.id} conservée : ${(error as Error).message}`);
+        }
+      }
+    }
+    return result;
   }
 
   /** Seuls les fichiers rangés au nom de l'auteur sont concernés : personne ne fait effacer ceux d'un autre. */
