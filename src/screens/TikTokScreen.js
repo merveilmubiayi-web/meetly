@@ -8,6 +8,7 @@ import Video from 'react-native-video'; // Composant vidéo natif ultra performa
 import SkeletonLoader from '../components/SkeletonLoader';
 import CommentsModal from '../components/CommentsModal';
 import { getAvatarUri } from '../constants/assets';
+import TranslatedContent from '../components/TranslatedContent';
 import { supabase } from '../lib/supabase';
 import { debounce } from '../utils/debounce';
 import { CommentIcon, HeartIcon, HomeIcon, ShareIcon } from '../components/icons';
@@ -320,7 +321,7 @@ export default function TikTokScreen({ navigation, route }) {
         {/* Overlay d'informations de l'auteur (Bas gauche) */}
         <View pointerEvents="none" style={styles.overlayContainer}>
           <Text style={styles.authorName}>@{item.authorName.replace(/\s+/g, '').toLowerCase()}</Text>
-          {item.caption ? <Text style={styles.captionText}>{item.caption}</Text> : null}
+          {item.caption ? <TranslatedContent text={item.caption} contentType="post" contentId={item.id} textStyle={styles.captionText} showToggle={false} /> : null}
           
           <View style={styles.musicRow}>
             <Text style={styles.musicIcon}>🎵</Text>

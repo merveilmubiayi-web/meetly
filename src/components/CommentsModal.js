@@ -12,7 +12,7 @@ import TranslatedContent from './TranslatedContent';
 
 export default function CommentsModal({ visible, post, onClose }) {
   const localizedAlert = useI18nAlert();
-  const { tFormat } = useI18n();
+  const { tFormat, language } = useI18n();
   const [comments, setComments] = useState([]);
   const [body, setBody] = useState('');
   const [playingId, setPlayingId] = useState(null);
@@ -88,7 +88,7 @@ export default function CommentsModal({ visible, post, onClose }) {
               />
             ) : <TranslatedContent text={comment.text || comment.body || ''} contentType="comment" contentId={comment.id} textStyle={styles.body} />}
             <View style={styles.commentFooter}>
-              <Text style={styles.date}>{new Date(comment.created_at).toLocaleString()}</Text>
+              <Text style={styles.date}>{new Date(comment.created_at).toLocaleString(language)}</Text>
               <TouchableOpacity onPress={() => setReplyTo({ id: comment.id, authorName: comment.authorName })}>
                 <Text style={styles.replyAction}>Répondre</Text>
               </TouchableOpacity>

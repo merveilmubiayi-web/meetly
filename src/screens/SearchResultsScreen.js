@@ -5,6 +5,7 @@ import { useI18nAlert } from '../i18n/useI18nAlert';
 import { I18nText as Text, I18nTextInput as TextInput, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
 import { SafeAreaView } from 'react-native-safe-area-context';
 import SkeletonLoader from '../components/SkeletonLoader';
+import TranslatedContent from '../components/TranslatedContent';
 import { getAvatarUri } from '../constants/assets';
 import { supabase } from '../lib/supabase';
 import { messagingApi } from '../services/messagingApi';
@@ -210,7 +211,7 @@ export default function SearchResultsScreen({ navigation, route }) {
             <Image source={{ uri: getAvatarUri(item.avatar, item.name) }} style={styles.avatar} accessibilityLabel={tFormat('Photo de profil de {name}', { name: item.name || tText('cet utilisateur') })} />
             <View style={styles.resultInfo}>
               <Text translate={false} style={styles.resultTitle}>{item.name}</Text>
-              <Text translate={false} style={styles.resultSubtitle}>{item.subtitle}</Text>
+              <Text style={styles.resultSubtitle}>{item.subtitle}</Text>
             </View>
           </TouchableOpacity>
           {!isCurrentUser ? (
@@ -243,8 +244,8 @@ export default function SearchResultsScreen({ navigation, route }) {
 
     return (
       <View style={styles.postCard}>
-        <Text translate={false} style={styles.postCaption}>{item.caption || tText('Publication')}</Text>
-        <Text translate={false} style={styles.postMeta}>{item.authorName || tText('Utilisateur')} • {item.type}</Text>
+        {item.caption ? <TranslatedContent text={item.caption} contentType="post" contentId={item.id} textStyle={styles.postCaption} /> : <Text style={styles.postCaption}>{tText('Publication')}</Text>}
+        <Text style={styles.postMeta}>{item.authorName || tText('Utilisateur')} • {tText(item.type === 'video' ? 'Vidéo' : item.type === 'image' ? 'Photo' : 'Publication')}</Text>
       </View>
     );
   };
@@ -309,7 +310,7 @@ export default function SearchResultsScreen({ navigation, route }) {
         contentContainerStyle={[styles.listContent, bottomPadding]}
         ListEmptyComponent={
           <View style={styles.emptyState}>
-            <Text style={styles.emptyText}>Aucun résultat pour “{searchText}”.</Text>
+            <Text style={styles.emptyText}>{tFormat('Aucun résultat pour “{query}”.', { query: searchText })}</Text>
           </View>
         }
       />

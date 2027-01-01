@@ -4,6 +4,7 @@ import Video from 'react-native-video';
 import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
 import { useThemeStyles } from '../constants/themeStyles';
 import SkeletonLoader from '../components/SkeletonLoader';
+import TranslatedContent from '../components/TranslatedContent';
 import { useI18n } from '../i18n/I18nContext';
 import { supabase } from '../lib/supabase';
 import { resolveMediaReference } from '../services/privateMedia';
@@ -75,7 +76,7 @@ export default function SavedPostsScreen({ navigation }) {
           {savedPosts.map((item) => (
             <View key={item.id} style={[styles.card, themeStyles.card]}>
               <Text style={styles.author}>{item.postAuthor || 'Auteur'}</Text>
-              <Text style={[styles.title, themeStyles.text]}>{item.postCaption || 'Publication sauvegardée'}</Text>
+              {item.postCaption ? <TranslatedContent text={item.postCaption} contentType="post" contentId={item.id} textStyle={[styles.title, themeStyles.text]} /> : <Text style={[styles.title, themeStyles.text]}>{tText('Publication sauvegardée')}</Text>}
               {item.postMedia && item.postMediaType === 'video' ? (
                 <Video source={{ uri: item.postMedia }} style={styles.media} controls resizeMode="cover" paused />
               ) : item.postMedia ? (

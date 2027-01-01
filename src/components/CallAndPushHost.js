@@ -81,12 +81,19 @@ export default function CallAndPushHost({ navigationRef, userId }) {
 
   useEffect(() => {
     if (!pushSupported || !userId) return undefined;
-    registerForPush();
+    const labels = {
+      notifications: tText('Notifications'),
+      messages: tText('Messages'),
+      calls: tText('Appels'),
+      reply: tText('Répondre'),
+      decline: tText('Refuser'),
+    };
+    registerForPush(labels);
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') registerForPush();
+      if (state === 'active') registerForPush(labels);
     });
     return () => sub.remove();
-  }, [userId]);
+  }, [userId, tText]);
 
   // Persistent Socket.IO events replace 4-second polling. A low-frequency fallback
   // reconciles state only while disconnected, and once when the app returns to foreground.
