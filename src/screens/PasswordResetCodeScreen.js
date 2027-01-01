@@ -30,26 +30,17 @@ export default function PasswordResetCodeScreen({ navigation, route }) {
       setError('Saisissez le code reçu par e-mail.');
       return;
     }
-    setLoading(true);
-    setError('');
-    try {
-      const { error: verifyError } = await supabase.auth.verifyOtp({ email, token: cleanCode, type: 'recovery' });
-      if (verifyError) throw verifyError;
-      navigation.replace('PasswordResetNewPassword', { email });
-    } catch (verifyError) {
-      setError(verifyError.message || 'Code incorrect ou expiré. Demandez un nouveau code.');
-    } finally {
-      setLoading(false);
-    }
+    navigation.navigate('PasswordResetNewPassword', { email, code: cleanCode, sentAt });
   };
 
   const resendCode = async () => {
     setLoading(true);
     setError('');
     try {
+      const nextSentAt = Date.now();
       const { error: sendError } = await supabase.auth.resetPasswordForEmail(email);
       if (sendError) throw sendError;
-      navigation.replace('PasswordResetCode', { email, sentAt: Date.now() });
+      navigation.replace('PasswordResetCode', { email, sentAt: nextSentAt });
       setCode('');
     } catch (sendError) {
       setError(sendError.message || 'Impossible de renvoyer le code.');
