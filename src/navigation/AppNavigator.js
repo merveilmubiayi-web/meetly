@@ -1,7 +1,7 @@
 import { CommonActions, createNavigationContainerRef, NavigationContainer } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
 import { useEffect, useState } from 'react';
-import { Animated, Platform, StyleSheet, View } from 'react-native';
+import { Animated, Linking, Platform, StyleSheet, View } from 'react-native';
 import BottomTabBar from '../components/BottomTabBar';
 import MeetlySplash from '../components/MeetlySplash';
 import CallAndPushHost from '../components/CallAndPushHost';
@@ -27,7 +27,7 @@ import LiveRoomScreen from '../screens/LiveRoomScreen';
 import LiveStreamScreen from '../screens/LiveStreamScreen';
 import LiveViewerScreen from '../screens/LiveViewerScreen';
 import LoginScreen from '../screens/LoginScreen';
-import PasswordResetCodeScreen from '../screens/PasswordResetCodeScreen';
+import { supabase } from '../lib/supabase';
 import PasswordResetNewPasswordScreen from '../screens/PasswordResetNewPasswordScreen';
 import NotificationScreen from '../screens/NotificationScreen';
 import ProfileScreen from '../screens/ProfileScreen';
@@ -83,7 +83,7 @@ function openTab(name) {
 }
 
 export default function AppNavigator() {
-  const { user, loading } = useAuth();
+  const { user, loading, beginPasswordRecovery } = useAuth();
   const { unreadCounts } = useApp();
   const { theme } = useThemeMode();
   const [fontsLoaded] = useFonts(
@@ -96,6 +96,44 @@ export default function AppNavigator() {
   );
 
   const [currentRoute, setCurrentRoute] = useState('HomeScreen');
+
+  useEffect(() => {
+    let active = true;
+    const handleRecoveryUrl = async (url) => {
+      if (!url || !url.includes('password-reset')) return;
+      try {
+        const parsed = new URL(url);
+        const params = new URLSearchParams(parsed.search);
+        const fragment = new URLSearchParams(parsed.hash.replace(/^#/, ''));
+        const code = params.get('code');
+        const tokenHash = params.get('token_hash') || fragment.get('token_hash');
+        const accessToken = fragment.get('access_token') || params.get('access_token');
+        const refreshToken = fragment.get('refresh_token') || params.get('refresh_token');
+        const type = params.get('type') || fragment.get('type');
+        if (type && type !== 'recovery') return;
+        beginPasswordRecovery();
+        if (code) {
+          const { error } = await supabase.auth.exchangeCodeForSession(code);
+          if (error) throw error;
+        } else if (tokenHash) {
+          const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: 'recovery' });
+          if (error) throw error;
+        } else if (accessToken && refreshToken) {
+          const { error } = await supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
+          if (error) throw error;
+        } else {
+          throw new Error('Lien de récupération invalide ou incomplet.');
+        }
+        if (active && navigationRef.isReady()) navigationRef.reset({ index: 0, routes: [{ name: 'PasswordResetNewPassword' }] });
+      } catch (error) {
+        console.warn('Password recovery link could not be handled:', error.message);
+        if (active && navigationRef.isReady()) navigationRef.reset({ index: 0, routes: [{ name: 'LoginScreen' }] });
+      }
+    };
+    Linking.getInitialURL().then(handleRecoveryUrl).catch(() => {});
+    const subscription = Linking.addEventListener('url', ({ url }) => handleRecoveryUrl(url));
+    return () => { active = false; subscription.remove(); };
+  }, [beginPasswordRecovery]);
   const [showSplash, setShowSplash] = useState(SHOULD_SHOW_MEETLY_SPLASH);
   const [introFinished, setIntroFinished] = useState(!SHOULD_SHOW_MEETLY_SPLASH);
   const [splashOpacity] = useState(() => new Animated.Value(1));
@@ -175,7 +213,6 @@ export default function AppNavigator() {
             <Stack.Navigator screenOptions={SCREEN_OPTIONS}>
               <Stack.Screen name="RecentAccounts" component={RecentAccountsScreen} />
               <Stack.Screen name="LoginScreen" component={LoginScreen} />
-              <Stack.Screen name="PasswordResetCode" component={PasswordResetCodeScreen} />
               <Stack.Screen name="PasswordResetNewPassword" component={PasswordResetNewPasswordScreen} />
               <Stack.Screen name="Register" component={RegisterScreen} />
             </Stack.Navigator>
