@@ -74,10 +74,16 @@ export default function LoginScreen({ navigation }) {
       setErrorText('Saisissez d’abord votre adresse e-mail.');
       return;
     }
-    const redirectTo = Platform.OS === 'web' ? window.location.origin : undefined;
-    const { error } = await supabase.auth.resetPasswordForEmail(normalized, { redirectTo });
-    if (error) setErrorText('Envoi impossible pour le moment. Réessayez.');
-    else localizedAlert('Mot de passe oublié', 'Si un compte existe, un e-mail vient d’être envoyé. Une fois connecté par ce lien, changez votre mot de passe dans les réglages.');
+    setLoading(true);
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(normalized);
+      if (error) throw error;
+      navigation.navigate('PasswordResetCode', { email: normalized, sentAt: Date.now() });
+    } catch (error) {
+      setErrorText('Envoi impossible pour le moment. Réessayez.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   // Compte à rebours en direct
