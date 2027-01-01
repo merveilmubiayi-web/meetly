@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useContext, useCallback, useEffect, useMemo, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../lib/supabase';
 import { presenceManager } from '../utils/presenceManager';
@@ -98,6 +98,8 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true);
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
 
+  const beginPasswordRecovery = useCallback(() => setIsPasswordRecovery(true), []);
+
   useEffect(() => {
     let mounted = true;
     const applySession = async (nextSession, authEvent) => {
@@ -142,7 +144,7 @@ export function AuthProvider({ children }) {
       user: isPasswordRecovery ? null : user,
       profile: isPasswordRecovery ? null : profile,
       isPasswordRecovery,
-      beginPasswordRecovery: () => setIsPasswordRecovery(true),
+      beginPasswordRecovery,
       loading,
       isAuthenticated: Boolean(user),
       signOut: async () => {
