@@ -360,7 +360,7 @@ export default function AccountSettingsScreen({ navigation, route }) {
           )}
           <View style={[styles.section, styles.dangerSection]}>
             <Text style={styles.sectionTitle}>Supprimer mon compte</Text>
-            <Text style={styles.sectionText}>Cette action supprime définitivement votre compte Meetly, votre profil, vos publications et les données associées. Elle ne peut pas être annulée.</Text>
+            <Text style={styles.sectionText}>Cette action supprime votre compte, vos données personnelles, vos publications et vos médias. Les écritures comptables peuvent être conservées sous forme anonymisée si la loi l’exige. Cette action est irréversible.</Text>
             {!confirmDelete ? (
               <TouchableOpacity style={styles.dangerButton} onPress={() => setConfirmDelete(true)}>
                 <Text style={styles.dangerButtonText}>Demander la suppression du compte</Text>
