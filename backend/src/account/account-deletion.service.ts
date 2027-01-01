@@ -10,7 +10,7 @@ export class AccountDeletionService {
   ) {}
 
   async deleteAccount(userId: string): Promise<{ success: true; financialRecordsRetained: true }> {
-    const supabaseUrl = process.env.SUPABASE_URL?.replace(/\/$/, '');
+    const supabaseUrl = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
     const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
     if (!supabaseUrl || !serviceKey) {
       throw new ServiceUnavailableException('Account deletion is not configured');
