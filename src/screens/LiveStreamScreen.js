@@ -19,6 +19,10 @@ export default function LiveStreamScreen({ navigation }) {
   const [category, setCategory] = useState('talk');
   const [facing, setFacing] = useState('user');
   const [micOn, setMicOn] = useState(true);
+  const [commentsEnabled, setCommentsEnabled] = useState(true);
+  const [shareOnFeed, setShareOnFeed] = useState(false);
+  const [followersOnly, setFollowersOnly] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [followers, setFollowers] = useState(null);
   const soon = () => localizedAlert('Meetly', 'Bientôt disponible.');
 
@@ -27,7 +31,7 @@ export default function LiveStreamScreen({ navigation }) {
     supabase.auth.getUser().then(async ({ data }) => {
       if (!data?.user) return;
       const { count } = await supabase.from('follows').select('follower_id', { count: 'exact', head: true })
-        .eq('following_id', data.user.id).eq('status', 'accepted');
+        .eq('following_id', data.user.id).eq('status', 'ACCEPTED');
       if (active) setFollowers(count || 0);
     });
     return () => { active = false; };
@@ -50,12 +54,23 @@ export default function LiveStreamScreen({ navigation }) {
       const room = `live_${Crypto.randomUUID()}`;
       const { data: session, error } = await supabase
         .from('call_sessions')
-        .insert({ room_name: room, initiated_by: user.id, call_type: 'live', status: 'started', title: title.trim() || null, category })
+        .insert({ room_name: room, initiated_by: user.id, call_type: 'live', status: 'started', title: title.trim() || null, category, ...(followersOnly ? { audience: 'followers' } : {}) })
         .select('id')
         .single();
       if (error) throw error;
 
-      navigation.replace('LiveRoomScreen', { room, isHost: true, callSessionId: session.id, facing, micOn });
+      if (shareOnFeed) {
+        const link = `https://meetly-mocha.vercel.app/?live=${encodeURIComponent(room)}`;
+        const { error: shareError } = await supabase.from('posts').insert({
+          author_id: user.id,
+          text: [`🔴 En direct sur Meetly`, title.trim(), link].filter(Boolean).join('\n'),
+          visibility: followersOnly ? 'FOLLOWERS' : 'PUBLIC',
+        });
+        // Le direct démarre même si la publication échoue.
+        if (shareError) localizedAlert('Meetly', 'Le live démarre, mais le partage sur le fil a échoué.');
+      }
+
+      navigation.replace('LiveRoomScreen', { room, isHost: true, callSessionId: session.id, facing, micOn, commentsEnabled });
     } catch (error) {
       localizedAlert('Live indisponible', error.message);
     } finally {
@@ -75,8 +90,19 @@ export default function LiveStreamScreen({ navigation }) {
       <View style={styles.header}>
         <TouchableOpacity style={styles.headerButton} onPress={() => navigation.goBack()} accessibilityLabel="Retour"><Text style={styles.headerIcon} translate={false}>‹</Text></TouchableOpacity>
         <Text style={styles.headerTitle}>Préparer le Live</Text>
-        <TouchableOpacity style={styles.headerButton} onPress={soon} accessibilityLabel="Réglages"><Text style={styles.gear} translate={false}>⚙</Text></TouchableOpacity>
+        <TouchableOpacity style={styles.headerButton} onPress={() => setSettingsOpen((value) => !value)} accessibilityLabel="Réglages"><Text style={styles.gear} translate={false}>⚙</Text></TouchableOpacity>
       </View>
+      {settingsOpen ? (
+        <View style={{ padding: 12 }}>
+          {[
+            [`Commentaires : ${commentsEnabled ? 'activés' : 'désactivés'}`, () => setCommentsEnabled((v) => !v)],
+            [`Audience : ${followersOnly ? 'abonnés' : 'public'}`, () => setFollowersOnly((v) => !v)],
+            [`Partage sur le fil : ${shareOnFeed ? 'oui' : 'non'}`, () => setShareOnFeed((v) => !v)],
+          ].map(([label, action]) => (
+            <TouchableOpacity key={label} style={{ paddingVertical: 10 }} onPress={action}><Text style={styles.cardTitle}>{label}</Text></TouchableOpacity>
+          ))}
+        </View>
+      ) : null}
       <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 16 }]} keyboardShouldPersistTaps="handled">
         <View style={styles.preview}>
           <View style={StyleSheet.absoluteFill}><CameraPreview facing={facing} style={styles.fill} /></View>
@@ -104,16 +130,16 @@ export default function LiveStreamScreen({ navigation }) {
           </TouchableOpacity>
 
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.options}>
-            {option('Audience', 'Public', soon)}
+            {option('Audience', followersOnly ? 'Abonnés' : 'Public', () => setFollowersOnly((value) => !value))}
             {option('Micro', micOn ? 'Activé' : 'Coupé', () => setMicOn((value) => !value))}
-            {option('Commentaires', 'Activés', soon)}
-            {option('Partager sur le fil', 'Bientôt', soon)}
+            {option('Commentaires', commentsEnabled ? 'Activés' : 'Désactivés', () => setCommentsEnabled((value) => !value))}
+            {option('Partager sur le fil', shareOnFeed ? 'Oui' : 'Non', () => setShareOnFeed((value) => !value))}
           </ScrollView>
 
           <TouchableOpacity style={[styles.start, gradientStyle, starting && styles.disabled]} onPress={start} disabled={starting}>
             <Text style={styles.startText}>{starting ? 'Connexion…' : '◉  DÉMARRER LE DIRECT'}</Text>
           </TouchableOpacity>
-          <Text style={styles.footer}>{followers === null ? 'Votre direct sera visible par la communauté Meetly.' : `Votre direct sera visible par vos ${followers} abonnés et la communauté Meetly.`}</Text>
+          <Text style={styles.footer}>{followersOnly ? `Votre direct sera réservé à vos ${followers ?? ''} abonnés.` : followers === null ? 'Votre direct sera visible par la communauté Meetly.' : `Votre direct sera visible par vos ${followers} abonnés et la communauté Meetly.`}</Text>
         </View>
       </ScrollView>
     </View>
