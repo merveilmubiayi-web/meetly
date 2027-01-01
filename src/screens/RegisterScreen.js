@@ -20,21 +20,19 @@ export default function RegisterScreen({ navigation }) {
   const [loading, setLoading] = useState(false);
   WebBrowser.maybeCompleteAuthSession();
 
-  const handleGoogleLogin = async ({ testMode = false } = {}) => {
+  const handleGoogleLogin = async ({ testMode = false, provider = 'google' } = {}) => {
+    const label = { google: 'Google', apple: 'Apple', facebook: 'Facebook' }[provider];
     setLoading(true);
     try {
       const redirectTo = getGoogleRedirectUri();
       __DEV__ && console.warn('[Google OAuth test]', { testMode, redirectTo });
 
       const { data, error } = await supabase.auth.signInWithOAuth({
-        provider: 'google',
+        provider,
         options: {
           redirectTo,
           skipBrowserRedirect: true,
-          queryParams: {
-            access_type: 'offline',
-            prompt: 'consent',
-          },
+          queryParams: provider === 'google' ? { access_type: 'offline', prompt: 'consent' } : undefined,
         },
       });
 
@@ -57,14 +55,14 @@ export default function RegisterScreen({ navigation }) {
       if (result.type === 'success') {
         const sessionReady = await completeNativeGoogleSession(result);
         if (!sessionReady) {
-          localizedAlert('Connexion Google', 'Le retour de Google a été reçu, mais la session n’a pas pu être finalisée.');
+          localizedAlert(`Connexion ${label}`, 'Le retour a été reçu, mais la session n’a pas pu être finalisée.');
         }
       } else if (result.type === 'cancel') {
-        localizedAlert('Connexion Google', 'La connexion a été annulée.');
+        localizedAlert(`Connexion ${label}`, 'La connexion a été annulée.');
       }
     } catch (error) {
       console.error('Supabase Google login error', error);
-      localizedAlert('Connexion Google impossible', error.message || 'Configure Google dans Supabase Authentication > Providers.');
+      localizedAlert(`Connexion ${label} impossible`, error.message || 'Ce mode de connexion n’est pas encore activé.');
     } finally {
       setLoading(false);
     }
@@ -164,7 +162,7 @@ export default function RegisterScreen({ navigation }) {
       <PrimaryButton onPress={handleRegister} disabled={loading}>
         {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>Créer mon compte</Text>}
       </PrimaryButton>
-      <SocialRow onGoogle={() => handleGoogleLogin()} onSoon={() => localizedAlert('Meetly', 'Bientôt disponible.')} disabled={loading} />
+      <SocialRow onGoogle={() => handleGoogleLogin()} onApple={() => handleGoogleLogin({ provider: 'apple' })} onFacebook={() => handleGoogleLogin({ provider: 'facebook' })} disabled={loading} />
       <TouchableOpacity style={styles.bottom} onPress={() => navigation.navigate('LoginScreen')}>
         <Text style={styles.bottomText}>Déjà inscrit ? <Text style={styles.link}>Se connecter</Text></Text>
       </TouchableOpacity>
