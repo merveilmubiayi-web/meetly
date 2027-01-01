@@ -75,10 +75,11 @@ export default function LoginScreen({ navigation }) {
       return;
     }
     setLoading(true);
+    const sentAt = Date.now();
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(normalized);
       if (error) throw error;
-      navigation.navigate('PasswordResetCode', { email: normalized, sentAt: Date.now() });
+      navigation.navigate('PasswordResetCode', { email: normalized, sentAt });
     } catch (error) {
       setErrorText('Envoi impossible pour le moment. Réessayez.');
     } finally {
