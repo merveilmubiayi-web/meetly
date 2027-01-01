@@ -25,8 +25,8 @@ export default function PasswordResetCodeScreen({ navigation, route }) {
       setError('Ce code a expiré. Demandez un nouveau code.');
       return;
     }
-    const cleanCode = code.replace(/\\s/g, '');
-    if (!/^\\d{6,8}$/.test(cleanCode)) {
+    const cleanCode = code.replace(/\s/g, '');
+    if (!/^\d{6,8}$/.test(cleanCode)) {
       setError('Saisissez le code reçu par e-mail.');
       return;
     }
