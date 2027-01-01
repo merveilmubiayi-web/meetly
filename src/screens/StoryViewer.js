@@ -1,10 +1,11 @@
 import Video from 'react-native-video';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Dimensions, Image, PanResponder, Platform, StatusBar, StyleSheet, View } from 'react-native';
 import { I18nText as Text, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
 import { supabase } from '../lib/supabase';
 import { resolveMediaReference } from '../services/privateMedia';
 import TranslatedContent from '../components/TranslatedContent';
+import SponsoredCard from '../components/SponsoredCard';
 
 const { width } = Dimensions.get('window');
 const DEFAULT_ADVANCE_MS = 5000;
@@ -21,6 +22,8 @@ export default function StoryViewer({ navigation, route }) {
   const [storyDurationMs, setStoryDurationMs] = useState(DEFAULT_ADVANCE_MS);
   const [currentUser, setCurrentUser] = useState(null);
   const [reactions, setReactions] = useState([]);
+  const [showAd, setShowAd] = useState(false);
+  const leave = useCallback(() => navigation.goBack(), [navigation]);
   const reactionSequenceRef = useRef(0);
 
   const addReaction = async () => {
@@ -161,6 +164,8 @@ export default function StoryViewer({ navigation, route }) {
     // animate transition
     fadeOutCurrent(() => {
       if (index < stories.length - 1) setIndex((i) => i + 1);
+      // Une annonce après la dernière story ; sans annonce, on sort tout de suite.
+      else if (currentUser?.id) { stopProgress(); setShowAd(true); }
       else navigation.goBack();
     });
   }
@@ -190,6 +195,15 @@ export default function StoryViewer({ navigation, route }) {
 
   const story = stories[index];
   const progressWidth = progress.interpolate({ inputRange: [0, 1], outputRange: [0, width] });
+
+  if (showAd) {
+    return (
+      <View style={[styles.container, { justifyContent: 'center' }]}>
+        <SponsoredCard userId={currentUser?.id} placement="story" focused onEmpty={leave} />
+        <TouchableOpacity onPress={leave} style={{ alignSelf: 'center', padding: 16 }}><Text style={{ color: '#fff' }}>Fermer</Text></TouchableOpacity>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.container} {...panResponder.panHandlers}>
