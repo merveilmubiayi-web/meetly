@@ -31,7 +31,7 @@ export default function LiveRoomScreen({ navigation, route }) {
   const [status, setStatus] = useState('Préparation du live…');
   const [tracks, setTracks] = useState([]);
   const [error, setError] = useState(null);
-  const { facing = 'user', micOn = true } = route?.params || {};
+  const { facing = 'user', micOn = true, commentsEnabled = true } = route?.params || {};
   const [muted, setMuted] = useState(!micOn);
   const [cameraEnabled, setCameraEnabled] = useState(isHost);
   const [leaving, setLeaving] = useState(false);
@@ -156,7 +156,7 @@ export default function LiveRoomScreen({ navigation, route }) {
         {!videos.length && <Text style={styles.waiting}>En attente du flux vidéo…</Text>}
       </View>
       {liveRoom ? (
-        <LiveInteractions room={liveRoom} roomName={roomName} isHost={isHost} onEnded={onEnded} onClose={leave}
+        <LiveInteractions room={liveRoom} commentsEnabled={commentsEnabled} roomName={roomName} isHost={isHost} onEnded={onEnded} onClose={leave}
           hostControls={isHost ? { muted, cameraEnabled, toggleMic, toggleCamera } : null} />
       ) : null}
       <View style={styles.audio}>
