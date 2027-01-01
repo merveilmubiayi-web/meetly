@@ -1,6 +1,8 @@
 import * as WebBrowser from 'expo-web-browser';
+import * as LocalAuthentication from 'expo-local-authentication';
+import * as SecureStore from 'expo-secure-store';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Image, KeyboardAvoidingView, Linking, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, KeyboardAvoidingView, Linking, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { useI18nAlert } from '../i18n/useI18nAlert';
 import { I18nText as Text, I18nTextInput as TextInput, I18nTouchableOpacity as TouchableOpacity } from "../components/I18nText";
@@ -66,7 +68,85 @@ export default function LoginScreen({ navigation }) {
   const [showPassword, setShowPassword] = useState(false);
   WebBrowser.maybeCompleteAuthSession();
 
-  const soon = () => localizedAlert('Meetly', 'Bientôt disponible.');
+
+  const BIOMETRIC_SESSION_KEY = 'meetly.biometric.session.v1';
+
+  const saveBiometricSession = async (session) => {
+    if (Platform.OS === 'web' || !session?.access_token || !session?.refresh_token) return;
+    const hardware = await LocalAuthentication.hasHardwareAsync();
+    const enrolled = await LocalAuthentication.isEnrolledAsync();
+    if (!hardware || !enrolled) return;
+    Alert.alert(
+      'Activer la connexion biométrique ?',
+      Platform.OS === 'ios'
+        ? 'Utilisez Face ID ou Touch ID pour vous reconnecter rapidement à Meetly sur cet iPhone.'
+        : 'Utilisez votre empreinte ou la reconnaissance faciale pour vous reconnecter rapidement à Meetly.',
+      [
+        { text: 'Plus tard', style: 'cancel' },
+        {
+          text: 'Activer',
+          onPress: async () => {
+            try {
+              const result = await LocalAuthentication.authenticateAsync({
+                promptMessage: 'Confirmer l’activation de la connexion biométrique',
+                cancelLabel: 'Annuler',
+                disableDeviceFallback: false,
+              });
+              if (!result.success) return;
+              await SecureStore.setItemAsync(BIOMETRIC_SESSION_KEY, JSON.stringify({
+                access_token: session.access_token,
+                refresh_token: session.refresh_token,
+              }));
+              localizedAlert('Connexion biométrique activée', 'Vous pourrez utiliser la biométrie sur cet appareil pour vous connecter à Meetly.');
+            } catch (error) {
+              console.warn('Biometric setup failed:', error?.message);
+              localizedAlert('Activation impossible', 'La connexion biométrique n’a pas pu être activée sur cet appareil.');
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const handleBiometricLogin = async () => {
+    if (Platform.OS === 'web' || loading) return;
+    setLoading(true);
+    try {
+      const stored = await SecureStore.getItemAsync(BIOMETRIC_SESSION_KEY);
+      if (!stored) {
+        localizedAlert('Connexion biométrique non activée', 'Connectez-vous d’abord avec votre mot de passe, puis acceptez l’activation de la biométrie proposée par Meetly.');
+        return;
+      }
+      const hardware = await LocalAuthentication.hasHardwareAsync();
+      const enrolled = await LocalAuthentication.isEnrolledAsync();
+      if (!hardware || !enrolled) {
+        localizedAlert('Biométrie indisponible', 'Configurez Face ID, Touch ID ou une empreinte dans les réglages de votre appareil.');
+        return;
+      }
+      const result = await LocalAuthentication.authenticateAsync({
+        promptMessage: Platform.OS === 'ios' ? 'Se connecter à Meetly avec Face ID' : 'Se connecter à Meetly avec la biométrie',
+        cancelLabel: 'Annuler',
+        disableDeviceFallback: false,
+      });
+      if (!result.success) return;
+      const tokens = JSON.parse(stored);
+      const { error } = await supabase.auth.setSession({
+        access_token: tokens.access_token,
+        refresh_token: tokens.refresh_token,
+      });
+      if (error) {
+        await SecureStore.deleteItemAsync(BIOMETRIC_SESSION_KEY);
+        throw error;
+      }
+      await registerLoginSuccess(email.trim().toLowerCase());
+    } catch (error) {
+      console.warn('Biometric login failed:', error?.message);
+      localizedAlert('Connexion biométrique impossible', 'Reconnectez-vous avec votre adresse e-mail et votre mot de passe. Vous pourrez réactiver la biométrie ensuite.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
 
   const handleForgotPassword = async () => {
     const normalized = email.trim().toLowerCase();
@@ -189,6 +269,8 @@ export default function LoginScreen({ navigation }) {
       if (error) throw error;
 
       await registerLoginSuccess(normalizedEmail);
+      const { data: sessionData } = await supabase.auth.getSession();
+      await saveBiometricSession(sessionData?.session);
       // AppNavigator bascule tout seul vers HomeScreen dès que la session existe
     } catch (error) {
       console.warn('Login error:', error?.code, error?.message);
@@ -267,7 +349,7 @@ export default function LoginScreen({ navigation }) {
           <TouchableOpacity style={[styles.primary, gradientStyle, loginDisabled && styles.disabled]} onPress={handleLogin} disabled={loginDisabled}>
             {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>Se connecter</Text>}
           </TouchableOpacity>
-          <TouchableOpacity style={styles.faceId} onPress={soon}><Text style={styles.faceIdText}>Se connecter avec Face ID</Text></TouchableOpacity>
+          {Platform.OS !== 'web' ? <TouchableOpacity style={styles.faceId} onPress={handleBiometricLogin} disabled={loading}><Text style={styles.faceIdText}>{Platform.OS === 'ios' ? 'Se connecter avec Face ID / Touch ID' : 'Se connecter avec empreinte / visage'}</Text></TouchableOpacity> : null}
 
           <View style={styles.separator}>
             <View style={styles.rule} /><Text style={styles.separatorText}>ou continuer avec</Text><View style={styles.rule} />
