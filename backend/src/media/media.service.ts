@@ -245,7 +245,7 @@ export class MediaService {
 
   /** URL courte durée pour un fichier publicitaire dont la propriété a déjà été vérifiée. */
   readUrl(key: string): string {
-    if (!key.startsWith('users/') || key.includes('..') || key.includes('\\') || key.length > 512) {
+    if (typeof key !== 'string' || !key.startsWith('users/') || key.includes('..') || key.includes('\\') || key.length > 512) {
       throw new NotFoundException('Media object not found');
     }
     return this.presign('GET', key);
@@ -253,7 +253,7 @@ export class MediaService {
 
   /** Suppression utilisée par la purge serveur après contrôle des références partagées. */
   async deleteObject(key: string): Promise<void> {
-    if (!key.startsWith('users/') || key.includes('..') || key.includes('\\') || key.length > 512) {
+    if (typeof key !== 'string' || !key.startsWith('users/') || key.includes('..') || key.includes('\\') || key.length > 512) {
       throw new NotFoundException('Media object not found');
     }
     const response = await fetch(this.presign('DELETE', key), { method: 'DELETE' });
@@ -263,7 +263,7 @@ export class MediaService {
   }
 
   async createDownloadUrl(userId: string, key: string, supabaseAccessToken?: string) {
-    if (!key.startsWith('users/') || key.includes('..') || key.includes('\\') || key.length > 512) {
+    if (typeof key !== 'string' || !key.startsWith('users/') || key.includes('..') || key.includes('\\') || key.length > 512) {
       throw new NotFoundException('Media object not found');
     }
     const asset = await this.database.mediaAsset.findFirst({
