@@ -10,6 +10,7 @@ export class MissionsController {
 
   @Get('missions') available(@Req() r: Req_) { return this.missions.available(r.authUser!.userId); }
   @Get('missions/mine') mine(@Req() r: Req_) { return this.missions.mine(r.authUser!.userId); }
+  @Get('missions/:id/results') results(@Req() r: Req_, @Param('id', ParseUUIDPipe) id: string) { return this.missions.results(r.authUser!.userId, id); }
   @Get('admin/missions') toReview(@Req() r: Req_) { return this.missions.pendingReview(r.authUser!.userId); }
   @Post('missions') create(@Req() r: Req_, @Body() dto: CreateMissionDto) { return this.missions.create(r.authUser!.userId, dto); }
   @Post('missions/:id/submit') submit(@Req() r: Req_, @Param('id', ParseUUIDPipe) id: string) { return this.missions.submit(r.authUser!.userId, id); }
