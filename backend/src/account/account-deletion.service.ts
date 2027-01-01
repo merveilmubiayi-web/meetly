@@ -9,8 +9,8 @@ export class AccountDeletionService {
     private readonly media: MediaService,
   ) {}
 
-  async deleteAccount(userId: string): Promise<{ success: true }> {
-    const supabaseUrl = process.env.SUPABASE_URL?.replace(/\\/$/, '');
+  async deleteAccount(userId: string): Promise<{ success: true; financialRecordsRetained: true }> {
+    const supabaseUrl = process.env.SUPABASE_URL?.replace(/\/$/, '');
     const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
     if (!supabaseUrl || !serviceKey) {
       throw new ServiceUnavailableException('Account deletion is not configured');
@@ -20,7 +20,7 @@ export class AccountDeletionService {
       where: { ownerId: userId },
       select: { storageKey: true },
     });
-    // Keep the account intact if any owned object cannot be removed.
+    // Do not proceed if private media cannot be deleted from Tigris.
     for (const asset of assets) await this.media.deleteObject(asset.storageKey);
 
     const response = await fetch(`${supabaseUrl}/auth/v1/admin/users/${encodeURIComponent(userId)}`, {
@@ -32,8 +32,58 @@ export class AccountDeletionService {
       throw new ServiceUnavailableException('The identity provider could not delete the account');
     }
 
-    // Prisma relations on User are configured with cascading deletes.
-    await this.database.user.delete({ where: { id: userId } });
-    return { success: true };
+    // Financial ledgers and advertiser campaigns are retained for accounting
+    // integrity. The user record is anonymized because those records reference it.
+    await this.database.$transaction(async (tx) => {
+      const [posts, comments, messages, stories] = await Promise.all([
+        tx.post.findMany({ where: { authorId: userId }, select: { id: true } }),
+        tx.comment.findMany({ where: { authorId: userId }, select: { id: true } }),
+        tx.message.findMany({ where: { senderId: userId }, select: { id: true } }),
+        tx.story.findMany({ where: { authorId: userId }, select: { id: true } }),
+      ]);
+      const contentIds = [...posts, ...comments, ...messages, ...stories].map((row) => row.id);
+      if (contentIds.length) {
+        await tx.contentTranslation.deleteMany({ where: { contentId: { in: contentIds } } });
+      }
+
+      await tx.message.deleteMany({ where: { senderId: userId } });
+      await tx.comment.deleteMany({ where: { authorId: userId } });
+      await tx.post.deleteMany({ where: { authorId: userId } });
+      await tx.story.deleteMany({ where: { authorId: userId } });
+      await tx.conversationMember.deleteMany({ where: { userId } });
+      await tx.messageReceipt.deleteMany({ where: { userId } });
+      await tx.storyView.deleteMany({ where: { viewerId: userId } });
+      await tx.postReaction.deleteMany({ where: { userId } });
+      await tx.postBookmark.deleteMany({ where: { userId } });
+      await tx.follow.deleteMany({ where: { OR: [{ followerId: userId }, { followingId: userId }] } });
+      await tx.userBlock.deleteMany({ where: { OR: [{ blockerId: userId }, { blockedId: userId }] } });
+      await tx.callParticipant.deleteMany({ where: { userId } });
+      await tx.call.deleteMany({ where: { startedById: userId } });
+      await tx.pushToken.deleteMany({ where: { userId } });
+      await tx.userSession.deleteMany({ where: { userId } });
+      await tx.mediaAsset.deleteMany({ where: { ownerId: userId } });
+      await tx.advertiser.updateMany({
+        where: { userId },
+        data: { companyName: 'Compte supprimé', description: null, website: null, verified: false },
+      });
+      await tx.user.update({
+        where: { id: userId },
+        data: {
+          email: `deleted+${userId}@deleted.meetly.invalid`,
+          displayName: 'Compte supprimé',
+          username: null,
+          phoneNumber: null,
+          avatarUrl: null,
+          coverUrl: null,
+          bio: '',
+          region: null,
+          isPublic: false,
+          isVerified: false,
+          lastSeen: null,
+        },
+      });
+    });
+
+    return { success: true, financialRecordsRetained: true };
   }
 }
