@@ -883,7 +883,7 @@ export default function HomeScreen({ navigation, route }) {
           </TouchableOpacity>
         </View>
       </View>
-      {index === Math.min(2, posts.length - 1) ? <SponsoredCard userId={supabaseUserId} focused={isFocused} /> : null}
+      {index === Math.min(2, posts.length - 1) ? <SponsoredCard userId={supabaseUserId} postId={item.id} focused={isFocused} /> : null}
       </>
     );
   };
