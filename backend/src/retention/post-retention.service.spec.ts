@@ -39,6 +39,23 @@ describe('PostRetentionService', () => {
     expect(media.deleteObject).not.toHaveBeenCalled();
   });
 
+  it('efface les stories de plus de 30 jours et leurs fichiers Tigris', async () => {
+    let storyServed = false;
+    fetchMock = jest.spyOn(global, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      let body: unknown = [];
+      if (url.includes('stories?') && url.includes('order=created_at') && !url.includes('id=not.in')) {
+        body = storyServed ? [] : [{ id: 's1', author_id: author, media_url: file(author) }];
+        storyServed = true;
+      }
+      if (init?.method === 'DELETE') body = null;
+      return { ok: true, status: 200, json: async () => body } as Response;
+    });
+    await expect(service.purgePosts()).resolves.toMatchObject({ stories: 1, files: 1 });
+    expect(media.deleteObject).toHaveBeenCalledWith('users/' + author + '/33333333-3333-3333-3333-333333333333.jpg');
+    expect(fetchMock.mock.calls.some(([url, init]) => String(url).includes('stories?id=eq.s1') && init?.method === 'DELETE')).toBe(true);
+  });
+
   it('n’efface rien en mode essai', async () => {
     env.RETENTION_POSTS_MODE = 'dry-run';
     answer([post(file(author))]);
