@@ -96,10 +96,12 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
 
   useEffect(() => {
     let mounted = true;
-    const applySession = async (nextSession) => {
+    const applySession = async (nextSession, authEvent) => {
+      if (authEvent === 'SIGNED_OUT') setIsPasswordRecovery(false);
       if (!mounted) return;
       setSession(nextSession || null);
       setUser(nextSession?.user || null);
@@ -125,8 +127,8 @@ export function AuthProvider({ children }) {
     };
 
     supabase.auth.getSession().then(({ data }) => applySession(data.session));
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) =>
-      applySession(nextSession)
+    const { data: listener } = supabase.auth.onAuthStateChange((event, nextSession) =>
+      applySession(nextSession, event)
     );
     return () => {
       mounted = false;
@@ -137,8 +139,10 @@ export function AuthProvider({ children }) {
   const value = useMemo(
     () => ({
       session,
-      user,
-      profile,
+      user: isPasswordRecovery ? null : user,
+      profile: isPasswordRecovery ? null : profile,
+      isPasswordRecovery,
+      beginPasswordRecovery: () => setIsPasswordRecovery(true),
       loading,
       isAuthenticated: Boolean(user),
       signOut: async () => {
@@ -153,7 +157,7 @@ export function AuthProvider({ children }) {
         return nextProfile;
       },
     }),
-    [session, user, profile, loading]
+    [session, user, profile, loading, isPasswordRecovery]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
