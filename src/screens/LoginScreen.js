@@ -77,9 +77,11 @@ export default function LoginScreen({ navigation }) {
     setLoading(true);
     const sentAt = Date.now();
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(normalized);
+      const { error } = await supabase.auth.resetPasswordForEmail(normalized, {
+        redirectTo: 'meetlyneuf://password-reset',
+      });
       if (error) throw error;
-      navigation.navigate('PasswordResetCode', { email: normalized, sentAt });
+      localizedAlert('Meetly', 'Un lien de récupération vient de vous être envoyé. Ouvrez-le pour choisir votre nouveau mot de passe.');
     } catch (error) {
       setErrorText('Envoi impossible pour le moment. Réessayez.');
     } finally {
