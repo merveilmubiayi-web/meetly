@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import type { AdCampaign, CampaignStatus } from '@prisma/client';
 import { DatabaseService } from '../database/database.service';
 import { LedgerService } from '../ledger/ledger.service';
+import { ownsAsset } from './ad-asset';
 import { CreateAdvertiserDto, CreateCampaignDto } from './ads.dto';
 
 const CURRENCY = 'USD';
@@ -36,6 +37,7 @@ export class AdsService {
   async createCampaign(userId: string, dto: CreateCampaignDto) {
     const advertiser = await this.advertiser(userId);
     if (dto.endsAt <= dto.startsAt || dto.endsAt <= new Date()) throw new BadRequestException('Période invalide');
+    if (!ownsAsset(dto.imageUrl, userId) || !ownsAsset(dto.videoUrl, userId)) throw new BadRequestException('Fichier non autorisé');
     return view(await this.db.adCampaign.create({
       data: {
         advertiserId: advertiser.id, name: dto.name, currency: CURRENCY,
