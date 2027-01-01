@@ -13,7 +13,6 @@ import { getAvatarUri } from '../constants/assets';
 import { sendGift } from '../services/paymentsApi';
 import { categoryLabel } from './liveCategories';
 import { MAX_TEXT, createLimiter, decodeLiveEvent, encodeLiveEvent } from '../utils/liveEvents';
-import { sendGift } from '../services/paymentsApi';
 
 const TOPIC = 'meetly.live';
 const VISIBLE_COMMENTS = 4;

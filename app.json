@@ -56,6 +56,13 @@
           "cameraPermission": "Meetly utilise la caméra pour les appels vidéo et les lives.",
           "microphonePermission": "Meetly utilise le microphone pour les appels et les lives."
         }
+      ],
+      [
+        "react-native-google-mobile-ads",
+        {
+          "androidAppId": "ca-app-pub-6324756642814670~3005366737",
+          "iosAppId": "ca-app-pub-6324756642814670~2061675525"
+        }
       ]
     ],
     "extra": {
