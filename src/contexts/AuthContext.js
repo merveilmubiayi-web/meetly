@@ -1,5 +1,6 @@
 import { createContext, useContext, useCallback, useEffect, useMemo, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as SecureStore from 'expo-secure-store';
 import { supabase } from '../lib/supabase';
 import { presenceManager } from '../utils/presenceManager';
 import { unregisterPush } from '../utils/pushNotifications';
@@ -103,7 +104,22 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     let mounted = true;
     const applySession = async (nextSession, authEvent) => {
-      if (authEvent === 'SIGNED_OUT') setIsPasswordRecovery(false);
+      if (authEvent === 'SIGNED_OUT') {
+        setIsPasswordRecovery(false);
+        await SecureStore.deleteItemAsync('meetly.biometric.session.v1').catch(() => undefined);
+      } else if (nextSession?.access_token && nextSession?.refresh_token) {
+        try {
+          const biometricEnabled = await SecureStore.getItemAsync('meetly.biometric.session.v1');
+          if (biometricEnabled) {
+            await SecureStore.setItemAsync('meetly.biometric.session.v1', JSON.stringify({
+              access_token: nextSession.access_token,
+              refresh_token: nextSession.refresh_token,
+            }));
+          }
+        } catch (error) {
+          console.warn('Biometric session refresh could not be saved:', error?.message);
+        }
+      }
       if (!mounted) return;
       setSession(nextSession || null);
       setUser(nextSession?.user || null);
