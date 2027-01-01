@@ -7,13 +7,15 @@ export default function AdminScreen({ navigation }) {
   const alert = useI18nAlert();
   const [data, setData] = useState(undefined);
   const [busy, setBusy] = useState(false);
+  const [stats, setStats] = useState(null);
+  useEffect(() => { backendGet('/admin/stats').then(setStats).catch(() => {}); }, []);
 
   const load = useCallback(async () => {
     try {
-      const [campaigns, missions, participations] = await Promise.all([
-        backendGet('/admin/campaigns'), backendGet('/admin/missions'), backendGet('/admin/participations'),
+      const [campaigns, missions, participations, badges] = await Promise.all([
+        backendGet('/admin/campaigns'), backendGet('/admin/missions'), backendGet('/admin/participations'), backendGet('/admin/badges'),
       ]);
-      setData({ campaigns, missions, participations });
+      setData({ campaigns, missions, participations, badges });
     } catch {
       setData(null); // le serveur refuse les non administrateurs
     }
@@ -47,7 +49,17 @@ export default function AdminScreen({ navigation }) {
     <Page title="Administration" navigation={navigation}>
       {data === undefined ? <Line>Chargement…</Line> : null}
       {data === null ? <Line>Accès réservé aux administrateurs.</Line> : null}
-      {data && !data.campaigns.length && !data.missions.length && !data.participations.length ? <Line>Rien à valider.</Line> : null}
+      {data && !data.campaigns.length && !data.missions.length && !data.participations.length && !data.badges.length ? <Line>Rien à valider.</Line> : null}
+      {stats ? (
+        <Card>
+          <Line strong>Revenus Meetly, 30 jours</Line>
+          {stats.revenue30Days.map((r) => <Line key={r.source} raw>{`${r.source} : ${usd(r.micros)}`}</Line>)}
+          <Line strong>Soldes par type de compte</Line>
+          {stats.balances.map((b) => <Line key={b.kind} raw>{`${b.kind} : ${usd(b.micros)}`}</Line>)}
+          <Line>Paiements en attente · Alertes antifraude (24 h)</Line>
+          <Line raw>{`${stats.pendingPayments} · ${stats.fraudAlerts24h}`}</Line>
+        </Card>
+      ) : null}
       {data?.campaigns.map((c) => (
         <Card key={c.id}>
           <Line strong raw>{c.advertiser.companyName} · {c.name}</Line>
@@ -64,6 +76,13 @@ export default function AdminScreen({ navigation }) {
           <Line raw>{m.choices.join(' / ')}</Line>
           <Line raw>{usd(m.rewardMicros)} × {m.maxParticipants}</Line>
           {choices(`/admin/missions/${m.id}/review`, { approve: true }, { approve: false })}
+        </Card>
+      ))}
+      {data?.badges.map((b) => (
+        <Card key={b.id}>
+          <Line strong>Demande de badge</Line>
+          <Line raw>{b.userId}</Line>
+          {choices(`/admin/badges/${b.id}`, { approve: true }, { approve: false })}
         </Card>
       ))}
       {data?.participations.map((p) => (
