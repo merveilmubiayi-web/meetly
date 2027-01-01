@@ -167,7 +167,7 @@ export default function AccountSettingsScreen({ navigation, route }) {
     try {
       setDeletingAccount(true);
       await backendDelete('/account/me');
-      await supabase.auth.signOut();
+      await supabase.auth.signOut().catch(() => undefined);
       navigation.reset({ index: 0, routes: [{ name: 'LoginScreen' }] });
     } catch (error) {
       console.error('Account deletion failed:', error);
