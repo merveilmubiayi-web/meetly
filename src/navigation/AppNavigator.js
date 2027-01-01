@@ -27,6 +27,8 @@ import LiveRoomScreen from '../screens/LiveRoomScreen';
 import LiveStreamScreen from '../screens/LiveStreamScreen';
 import LiveViewerScreen from '../screens/LiveViewerScreen';
 import LoginScreen from '../screens/LoginScreen';
+import PasswordResetCodeScreen from '../screens/PasswordResetCodeScreen';
+import PasswordResetNewPasswordScreen from '../screens/PasswordResetNewPasswordScreen';
 import NotificationScreen from '../screens/NotificationScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 import ProfileVisibilityScreen from '../screens/ProfileVisibilityScreen';
@@ -173,6 +175,8 @@ export default function AppNavigator() {
             <Stack.Navigator screenOptions={SCREEN_OPTIONS}>
               <Stack.Screen name="RecentAccounts" component={RecentAccountsScreen} />
               <Stack.Screen name="LoginScreen" component={LoginScreen} />
+              <Stack.Screen name="PasswordResetCode" component={PasswordResetCodeScreen} />
+              <Stack.Screen name="PasswordResetNewPassword" component={PasswordResetNewPasswordScreen} />
               <Stack.Screen name="Register" component={RegisterScreen} />
             </Stack.Navigator>
           )}

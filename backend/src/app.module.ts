@@ -21,6 +21,7 @@ import { MissionsModule } from './missions/missions.module';
 import { RetentionModule } from './retention/retention.module';
 import { PaymentsModule } from './payments/payments.module';
 import { InsightsModule } from './insights/insights.module';
+import { AccountModule } from './account/account.module';
 
 @Module({
   imports: [
@@ -39,6 +40,9 @@ import { InsightsModule } from './insights/insights.module';
         DEEPL_API_BASE_URL: Joi.string().uri({ scheme: ['https'] }).allow('').default(''),
         SUPABASE_URL: Joi.string().uri({ scheme: ['https'] }).allow('').default(''),
         SUPABASE_ANON_KEY: Joi.string().allow('').default(''),
+        SUPABASE_SERVICE_ROLE_KEY: Joi.string().allow('').default(''),
+        RETENTION_MESSAGES_MODE: Joi.string().valid('off', 'dry-run', 'delete').default('off'),
+        RETENTION_POSTS_MODE: Joi.string().valid('off', 'dry-run', 'delete').default('off'),
         JWT_SECRET: Joi.when('NODE_ENV', {
           is: 'production',
           then: Joi.string().min(32).required(),
@@ -77,6 +81,7 @@ import { InsightsModule } from './insights/insights.module';
     RetentionModule,
     PaymentsModule,
     InsightsModule,
+    AccountModule,
   ],
 })
 export class AppModule {}

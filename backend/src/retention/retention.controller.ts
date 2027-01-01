@@ -9,6 +9,6 @@ export class RetentionController {
   constructor(private readonly retention: RetentionService, private readonly posts: PostRetentionService) {}
 
   @Get('policy') policy() {
-    return { ...this.retention.policy(), postsDays: this.posts.mode() === 'delete' ? 30 : null };
+    return { ...this.retention.policy(), postsDays: this.posts.mode() === 'delete' ? 30 : null, storiesDays: this.posts.mode() === 'delete' ? 30 : null };
   }
 }

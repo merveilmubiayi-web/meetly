@@ -7,7 +7,7 @@ import { useThemeStyles } from '../constants/themeStyles';
 import { LANGUAGES } from '../constants/languages';
 import LanguagePickerModal from '../components/LanguagePickerModal';
 import { useI18n } from '../i18n/I18nContext';
-import { backendPatch } from '../services/backendApi';
+import { backendDelete, backendPatch } from '../services/backendApi';
 
 export default function AccountSettingsScreen({ navigation, route }) {
   const localizedAlert = useI18nAlert();
@@ -27,6 +27,8 @@ export default function AccountSettingsScreen({ navigation, route }) {
   const [language, setLanguage] = useState('fr');
   const [languageModalVisible, setLanguageModalVisible] = useState(false);
   const [savingLanguage, setSavingLanguage] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -159,6 +161,21 @@ export default function AccountSettingsScreen({ navigation, route }) {
     const nextSettings = { ...notificationSettings, [key]: !notificationSettings[key] };
     setNotificationSettings(nextSettings);
     await supabase.from('profiles').upsert({ id: currentUser.id, notification_settings: nextSettings }, { onConflict: 'id' });
+  };
+
+  const handleDeleteAccount = async () => {
+    try {
+      setDeletingAccount(true);
+      await backendDelete('/account/me');
+      await supabase.auth.signOut().catch(() => undefined);
+      navigation.reset({ index: 0, routes: [{ name: 'LoginScreen' }] });
+    } catch (error) {
+      console.error('Account deletion failed:', error);
+      localizedAlert('Suppression impossible', error.message || 'Impossible de supprimer le compte pour le moment.');
+    } finally {
+      setDeletingAccount(false);
+      setConfirmDelete(false);
+    }
   };
 
   const handleSelectLanguage = async (code) => {
@@ -341,6 +358,24 @@ export default function AccountSettingsScreen({ navigation, route }) {
               ))}
             </View>
           )}
+          <View style={[styles.section, styles.dangerSection]}>
+            <Text style={styles.sectionTitle}>Supprimer mon compte</Text>
+            <Text style={styles.sectionText}>Cette action supprime votre compte, vos données personnelles, vos publications et vos médias. Les écritures comptables peuvent être conservées sous forme anonymisée si la loi l’exige. Cette action est irréversible.</Text>
+            {!confirmDelete ? (
+              <TouchableOpacity style={styles.dangerButton} onPress={() => setConfirmDelete(true)}>
+                <Text style={styles.dangerButtonText}>Demander la suppression du compte</Text>
+              </TouchableOpacity>
+            ) : (
+              <View style={styles.confirmRow}>
+                <TouchableOpacity style={styles.secondaryButton} onPress={() => setConfirmDelete(false)} disabled={deletingAccount}>
+                  <Text style={styles.secondaryButtonText}>Annuler</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.dangerButton} onPress={handleDeleteAccount} disabled={deletingAccount}>
+                  <Text style={styles.dangerButtonText}>{deletingAccount ? 'Suppression...' : 'Confirmer définitivement'}</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </View>
           {activeSection === 'language' && (
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>{t('settings.languageSectionTitle')}</Text>
@@ -390,6 +425,10 @@ const baseStyles = StyleSheet.create({
   primaryButtonText: { color: '#fff', fontWeight: '700' },
   secondaryButton: { backgroundColor: '#222a45', borderRadius: 14, paddingVertical: 14, alignItems: 'center' },
   secondaryButtonText: { color: '#fff', fontWeight: '700' },
+  dangerSection: { borderColor: 'rgba(255,90,110,0.35)' },
+  dangerButton: { backgroundColor: '#a82c48', borderRadius: 12, paddingVertical: 14, paddingHorizontal: 14, alignItems: 'center', marginTop: 6 },
+  dangerButtonText: { color: '#fff', fontWeight: '800', textAlign: 'center' },
+  confirmRow: { gap: 10 },
   marginBottom: { marginBottom: 10 },
   tabRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', marginBottom: 18, gap: 8 },
   tabButton: { flex: 1, minWidth: 100, paddingVertical: 12, borderRadius: 14, backgroundColor: '#171d33', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', alignItems: 'center', marginBottom: 8 },
