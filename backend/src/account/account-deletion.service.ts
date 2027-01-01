@@ -35,9 +35,13 @@ export class AccountDeletionService {
     // Financial ledgers and advertiser campaigns are retained for accounting
     // integrity. The user record is anonymized because those records reference it.
     await this.database.$transaction(async (tx) => {
-      const [posts, comments, messages, stories] = await Promise.all([
-        tx.post.findMany({ where: { authorId: userId }, select: { id: true } }),
-        tx.comment.findMany({ where: { authorId: userId }, select: { id: true } }),
+      const posts = await tx.post.findMany({ where: { authorId: userId }, select: { id: true } });
+      const postIds = posts.map((row) => row.id);
+      const [comments, messages, stories] = await Promise.all([
+        tx.comment.findMany({
+          where: { OR: [{ authorId: userId }, ...(postIds.length ? [{ postId: { in: postIds } }] : [])] },
+          select: { id: true },
+        }),
         tx.message.findMany({ where: { senderId: userId }, select: { id: true } }),
         tx.story.findMany({ where: { authorId: userId }, select: { id: true } }),
       ]);
