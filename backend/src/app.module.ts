@@ -41,6 +41,8 @@ import { AccountModule } from './account/account.module';
         SUPABASE_URL: Joi.string().uri({ scheme: ['https'] }).allow('').default(''),
         SUPABASE_ANON_KEY: Joi.string().allow('').default(''),
         SUPABASE_SERVICE_ROLE_KEY: Joi.string().allow('').default(''),
+        RETENTION_MESSAGES_MODE: Joi.string().valid('off', 'dry-run', 'delete').default('off'),
+        RETENTION_POSTS_MODE: Joi.string().valid('off', 'dry-run', 'delete').default('off'),
         JWT_SECRET: Joi.when('NODE_ENV', {
           is: 'production',
           then: Joi.string().min(32).required(),
