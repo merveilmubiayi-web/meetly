@@ -83,7 +83,7 @@ function openTab(name) {
 }
 
 export default function AppNavigator() {
-  const { user, loading, beginPasswordRecovery } = useAuth();
+  const { user, loading, beginPasswordRecovery, isPasswordRecovery } = useAuth();
   const { unreadCounts } = useApp();
   const { theme } = useThemeMode();
   const [fontsLoaded] = useFonts(
@@ -211,9 +211,9 @@ export default function AppNavigator() {
             </Stack.Navigator>
           ) : (
             <Stack.Navigator screenOptions={SCREEN_OPTIONS}>
-              <Stack.Screen name="RecentAccounts" component={RecentAccountsScreen} />
-              <Stack.Screen name="LoginScreen" component={LoginScreen} />
-              <Stack.Screen name="PasswordResetNewPassword" component={PasswordResetNewPasswordScreen} />
+              {!isPasswordRecovery && <Stack.Screen name="RecentAccounts" component={RecentAccountsScreen} />}
+              {!isPasswordRecovery && <Stack.Screen name="LoginScreen" component={LoginScreen} />}
+              {isPasswordRecovery && <Stack.Screen name="PasswordResetNewPassword" component={PasswordResetNewPasswordScreen} />}
               <Stack.Screen name="Register" component={RegisterScreen} />
             </Stack.Navigator>
           )}
