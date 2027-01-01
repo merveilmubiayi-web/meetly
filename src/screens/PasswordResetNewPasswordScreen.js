@@ -4,8 +4,6 @@ import { I18nText as Text, I18nTextInput as TextInput, I18nTouchableOpacity as T
 import { supabase } from '../lib/supabase';
 
 export default function PasswordResetNewPasswordScreen({ navigation, route }) {
-  const email = String(route.params?.email || '');
-  const code = String(route.params?.code || '');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -17,28 +15,12 @@ export default function PasswordResetNewPasswordScreen({ navigation, route }) {
     setLoading(true);
     setError('');
     try {
-      if (!email || !code) throw new Error('Code de récupération manquant. Recommencez la procédure.');
-      const verifyResponse = await fetch(`${supabase.supabaseUrl}/auth/v1/verify`, {
-        method: 'POST',
-        headers: { apikey: supabase.supabaseKey, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type: 'recovery', email, token: code }),
-      });
-      const recovery = await verifyResponse.json().catch(() => ({}));
-      if (!verifyResponse.ok || !recovery.access_token) {
-        throw new Error(recovery.msg || recovery.message || 'Code incorrect ou expiré. Demandez un nouveau code.');
-      }
-      const updateResponse = await fetch(`${supabase.supabaseUrl}/auth/v1/user`, {
-        method: 'PUT',
-        headers: {
-          apikey: supabase.supabaseKey,
-          Authorization: `Bearer ${recovery.access_token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ password }),
-      });
-      const updated = await updateResponse.json().catch(() => ({}));
-      if (!updateResponse.ok) throw new Error(updated.msg || updated.message || 'Impossible de modifier le mot de passe.');
-      navigation.reset({ index: 0, routes: [{ name: 'LoginScreen', params: { email } }] });
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) throw new Error('Lien de récupération invalide ou expiré. Demandez un nouveau lien.');
+      const { error: updateError } = await supabase.auth.updateUser({ password });
+      if (updateError) throw updateError;
+      await supabase.auth.signOut({ scope: 'local' });
+      navigation.reset({ index: 0, routes: [{ name: 'LoginScreen' }] });
     } catch (saveError) {
       setError(saveError.message || 'Impossible de modifier le mot de passe.');
     } finally {
@@ -52,7 +34,7 @@ export default function PasswordResetNewPasswordScreen({ navigation, route }) {
         <View style={styles.card}>
           <Text style={styles.brand}>MEETLY</Text>
           <Text style={styles.title}>Créer un nouveau mot de passe</Text>
-          <Text style={styles.description}>Choisissez un nouveau mot de passe pour votre compte.</Text>
+          <Text style={styles.description}>Le lien est validé. Choisissez et confirmez votre nouveau mot de passe.</Text>
           <TextInput style={styles.input} value={password} onChangeText={(value) => { setPassword(value); setError(''); }} placeholder="Nouveau mot de passe" placeholderTextColor="#858ba0" secureTextEntry autoComplete="new-password" />
           <TextInput style={styles.input} value={confirmPassword} onChangeText={(value) => { setConfirmPassword(value); setError(''); }} placeholder="Confirmer le mot de passe" placeholderTextColor="#858ba0" secureTextEntry autoComplete="new-password" />
           {!!error && <Text style={styles.error}>{error}</Text>}
