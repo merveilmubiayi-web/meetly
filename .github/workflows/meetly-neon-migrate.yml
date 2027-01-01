@@ -30,7 +30,7 @@ jobs:
       DATABASE_URL: ${{ secrets.MEETLY_NEON_POOLED_URL }}
       DATABASE_URL_UNPOOLED: ${{ secrets.MEETLY_NEON_DIRECT_URL }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Require both Neon connection secrets
         shell: bash
