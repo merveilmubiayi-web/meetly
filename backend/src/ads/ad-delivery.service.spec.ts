@@ -26,4 +26,11 @@ describe('AdDeliveryService', () => {
     await service.impression('u1', 'i1');
     expect(ledger.post).not.toHaveBeenCalled();
   });
+
+  it('partage à parts égales avec le créateur', async () => {
+    db.adImpression.findFirst.mockResolvedValue({ ...row(2_000), creatorId: 'u9', creatorMicros: 750n });
+    await service.impression('u1', 'i1');
+    const [request] = ledger.post.mock.calls[0];
+    expect(request.legs.map((leg: { amountMicros: bigint }) => leg.amountMicros)).toEqual([-1500n, 750n, 750n]);
+  });
 });

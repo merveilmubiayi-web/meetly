@@ -15,6 +15,12 @@ function decodeLiveEvent(payload) {
     if (data?.type === 'chat' && typeof data.text === 'string' && data.text.trim()) {
       return { type: 'chat', text: data.text.trim().slice(0, MAX_TEXT) };
     }
+    if (data?.type === 'question' && typeof data.text === 'string' && data.text.trim()) {
+      return { type: 'question', text: data.text.trim().slice(0, MAX_TEXT) };
+    }
+    if (data?.type === 'chat-setting' && typeof data.enabled === 'boolean') {
+      return { type: 'chat-setting', enabled: data.enabled };
+    }
     if (data?.type === 'hearts' && Number.isInteger(data.count) && data.count > 0) {
       return { type: 'hearts', count: Math.min(data.count, MAX_HEARTS) };
     }

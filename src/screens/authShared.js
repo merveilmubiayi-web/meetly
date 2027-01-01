@@ -71,14 +71,14 @@ export function PrimaryButton({ onPress, disabled, children }) {
   );
 }
 
-export function SocialRow({ onGoogle, onSoon, disabled }) {
+export function SocialRow({ onGoogle, onApple, onFacebook, disabled }) {
   return (
     <>
       <View style={styles.separator}>
         <View style={styles.rule} /><Text style={styles.separatorText}>ou continuer avec</Text><View style={styles.rule} />
       </View>
       <View style={styles.socials}>
-        {[['Google', onGoogle], ['Apple', onSoon], ['Facebook', onSoon]].map(([name, action]) => (
+        {[['Google', onGoogle], ['Apple', onApple], ['Facebook', onFacebook]].map(([name, action]) => (
           <TouchableOpacity key={name} style={styles.social} onPress={action} disabled={disabled}>
             <Text style={styles.socialText} translate={false}>{name}</Text>
           </TouchableOpacity>

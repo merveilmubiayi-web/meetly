@@ -78,7 +78,7 @@ function RequestRows({ requests, guests, onGuestAction, onRefuse }) {
 }
 
 // Couche transparente posée sur la vidéo : toucher = like, commentaires en bas, invités.
-export default function LiveInteractions({ room, roomName, isHost, onEnded, onClose, hostControls }) {
+export default function LiveInteractions({ room, roomName, isHost, onEnded, onClose, hostControls, commentsEnabled = true }) {
   const insets = useSafeAreaInsets();
   const [live, setLive] = useState(null);
   const [host, setHost] = useState(null);
@@ -92,7 +92,12 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded, onCl
   const [asked, setAsked] = useState(false);
   const [text, setText] = useState('');
   const [notice, setNotice] = useState(null);
+  const [chatOn, setChatOn] = useState(commentsEnabled);
+  const [questions, setQuestions] = useState([]);
+  const [asking, setAsking] = useState(false);
   const [gifting, setGifting] = useState(false);
+  const chatRef = useRef(commentsEnabled);
+  const allowQuestions = useMemo(() => createLimiter(2, 30000), []);
   const names = useRef(new Map());
   const muted = useRef(new Set());
   const hostId = useRef(null);
@@ -105,6 +110,7 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded, onCl
   const allowSend = useMemo(() => createLimiter(1, 800), []);
 
   useEffect(() => { likesRef.current = likes; }, [likes]);
+  useEffect(() => { chatRef.current = chatOn; }, [chatOn]);
 
   // Nom et photo viennent du profil lié à l'identité signée, jamais du message reçu.
   const personOf = useCallback(async (identity) => {
@@ -184,7 +190,12 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded, onCl
       if (!event) return;
       if (event.type === 'hearts' && allowHearts(id)) addHearts(event.count);
       else if (event.type === 'total' && id === hostId.current) setLikes((value) => Math.max(value, event.likes));
-      else if (event.type === 'chat' && !muted.current.has(id) && allowChat(id)) addMessage(id, await personOf(id), event.text);
+      else if (event.type === 'chat' && chatRef.current && !muted.current.has(id) && allowChat(id)) addMessage(id, await personOf(id), event.text);
+      else if (event.type === 'chat-setting' && id === hostId.current) { chatRef.current = event.enabled; setChatOn(event.enabled); }
+      else if (event.type === 'question' && isHost && !muted.current.has(id) && allowQuestions(id)) {
+        const name = await nameOf(id);
+        setQuestions((list) => [...list, { id: ++nextId.current, name, body: event.text }].slice(-3));
+      }
       else if (event.type === 'join-request' && isHost && allowSignal(id)) {
         const name = await nameOf(id);
         setRequests((list) => [...list.filter((r) => r.identity !== id), { identity: id, name }].slice(-5));
@@ -207,21 +218,25 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded, onCl
       }, 8000);
     };
     count();
+    const welcome = () => {
+      count();
+      if (isHost) publish({ type: 'chat-setting', enabled: chatRef.current }, true).catch(() => {});
+    };
     // Les personnes déjà présentes ne déclenchent pas d'événement : on relit aussi la liste.
     const poll = setInterval(count, 2000);
     room.on(RoomEvent.DataReceived, onData);
-    room.on(RoomEvent.ParticipantConnected, count);
+    room.on(RoomEvent.ParticipantConnected, welcome);
     room.on(RoomEvent.ParticipantDisconnected, onLeft);
     room.on(RoomEvent.ParticipantPermissionsChanged, onPermissions);
     return () => {
       clearInterval(poll);
       clearTimeout(endTimer);
       room.off(RoomEvent.DataReceived, onData);
-      room.off(RoomEvent.ParticipantConnected, count);
+      room.off(RoomEvent.ParticipantConnected, welcome);
       room.off(RoomEvent.ParticipantDisconnected, onLeft);
       room.off(RoomEvent.ParticipantPermissionsChanged, onPermissions);
     };
-  }, [room, isHost, onEnded, addHearts, addMessage, nameOf, personOf, setGuest, enableStage, allowChat, allowHearts, allowSignal]);
+  }, [room, isHost, onEnded, addHearts, addMessage, nameOf, personOf, setGuest, enableStage, allowChat, allowHearts, allowSignal, allowQuestions, publish]);
 
   // Cœurs regroupés (un envoi toutes les 700 ms) ; l'hôte rediffuse le total aux nouveaux venus.
   useEffect(() => {
@@ -233,6 +248,8 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded, onCl
         publish({ type: 'hearts', count: Math.min(total, 50) }, false).catch(() => {});
       }
       ticks += 1;
+      // Les nouveaux venus reçoivent aussi le réglage des commentaires.
+      if (isHost && ticks % 7 === 0) publish({ type: 'chat-setting', enabled: chatRef.current }, true).catch(() => {});
       if (isHost && ticks % 7 === 0 && likesRef.current) publish({ type: 'total', likes: likesRef.current }, false).catch(() => {});
     }, 700);
     return () => clearInterval(timer);
@@ -243,8 +260,15 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded, onCl
 
   const send = useCallback(async () => {
     const body = text.trim();
-    if (!body || !allowSend('me')) return;
+    if (!body || (!asking && !chatOn) || !allowSend('me')) return;
     try {
+      if (asking) {
+        await publish({ type: 'question', text: body }, true, hostId.current);
+        setText('');
+        setAsking(false);
+        setNotice('Question envoyée à l’hôte.');
+        return;
+      }
       await publish({ type: 'chat', text: body }, true);
       addMessage('me', await personOf(room.localParticipant.identity), body);
       setText('');
@@ -252,7 +276,7 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded, onCl
     } catch {
       setNotice('Message non envoyé. Réessayez.');
     }
-  }, [text, allowSend, publish, addMessage, personOf, room]);
+  }, [text, asking, chatOn, allowSend, publish, addMessage, personOf, room]);
 
   const share = useCallback(async () => {
     const base = Platform.OS === 'web' ? window.location.origin : WEB_URL;
@@ -295,7 +319,6 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded, onCl
     setMessages((list) => list.filter((m) => m.identity !== identity));
   }, []);
 
-  const soon = () => setNotice('Bientôt disponible.');
   const offer = async (code, label) => {
     setGifting(false);
     try {
@@ -305,6 +328,13 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded, onCl
     } catch (error) {
       setNotice(error?.message || 'Cadeau non envoyé.');
     }
+  };
+
+  const toggleChat = () => {
+    const enabled = !chatOn;
+    chatRef.current = enabled;
+    setChatOn(enabled);
+    publish({ type: 'chat-setting', enabled }, true).catch(() => setNotice('Action impossible. Réessayez.'));
   };
 
   return (
@@ -349,6 +379,11 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded, onCl
             </Pressable>
           ))}
         </View>
+        {questions.map((q) => (
+          <Pressable key={q.id} style={styles.request} onPress={() => setQuestions((list) => list.filter((item) => item.id !== q.id))} accessibilityLabel="Marquer la question comme traitée">
+            <Text style={styles.pillText} translate={false}>❓ {q.name} : {q.body}  ✕</Text>
+          </Pressable>
+        ))}
         {gifting ? (
           <View style={styles.giftOptions}>
             {[['rose', '🌹 Rose · 0,10 $'], ['coeur', '💜 Cœur · 0,50 $'], ['couronne', '👑 Couronne · 2,00 $']].map(([code, label]) => (
@@ -361,16 +396,18 @@ export default function LiveInteractions({ room, roomName, isHost, onEnded, onCl
         {notice ? <Text style={styles.notice}>{notice}</Text> : null}
         <View style={styles.bar}>
           <TextInput style={styles.input} value={text} onChangeText={setText} onSubmitEditing={send}
-            maxLength={MAX_TEXT} placeholder="Ajouter un commentaire…" placeholderTextColor="#cfd2de" returnKeyType="send" />
+            editable={asking || chatOn}
+            maxLength={MAX_TEXT} placeholder={asking ? 'Posez votre question…' : chatOn ? 'Ajouter un commentaire…' : 'Commentaires désactivés'} placeholderTextColor="#cfd2de" returnKeyType="send" />
           {isHost ? (
             <>
               <Action icon="mic" label={hostControls?.muted ? 'Coupé' : 'Micro'} color={hostControls?.muted ? '#b91c1c' : undefined} onPress={hostControls?.toggleMic} />
               <Action icon="camera" label="Caméra" color={hostControls?.cameraEnabled ? undefined : '#b91c1c'} onPress={hostControls?.toggleCamera} />
+              <Action icon="question" label={chatOn ? 'Chat' : 'Chat coupé'} color={chatOn ? undefined : '#b91c1c'} onPress={toggleChat} />
             </>
           ) : (
             <>
               <Action icon="gift" label="Cadeaux" color="#8b5cf6" onPress={() => setGifting((value) => !value)} />
-              <Action icon="question" label="Questions" onPress={soon} />
+              <Action icon="question" label="Questions" color={asking ? '#8b5cf6' : undefined} onPress={() => setAsking((value) => !value)} />
               <Action icon="join" label={onStage ? 'Descendre' : asked ? 'Attente' : 'Rejoindre'} color="#1f7a8c" onPress={onStage ? leaveStage : asked ? undefined : askToJoin} />
             </>
           )}

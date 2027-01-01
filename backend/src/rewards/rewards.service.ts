@@ -1,5 +1,8 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { readableAsset } from '../ads/ad-asset';
+import { FraudService } from '../fraud/fraud.service';
+import { MediaService } from '../media/media.service';
 import { DatabaseService } from '../database/database.service';
 import { LedgerService } from '../ledger/ledger.service';
 
@@ -13,6 +16,8 @@ export class RewardsService {
     private readonly db: DatabaseService,
     private readonly ledger: LedgerService,
     private readonly config: ConfigService,
+    private readonly media?: MediaService,
+    private readonly fraud?: FraudService,
   ) {}
 
   /** Fermé par défaut. Seuls des testeurs adultes désignés y ont accès. */
@@ -82,9 +87,10 @@ export class RewardsService {
 
   async start(userId: string, campaignId: string) {
     if (!this.allowed(userId)) throw new ForbiddenException('Récompenses indisponibles');
+    await this.fraud?.assertAllowed(userId);
     const offer = (await this.offers(userId)).find((o) => o.campaignId === campaignId);
     if (!offer) throw new NotFoundException('Publicité indisponible');
-    const campaign = await this.db.adCampaign.findUniqueOrThrow({ where: { id: campaignId } });
+    const campaign = await this.db.adCampaign.findUniqueOrThrow({ where: { id: campaignId }, include: { advertiser: { select: { userId: true } } } });
     const { price, reward } = this.amounts();
     const session = await this.db.$transaction(async (tx) => {
       // Une demande à la fois par personne, pour que le plafond tienne.
@@ -100,7 +106,7 @@ export class RewardsService {
         update: data, // une lecture abandonnée repart de zéro
       });
     });
-    return { sessionId: session.id, videoUrl: campaign.videoUrl, durationSeconds: campaign.durationSeconds };
+    return { sessionId: session.id, videoUrl: readableAsset(campaign.videoUrl, campaign.advertiser.userId, this.media), durationSeconds: campaign.durationSeconds };
   }
 
   async complete(userId: string, sessionId: string) {
@@ -113,6 +119,7 @@ export class RewardsService {
     if (session.completedAt) return done;
     const age = Date.now() - session.startedAt.getTime();
     const duration = (session.campaign.durationSeconds ?? 60) * 1000;
+    if (age < duration) await this.fraud?.report(userId, 'early_completion');
     if (age < duration || age > duration + GRACE_MS) throw new BadRequestException('Visionnage non recevable');
     await this.ledger.post({
       idempotencyKey: `reward:${session.id}`,

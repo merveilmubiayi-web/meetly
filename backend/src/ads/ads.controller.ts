@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { AccessTokenGuard, AuthenticatedRequest } from '../auth/access-token.guard';
 import { AdDeliveryService } from './ad-delivery.service';
 import { AdEventDto, CreateAdvertiserDto, CreateCampaignDto, ReviewCampaignDto } from './ads.dto';
@@ -10,7 +10,12 @@ export class AdsController {
   constructor(private readonly ads: AdsService, private readonly delivery: AdDeliveryService) {}
 
   @Get('ads/feed')
-  feed(@Req() req: AuthenticatedRequest) { return this.delivery.next(req.authUser!.userId); }
+  feed(@Req() req: AuthenticatedRequest, @Query('postId') postId?: string) {
+    return this.delivery.next(req.authUser!.userId, postId);
+  }
+
+  @Get('creator/earnings')
+  earnings(@Req() req: AuthenticatedRequest) { return this.delivery.earnings(req.authUser!.userId); }
 
   @Post('ads/events/impression')
   impression(@Req() req: AuthenticatedRequest, @Body() dto: AdEventDto) {

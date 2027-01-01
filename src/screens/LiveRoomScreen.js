@@ -9,7 +9,7 @@ import { livekitConfig } from '../config/livekit';
 import { supabase } from '../lib/supabase';
 import LiveInteractions from '../components/LiveInteractions';
 
-function LiveStage({ isHost, onLeave, room, roomName, connecting, error, micOn = true }) {
+function LiveStage({ isHost, onLeave, room, roomName, connecting, error, micOn = true, commentsEnabled = true }) {
   const [ended, setEnded] = useState(false);
   const onEnded = useCallback(() => setEnded(true), []);
   const tracks = useTracks([Track.Source.Camera]);
@@ -51,6 +51,7 @@ function LiveStage({ isHost, onLeave, room, roomName, connecting, error, micOn =
         </View>
         {!connecting && !error ? (
           <LiveInteractions room={room} roomName={roomName} isHost={isHost} onEnded={onEnded} onClose={onLeave}
+            commentsEnabled={commentsEnabled}
             hostControls={isHost ? { muted, cameraEnabled, toggleMic, toggleCamera } : null} />
         ) : null}
       </KeyboardAvoidingView>
@@ -66,7 +67,7 @@ function LiveStage({ isHost, onLeave, room, roomName, connecting, error, micOn =
 }
 
 export default function LiveRoomScreen({ navigation, route }) {
-  const { room: roomName, isHost = false, callSessionId = null, facing = 'user', micOn = true } = route?.params || {};
+  const { room: roomName, isHost = false, callSessionId = null, facing = 'user', micOn = true, commentsEnabled = true } = route?.params || {};
   const [token, setToken] = useState(null);
   const [serverUrl, setServerUrl] = useState(livekitConfig.url);
   const [connecting, setConnecting] = useState(true);
@@ -153,7 +154,7 @@ export default function LiveRoomScreen({ navigation, route }) {
         }
       }}
     >
-      <LiveStage micOn={micOn} isHost={isHost} onLeave={leave} room={room} roomName={roomName} connecting={connecting} error={error} />
+      <LiveStage micOn={micOn} commentsEnabled={commentsEnabled} isHost={isHost} onLeave={leave} room={room} roomName={roomName} connecting={connecting} error={error} />
     </LiveKitRoom>
   );
 }

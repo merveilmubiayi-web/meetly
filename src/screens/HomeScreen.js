@@ -21,6 +21,7 @@ import SkeletonLoader from '../components/SkeletonLoader';
 import { getAvatarUri } from '../constants/assets';
 import ActiveLivesBar from './ActiveLivesBar';
 import SponsoredCard from '../components/SponsoredCard';
+import AdMobPlacement from '../components/AdMobPlacement';
 import { supabase } from '../lib/supabase';
 import { uploadPrivateMedia, getPrivateMediaDownloadUrl, resolveMediaReference } from '../services/privateMedia';
 import { uniqueChannelName } from '../utils/realtime';
@@ -883,7 +884,7 @@ export default function HomeScreen({ navigation, route }) {
           </TouchableOpacity>
         </View>
       </View>
-      {index === Math.min(2, posts.length - 1) ? <SponsoredCard userId={supabaseUserId} focused={isFocused} /> : null}
+      {index === Math.min(2, posts.length - 1) ? <SponsoredCard userId={supabaseUserId} postId={item.id} focused={isFocused} /> : null}
       </>
     );
   };
@@ -1027,6 +1028,7 @@ export default function HomeScreen({ navigation, route }) {
             contentContainerStyle={[styles.scrollListPadding, { paddingBottom: 92 + insets.bottom }]}
             ListHeaderComponent={
               <View style={styles.headerExtension}>
+                <AdMobPlacement />
                 {/* ─── LIVES EN COURS ─── */}
                 <ActiveLivesBar navigation={navigation} />
 

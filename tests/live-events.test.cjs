@@ -29,3 +29,13 @@ test('stage signals are accepted without extra fields, call hang-up is exact', (
   assert.equal(formatDuration(65), '01:05');
   assert.equal(formatDuration(3661), '1:01:01');
 });
+
+require('node:test')('questions et réglage des commentaires', () => {
+  const assert = require('node:assert/strict');
+  const { decodeLiveEvent, encodeLiveEvent } = require('../src/utils/liveEvents');
+  const read = (event) => decodeLiveEvent(encodeLiveEvent(event));
+  assert.deepEqual(read({ type: 'question', text: '  Salut ?  ', extra: 1 }), { type: 'question', text: 'Salut ?' });
+  assert.equal(read({ type: 'question', text: '   ' }), null);
+  assert.deepEqual(read({ type: 'chat-setting', enabled: false }), { type: 'chat-setting', enabled: false });
+  assert.equal(read({ type: 'chat-setting', enabled: 'non' }), null);
+});

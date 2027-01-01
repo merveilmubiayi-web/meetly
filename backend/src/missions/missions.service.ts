@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { FraudService } from '../fraud/fraud.service';
 import type { Mission, MissionParticipation } from '@prisma/client';
 import { DatabaseService } from '../database/database.service';
 import { LedgerService } from '../ledger/ledger.service';
@@ -7,6 +8,7 @@ import { CreateMissionDto, ParticipateDto } from './missions.dto';
 
 const usd = (kind: 'ADVERTISER_BUDGET' | 'USER_PENDING' | 'PLATFORM_REVENUE', ownerKey: string) => ({ kind, ownerKey, currency: 'USD' });
 const budgetOf = (id: string) => usd('ADVERTISER_BUDGET', `mission:${id}`);
+const VISIT_MS = 10_000;
 const list = (value?: string) => (value ?? '').split(',').map((v) => v.trim()).filter(Boolean);
 
 @Injectable()
@@ -15,6 +17,7 @@ export class MissionsService {
     private readonly db: DatabaseService,
     private readonly ledger: LedgerService,
     private readonly config: ConfigService,
+    private readonly fraud?: FraudService,
   ) {}
 
   private assertTester(userId: string) {
@@ -34,13 +37,16 @@ export class MissionsService {
     if (quiz && (!dto.choices || dto.choices.length < 2 || dto.correctIndex === undefined || dto.correctIndex >= dto.choices.length)) {
       throw new BadRequestException('Un quiz exige des choix et une bonne réponse');
     }
+    if (dto.kind === 'VISIT' && !dto.linkUrl) throw new BadRequestException('Une visite exige un lien');
+    const survey = dto.kind === 'SURVEY';
+    if (survey && (!dto.choices || dto.choices.length < 2)) throw new BadRequestException('Un sondage exige au moins deux choix');
     const bps = this.config.get<string>('MISSION_FEE_BPS') ?? '2000'; // 20 %, valeur de test
     if (!/^\d{1,4}$/.test(bps)) throw new Error('MISSION_FEE_BPS invalide');
     const reward = BigInt(dto.rewardCents) * 10_000n;
     const mission = await this.db.mission.create({
       data: {
         advertiserId: advertiser.id, kind: dto.kind, title: dto.title, description: dto.description,
-        choices: quiz ? dto.choices! : [], correctIndex: quiz ? dto.correctIndex : null,
+        linkUrl: dto.linkUrl, choices: quiz || survey ? dto.choices! : [], correctIndex: quiz ? dto.correctIndex : null,
         rewardMicros: reward, feeMicros: (reward * BigInt(bps)) / 10_000n,
         maxParticipants: dto.maxParticipants, endsAt: dto.endsAt,
       },
@@ -58,6 +64,13 @@ export class MissionsService {
     this.assertAdmin(adminId);
     const rows = await this.db.mission.findMany({ where: { status: 'PENDING_REVIEW' }, orderBy: { createdAt: 'asc' }, take: 100 });
     return rows.map((m) => this.view(m));
+  }
+
+  /** Résultats agrégés d'un sondage : jamais qui a répondu quoi. */
+  async results(userId: string, id: string) {
+    const mission = await this.owned(userId, id);
+    const rows = await this.db.missionParticipation.groupBy({ by: ['answerIndex'], where: { missionId: id, status: 'APPROVED' }, _count: true });
+    return mission.choices.map((choice, i) => ({ choice, answers: rows.find((r) => r.answerIndex === i)?._count ?? 0 }));
   }
 
   /** Réserve (récompense + frais) × participants avant l'examen. */
@@ -101,19 +114,24 @@ export class MissionsService {
     });
     // La bonne réponse ne quitte jamais le serveur.
     return rows.map((m) => ({
-      id: m.id, kind: m.kind, title: m.title, description: m.description, choices: m.choices,
+      id: m.id, kind: m.kind, title: m.title, description: m.description, choices: m.choices, linkUrl: m.linkUrl,
       rewardMicros: m.rewardMicros.toString(),
     }));
   }
 
   async participate(userId: string, id: string, dto: ParticipateDto) {
     this.assertTester(userId);
+    await this.fraud?.assertAllowed(userId);
     const mission = await this.db.mission.findFirst({
       where: { id, status: 'APPROVED', endsAt: { gt: new Date() }, advertiser: { userId: { not: userId } } },
     });
     if (!mission) throw new NotFoundException('Mission indisponible');
     const quiz = mission.kind === 'QUIZ';
-    if (quiz ? dto.answerIndex === undefined : !dto.proofUrl) throw new BadRequestException('Réponse manquante');
+    const survey = mission.kind === 'SURVEY';
+    const visit = mission.kind === 'VISIT';
+    if ((quiz || survey) && dto.answerIndex === undefined) throw new BadRequestException('Réponse manquante');
+    if (survey && (!dto.consent || dto.answerIndex! >= mission.choices.length)) throw new BadRequestException('Consentement ou réponse invalide');
+    if (mission.kind === 'CREATIVE' && !dto.proofUrl) throw new BadRequestException('Réponse manquante');
     const right = !quiz || dto.answerIndex === mission.correctIndex;
     const participation = await this.db.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${id}, 2))`;
@@ -122,10 +140,14 @@ export class MissionsService {
       const taken = await tx.missionParticipation.count({ where: { missionId: id, status: { not: 'REJECTED' } } });
       if (right && taken >= mission.maxParticipants) throw new ConflictException('Mission complète');
       return tx.missionParticipation.create({
-        data: { missionId: id, userId, proofUrl: quiz ? null : dto.proofUrl, status: right ? 'PENDING' : 'REJECTED' },
+        data: { missionId: id, userId, proofUrl: mission.kind === 'CREATIVE' ? dto.proofUrl : null, answerIndex: survey ? dto.answerIndex : null, status: right ? 'PENDING' : 'REJECTED' },
       });
     });
-    if (quiz && participation.status === 'PENDING') {
+    // Visite : le premier appel ouvre la page, le second ne paie qu'après 10 secondes mesurées par le serveur.
+    if (visit && participation.status === 'PENDING' && Date.now() - (participation.createdAt?.getTime() ?? Date.now()) < VISIT_MS) {
+      return { status: 'STARTED' };
+    }
+    if ((quiz || survey || visit) && participation.status === 'PENDING') {
       await this.pay(mission, participation);
       return { status: 'APPROVED' };
     }
@@ -146,7 +168,7 @@ export class MissionsService {
   async pending(adminId: string) {
     this.assertAdmin(adminId);
     return this.db.missionParticipation.findMany({
-      where: { status: 'PENDING' }, orderBy: { createdAt: 'asc' }, take: 100,
+      where: { status: 'PENDING', mission: { kind: 'CREATIVE' } }, orderBy: { createdAt: 'asc' }, take: 100,
       select: { id: true, userId: true, proofUrl: true, mission: { select: { title: true } } },
     });
   }
@@ -158,7 +180,7 @@ export class MissionsService {
       if (mission.status !== 'APPROVED') throw new ConflictException('Action impossible');
       await this.db.mission.updateMany({ where: { id, status: 'APPROVED' }, data: { status: 'ENDED' } });
     }
-    const waiting = await this.db.missionParticipation.count({ where: { missionId: id, status: 'PENDING' } });
+    const waiting = await this.db.missionParticipation.count({ where: { missionId: id, status: 'PENDING', mission: { kind: 'CREATIVE' } } });
     if (waiting) throw new ConflictException('Des participations attendent encore une décision');
     await this.release(mission);
     return { id, status: 'ENDED' };

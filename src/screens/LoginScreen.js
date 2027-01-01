@@ -106,21 +106,19 @@ export default function LoginScreen({ navigation }) {
     applyLock(await checkLoginLock(normalized));
   };
 
-  const handleGoogleLogin = async ({ testMode = false } = {}) => {
+  const handleGoogleLogin = async ({ testMode = false, provider = 'google' } = {}) => {
+    const label = { google: 'Google', apple: 'Apple', facebook: 'Facebook' }[provider];
     setLoading(true);
     try {
       const redirectTo = getGoogleRedirectUri();
       __DEV__ && console.warn('[Google OAuth test]', { testMode, redirectTo });
 
       const { data, error } = await supabase.auth.signInWithOAuth({
-        provider: 'google',
+        provider,
         options: {
           redirectTo,
           skipBrowserRedirect: true,
-          queryParams: {
-            access_type: 'offline',
-            prompt: 'consent',
-          },
+          queryParams: provider === 'google' ? { access_type: 'offline', prompt: 'consent' } : undefined,
         },
       });
 
@@ -143,14 +141,14 @@ export default function LoginScreen({ navigation }) {
       if (result.type === 'success') {
         const sessionReady = await completeNativeGoogleSession(result);
         if (!sessionReady) {
-          localizedAlert('Connexion Google', 'Le retour de Google a été reçu, mais la session n’a pas pu être finalisée.');
+          localizedAlert(`Connexion ${label}`, 'Le retour a été reçu, mais la session n’a pas pu être finalisée.');
         }
       } else if (result.type === 'cancel') {
-        localizedAlert('Connexion Google', 'La connexion a été annulée.');
+        localizedAlert(`Connexion ${label}`, 'La connexion a été annulée.');
       }
     } catch (error) {
       console.error('Supabase Google login error', error);
-      localizedAlert('Connexion Google impossible', error.message || 'Configure Google dans Supabase Authentication > Providers.');
+      localizedAlert(`Connexion ${label} impossible`, error.message || 'Ce mode de connexion n’est pas encore activé.');
     } finally {
       setLoading(false);
     }
@@ -268,11 +266,11 @@ export default function LoginScreen({ navigation }) {
               <SocialLogo provider="google" />
               <Text style={styles.socialText} translate={false}>Google</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.social} onPress={soon}>
+            <TouchableOpacity style={styles.social} onPress={() => handleGoogleLogin({ provider: 'apple' })} disabled={loading}>
               <SocialLogo provider="apple" />
               <Text style={styles.socialText} translate={false}>Apple</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.social} onPress={soon}>
+            <TouchableOpacity style={styles.social} onPress={() => handleGoogleLogin({ provider: 'facebook' })} disabled={loading}>
               <SocialLogo provider="facebook" />
               <Text style={styles.socialText} translate={false}>Facebook</Text>
             </TouchableOpacity>
