@@ -28,7 +28,9 @@ export class AccountDeletionService {
       headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` },
       signal: AbortSignal.timeout(10_000),
     });
-    if (!response.ok) {
+    // A retry after Supabase deleted the identity but Neon failed must be safe.
+    // Supabase returns 404 when the identity is already absent; treat that as complete.
+    if (!response.ok && response.status !== 404) {
       throw new ServiceUnavailableException('The identity provider could not delete the account');
     }
 
