@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase';
 
 export default function PasswordResetNewPasswordScreen({ navigation, route }) {
   const email = String(route.params?.email || '');
+  const code = String(route.params?.code || '');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -16,12 +17,27 @@ export default function PasswordResetNewPasswordScreen({ navigation, route }) {
     setLoading(true);
     setError('');
     try {
-      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-      if (sessionError) throw sessionError;
-      if (!sessionData.session) throw new Error('La vérification a expiré. Recommencez la récupération.');
-      const { error: updateError } = await supabase.auth.updateUser({ password });
-      if (updateError) throw updateError;
-      await supabase.auth.signOut();
+      if (!email || !code) throw new Error('Code de récupération manquant. Recommencez la procédure.');
+      const verifyResponse = await fetch(`${supabase.supabaseUrl}/auth/v1/verify`, {
+        method: 'POST',
+        headers: { apikey: supabase.supabaseKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'recovery', email, token: code }),
+      });
+      const recovery = await verifyResponse.json().catch(() => ({}));
+      if (!verifyResponse.ok || !recovery.access_token) {
+        throw new Error(recovery.msg || recovery.message || 'Code incorrect ou expiré. Demandez un nouveau code.');
+      }
+      const updateResponse = await fetch(`${supabase.supabaseUrl}/auth/v1/user`, {
+        method: 'PUT',
+        headers: {
+          apikey: supabase.supabaseKey,
+          Authorization: `Bearer ${recovery.access_token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ password }),
+      });
+      const updated = await updateResponse.json().catch(() => ({}));
+      if (!updateResponse.ok) throw new Error(updated.msg || updated.message || 'Impossible de modifier le mot de passe.');
       navigation.reset({ index: 0, routes: [{ name: 'LoginScreen', params: { email } }] });
     } catch (saveError) {
       setError(saveError.message || 'Impossible de modifier le mot de passe.');
