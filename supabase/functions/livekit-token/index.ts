@@ -45,6 +45,8 @@ Deno.serve(async (req) => {
 
     return json({ token: await at.toJwt(), room, identity: user.id, canPublish });
   } catch (error) {
-    return json({ error: String(error?.message ?? error) }, 500);
+    // Keep diagnostic details in server logs, never in the client response.
+    console.error('livekit-token request failed', error);
+    return json({ error: 'internal_server_error' }, 500);
   }
 });
