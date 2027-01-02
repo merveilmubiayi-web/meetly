@@ -50,7 +50,7 @@ jobs:
         run: npm ci
 
       - name: Upload generated dependency lockfile
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: meetly-backend-package-lock
           path: backend/package-lock.json
@@ -93,7 +93,7 @@ jobs:
 
       - name: Upload dependency audit report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: meetly-backend-npm-audit
           path: |
