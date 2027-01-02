@@ -1,6 +1,7 @@
 import { CommonActions, createNavigationContainerRef, NavigationContainer } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
 import { useEffect, useState } from 'react';
+import { useObserve } from 'expo-observe';
 import { Animated, Linking, Platform, StyleSheet, View } from 'react-native';
 import BottomTabBar from '../components/BottomTabBar';
 import MeetlySplash from '../components/MeetlySplash';
@@ -84,6 +85,7 @@ function openTab(name) {
 
 export default function AppNavigator() {
   const { user, loading, beginPasswordRecovery, isPasswordRecovery } = useAuth();
+  const { markInteractive } = useObserve();
   const { unreadCounts } = useApp();
   const { theme } = useThemeMode();
   const [fontsLoaded] = useFonts(
@@ -137,6 +139,10 @@ export default function AppNavigator() {
   const [showSplash, setShowSplash] = useState(SHOULD_SHOW_MEETLY_SPLASH);
   const [introFinished, setIntroFinished] = useState(!SHOULD_SHOW_MEETLY_SPLASH);
   const [splashOpacity] = useState(() => new Animated.Value(1));
+
+  useEffect(() => {
+    if (!loading && fontsLoaded && !showSplash) markInteractive({ routeName: currentRoute });
+  }, [loading, fontsLoaded, showSplash, currentRoute, markInteractive]);
 
   useEffect(() => {
     if (!SHOULD_SHOW_MEETLY_SPLASH || !fontsLoaded) return undefined;

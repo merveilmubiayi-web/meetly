@@ -63,7 +63,8 @@
           "androidAppId": "ca-app-pub-6324756642814670~3005366737",
           "iosAppId": "ca-app-pub-6324756642814670~2061675525"
         }
-      ]
+      ],
+      "@sentry/react-native/expo"
     ],
     "extra": {
       "eas": {

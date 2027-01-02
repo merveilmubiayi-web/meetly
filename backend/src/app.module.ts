@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { APP_FILTER } from '@nestjs/core';
+import { SentryGlobalFilter, SentryModule } from '@sentry/nestjs/setup';
 import { ConfigModule } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
 import * as Joi from 'joi';
@@ -25,6 +27,7 @@ import { AccountModule } from './account/account.module';
 
 @Module({
   imports: [
+    SentryModule.forRoot(),
     ConfigModule.forRoot({
       isGlobal: true,
       cache: true,
@@ -56,6 +59,7 @@ import { AccountModule } from './account/account.module';
         AWS_ENDPOINT_URL_S3: Joi.string().uri({ scheme: ['https'] }).allow('').default('https://t3.storage.dev'),
         AWS_REGION: Joi.string().default('auto'),
         AWS_S3_BUCKET: Joi.string().default('meetly-media'),
+        SENTRY_DSN: Joi.string().uri({ scheme: ['https'] }).allow('').default(''),
         LOG_LEVEL: Joi.string()
           .valid('error', 'warn', 'log', 'debug', 'verbose')
           .default('log'),
@@ -83,5 +87,6 @@ import { AccountModule } from './account/account.module';
     InsightsModule,
     AccountModule,
   ],
+  providers: [{ provide: APP_FILTER, useClass: SentryGlobalFilter }],
 })
 export class AppModule {}
