@@ -1,6 +1,7 @@
 name: Meetly frontend validation
 
 on:
+  workflow_dispatch:
   pull_request:
     branches: [main]
     paths:
@@ -15,6 +16,7 @@ on:
       - ".github/workflows/meetly-frontend.yml"
   push:
     branches:
+      - main
       - "fix/remise-en-fonctionnement-complete"
     paths:
       - "App.js"
