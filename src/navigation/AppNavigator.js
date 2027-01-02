@@ -100,10 +100,6 @@ export default function AppNavigator() {
   const [currentRoute, setCurrentRoute] = useState('HomeScreen');
 
   useEffect(() => {
-    if (!loading && fontsLoaded && !showSplash) markInteractive({ routeName: currentRoute });
-  }, [loading, fontsLoaded, showSplash, currentRoute, markInteractive]);
-
-  useEffect(() => {
     let active = true;
     const handleRecoveryUrl = async (url) => {
       if (!url || !url.includes('password-reset')) return;
@@ -143,6 +139,10 @@ export default function AppNavigator() {
   const [showSplash, setShowSplash] = useState(SHOULD_SHOW_MEETLY_SPLASH);
   const [introFinished, setIntroFinished] = useState(!SHOULD_SHOW_MEETLY_SPLASH);
   const [splashOpacity] = useState(() => new Animated.Value(1));
+
+  useEffect(() => {
+    if (!loading && fontsLoaded && !showSplash) markInteractive({ routeName: currentRoute });
+  }, [loading, fontsLoaded, showSplash, currentRoute, markInteractive]);
 
   useEffect(() => {
     if (!SHOULD_SHOW_MEETLY_SPLASH || !fontsLoaded) return undefined;
