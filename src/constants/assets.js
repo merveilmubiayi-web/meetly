@@ -3,10 +3,19 @@ export const DEFAULT_COVER = 'https://images.unsplash.com/photo-1618005182384-a8
 export const DEFAULT_THUMBNAIL = 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=600&q=80';
 
 export const getAvatarUri = (avatarUrl, name = 'User') => {
-  if (avatarUrl && typeof avatarUrl === 'string' && avatarUrl.trim().length > 0 && !avatarUrl.includes('via.placeholder.com')) {
-    return avatarUrl;
+  if (typeof avatarUrl === 'string' && avatarUrl.trim().length > 0) {
+    try {
+      const parsedUrl = new URL(avatarUrl);
+      const isHttpUrl = parsedUrl.protocol === 'https:' || parsedUrl.protocol === 'http:';
+      if (isHttpUrl && parsedUrl.hostname.toLowerCase() !== 'via.placeholder.com') {
+        return avatarUrl;
+      }
+    } catch {
+      // Invalid or relative URLs fall back to a generated avatar.
+    }
   }
-  const safeName = encodeURIComponent((name || 'User').trim().slice(0, 15));
+  const displayName = typeof name === 'string' ? name : 'User';
+  const safeName = encodeURIComponent(displayName.trim().slice(0, 15) || 'User');
   return `https://ui-avatars.com/api/?background=a613c4&color=fff&bold=true&name=${safeName}`;
 };
 

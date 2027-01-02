@@ -137,11 +137,15 @@ export class MediaService {
     });
     if (!asset) throw new NotFoundException('Media asset not found');
     if (asset.status !== 'PENDING') throw new BadRequestException('Media upload is no longer pending');
-    if (contentType?.split(';')[0].trim().toLowerCase() !== asset.mimeType) {
+    if (typeof contentType !== 'string' || contentType.split(';')[0].trim().toLowerCase() !== asset.mimeType) {
       throw new BadRequestException('Uploaded content type does not match the declared media type');
     }
-    if (!Buffer.isBuffer(bytes) || bytes.length < 1 || bytes.length > MAX_FILE_SIZE ||
-        BigInt(bytes.length) !== asset.sizeBytes) {
+    if (!Buffer.isBuffer(bytes)) {
+      throw new BadRequestException('A binary media buffer is required');
+    }
+    const byteLength = bytes.byteLength;
+    if (!Number.isSafeInteger(byteLength) || byteLength < 1 || byteLength > MAX_FILE_SIZE ||
+        BigInt(byteLength) !== asset.sizeBytes) {
       throw new BadRequestException('Uploaded file size does not match the declared media size');
     }
 
@@ -241,7 +245,7 @@ export class MediaService {
 
   /** URL courte durée pour un fichier publicitaire dont la propriété a déjà été vérifiée. */
   readUrl(key: string): string {
-    if (!key.startsWith('users/') || key.includes('..') || key.includes('\\') || key.length > 512) {
+    if (typeof key !== 'string' || !key.startsWith('users/') || key.includes('..') || key.includes('\\') || key.length > 512) {
       throw new NotFoundException('Media object not found');
     }
     return this.presign('GET', key);
@@ -249,7 +253,7 @@ export class MediaService {
 
   /** Suppression utilisée par la purge serveur après contrôle des références partagées. */
   async deleteObject(key: string): Promise<void> {
-    if (!key.startsWith('users/') || key.includes('..') || key.includes('\\') || key.length > 512) {
+    if (typeof key !== 'string' || !key.startsWith('users/') || key.includes('..') || key.includes('\\') || key.length > 512) {
       throw new NotFoundException('Media object not found');
     }
     const response = await fetch(this.presign('DELETE', key), { method: 'DELETE' });
@@ -259,7 +263,7 @@ export class MediaService {
   }
 
   async createDownloadUrl(userId: string, key: string, supabaseAccessToken?: string) {
-    if (!key.startsWith('users/') || key.includes('..') || key.includes('\\') || key.length > 512) {
+    if (typeof key !== 'string' || !key.startsWith('users/') || key.includes('..') || key.includes('\\') || key.length > 512) {
       throw new NotFoundException('Media object not found');
     }
     const asset = await this.database.mediaAsset.findFirst({
