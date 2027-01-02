@@ -1,4 +1,6 @@
 import { Component } from 'react';
+import * as Sentry from '@sentry/react-native';
+import { ObserveRoot } from 'expo-observe';
 import { Button, Platform, LogBox, StyleSheet, Text, View } from 'react-native';
 import 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -8,6 +10,9 @@ import { ThemeProvider } from './src/contexts/ThemeContext';
 import AppNavigator from './src/navigation/AppNavigator';
 import DialogHost from './src/components/DialogHost';
 import { I18nProvider } from './src/i18n/I18nContext';
+
+const sentryDsn = process.env.EXPO_PUBLIC_SENTRY_DSN;
+if (sentryDsn) Sentry.init({ dsn: sentryDsn, environment: __DEV__ ? 'development' : 'production', tracesSampleRate: __DEV__ ? 1 : 0.1, enableNativeFramesTracking: true, sendDefaultPii: false, beforeSend(event) { if (event.user) delete event.user; if (event.extra) delete event.extra; if (event.request) { delete event.request.data; delete event.request.cookies; delete event.request.headers; delete event.request.query_string; } if (event.breadcrumbs) event.breadcrumbs = event.breadcrumbs.map(({ data, ...item }) => item); return event; } });
 
 // Register LiveKit react-native globals once at app startup on native platforms.
 if (Platform.OS !== 'web') {
@@ -36,6 +41,7 @@ class AppErrorBoundary extends Component {
 
   componentDidCatch(error, info) {
     console.error('Application render error:', error, info);
+    Sentry.captureException(error, { extra: { componentStack: info && info.componentStack } });
   }
 
   render() {
@@ -56,7 +62,7 @@ class AppErrorBoundary extends Component {
   }
 }
 
-export default function App() {
+function App() {
   return (
     <AppErrorBoundary>
       <SafeAreaProvider>
@@ -74,6 +80,8 @@ export default function App() {
     </AppErrorBoundary>
   );
 }
+
+export default Sentry.wrap(ObserveRoot.wrap(App));
 
 const styles = StyleSheet.create({
   errorContainer: {
