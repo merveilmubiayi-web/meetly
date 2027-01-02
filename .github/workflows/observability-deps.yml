@@ -43,6 +43,9 @@ jobs:
       - name: Install backend dependencies
         working-directory: backend
         run: npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+      - name: Generate Prisma client
+        working-directory: backend
+        run: npm run db:generate
       - name: Backend typecheck and build
         working-directory: backend
         run: |
