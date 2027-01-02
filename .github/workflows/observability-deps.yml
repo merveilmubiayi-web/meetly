@@ -1,0 +1,55 @@
+name: Meetly observability dependency locks and verification
+
+on:
+  push:
+    branches:
+      - ops/meetly-sentry-expo-observe
+    paths:
+      - 'package.json'
+      - 'backend/package.json'
+      - '.github/workflows/observability-deps.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  lock-and-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ops/meetly-sentry-expo-observe
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Regenerate root lockfile
+        run: npm install --package-lock-only --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+      - name: Regenerate backend lockfile
+        working-directory: backend
+        run: npm install --package-lock-only --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+      - name: Install root dependencies
+        run: npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+      - name: Validate Expo configuration
+        run: npx expo config --type public
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+      - name: Backend typecheck and build
+        working-directory: backend
+        run: |
+          npm run typecheck
+          npm run build
+      - name: Backend tests
+        working-directory: backend
+        run: npm test -- --runInBand
+      - name: Commit generated lockfiles
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json backend/package-lock.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(observability): regenerate npm lockfiles"
+            git push origin HEAD:ops/meetly-sentry-expo-observe
+          fi
