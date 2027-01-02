@@ -1,6 +1,13 @@
 name: Meetly observability dependency locks and verification
 
 on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'package.json'
+      - 'backend/package.json'
+      - '.github/workflows/observability-deps.yml'
   push:
     branches:
       - ops/meetly-sentry-expo-observe
