@@ -655,6 +655,15 @@ export default function ProfileScreen() {
               )}
             </View>
 
+            {isOwnProfile && (
+              <TouchableOpacity
+                style={[styles.primaryButton, { marginTop: 10, backgroundColor: '#171d33' }]}
+                onPress={() => navigation.navigate('MeetlyWallet')}
+              >
+                <Text style={styles.primaryButtonText}>Portefeuille de récompenses</Text>
+              </TouchableOpacity>
+            )}
+
             {/* Modal avatar fullscreen */}
             <Modal visible={isAvatarViewerVisible} transparent animationType="fade">
               <View style={styles.modalOverlay}>
